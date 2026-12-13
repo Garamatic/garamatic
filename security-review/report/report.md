@@ -44,7 +44,7 @@ the rest with a concrete recommendation.
 
 | Practice | What we did | Main result |
 |---|---|---|
-| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 66 threats (14 core, 52 integration): 45 fixed, 13 partial, 7 open, 1 N/A |
+| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 67 threats (14 core, 53 integration): 47 fixed, 12 partial, 7 open, 1 N/A |
 | Risk management | Likelihood × impact (1–4 each), four bands | Inherent, current and target rating per threat |
 | Secure coding | 8 fixes implemented and tested in `agentic-service`; claims in our own draft checked against code | AI agent can no longer approve its own payments; auth fails closed |
 | SAST / DAST | semgrep, ruff, ShellCheck; OWASP ZAP 2.17.1 + 15 targeted HTTP checks; nuclei 3.11.1 over the live stack | DAST confirmed the fixes at runtime and found 6 new issues; nuclei found the Odoo database-manager takeover (T-51) |
@@ -207,7 +207,7 @@ Numbered to match the claim check: T-30 is the draft's T1, T-43 its T14.
 | T-38 | I, T | P3 views | Stored XSS in ticket prose and AI output | Razor output encoding for ordinary fields | Render AI output with `textContent` or DOMPurify; CSP without `'unsafe-inline'` / `'unsafe-eval'` | **Partial** — AI output sanitised at all three sinks; CSP unchanged |
 | T-39 | I | P3 errors | Stack traces in production | Developer page only in Development | — | **Fixed** |
 | T-40 | T, I | P3 uploads | Harmful or oversized uploads | Staff files stored outside `wwwroot` with random names | Apply the existing `SafeFileUpload` validator; move portal uploads out of `wwwroot`; malware scan | Open |
-| T-41 | D | P3 | Request flooding | Rate limiter registered, applied to 5 endpoints | Per-user limits on ticket creation, uploads and the AI routes | **Partial** |
+| T-41 | D | P3 | Request flooding | Rate limiter registered, applied to 5 endpoints | Per-user limits on ticket creation, uploads and the AI routes | **Partial** — the policies now take effect (VULN-44); ticket creation, uploads and the rest are still un-throttled |
 | T-42 | E | P3 | Missing role checks | Authenticated-user fallback outside Development; role attributes | Remove the anonymous `SeedController`; keep the fallback in every environment | **Partial** |
 | T-43 | E | D1 | Over-privileged database account | **N/A**: production runs SQLite, which has no database users | Equivalent control: non-root container user, restrictive permissions on `/app/data` | **N/A** |
 
@@ -241,6 +241,7 @@ scanning it with ZAP, and trying to log in.
 | T-64 | D | P3 `/Home/AgentChat` | Requiring the key on `/agent/*` broke the staff chat page: it called the agent from the browser with no credential, so the page rendered and every action returned 401 | VULN-41 | **Fixed** |
 | T-65 | D | P3 agent chat | Every chat message returned **400 “Model override is not allowed”**: the page always sends the selected model and the allowlist was empty | VULN-42 | **Fixed** |
 | T-66 | T | P1 `/api/portal/submit` | A citizen submission carried its own priority: the view model bound `PriorityScore` and `Submit` filed the ticket with it | VULN-43 | **Fixed** |
+| T-67 | D | P3 middleware | `UseRateLimiter()` was registered before `UseRouting()`, so no endpoint was selected and no policy was read: every budget was inert | VULN-44 | **Fixed** |
 
 
 ## 3.2 Integrations and platform (T-01 – T-29)
@@ -269,7 +270,7 @@ scanning it with ZAP, and trying to log in.
 | T-20 | I | P4 errors | Raw exception text in streaming error events | AI-09 | **Fixed** |
 | T-21 | I | Repository | Committed `.vs/` artefacts including session keys | VULN-13 | **Fixed** |
 | T-22 | I | F12' | Ticket and customer data sent to a third-party LLM provider | new | Open |
-| T-23 | D | P3, P4, P11 | Unbounded LLM use: no recursion limit, caller-chosen model, no rate limits | AI-07 | **Partial** |
+| T-23 | D | P3, P4, P11 | Unbounded LLM use: no recursion limit, caller-chosen model, no rate limits | AI-07, VULN-44 | **Fixed** — recursion limit, model allowlist and cache cap; the AI endpoints carry a budget that fires |
 | T-24 | D | P3 | `HtmlSanitizer` 9.0.892 CSS-removal DoS | VULN-10 | **Fixed** |
 | T-25 | D, E | P3 | Anonymous `SeedController` deletes users and resets the database | VULN-11 | **Fixed** |
 | T-26 | E | P4 | `/agent/*` exempt from authentication; an empty key disabled auth entirely | VULN-02, VULN-06 | **Fixed** |
@@ -1005,17 +1006,56 @@ than by the score, which is why AI-08 drops to Low.
 
 **What is still open.** AI-03 (Critical): no caller identity reaches the tool
 layer, so every tool runs as one shared API key — closing it needs a delegation
-model the backend does not have. AI-04 (Medium): threads have no owner. AI-07
-(Low): the two AI-generation endpoints have no rate limit, though per-request
-spend is now bounded.
+model the backend does not have. AI-04 (Medium): threads have no owner. AI-07 is
+closed by §6.10, which is a story in itself: the budget could not be added until
+the rate limiter was wired somewhere it could see an endpoint.
 
-**Evidence.** `../proofs/ai_scorecard.sh` reports 6 closed / 3 open / 0 skipped, and
+**Evidence.** `../proofs/ai_scorecard.sh` reports 7 closed / 2 open / 0 skipped, and
 every new row was mutation-tested: reinstating the `<iframe srcdoc>` sink, the
 denylist, the uncapped priority write, the unbound view-model field, the published
 MCP port and the dropped approver column each flip their row to OPEN
 (`../proofs/AI-RESULTS.md`). The rendered ticket page was checked live: two
 `renderAiMarkdown` calls, zero `marked.parse`, zero `{sanitize: true}`, and the
 sanitizer served from the app at 31,296 bytes.
+
+## 6.10 A control that was configured, documented and inert
+
+Writing the budget for the AI endpoints produced twelve `404`s where the twelfth
+should have been a `429`. `RateLimitingMiddleware` resolves a policy from the
+selected endpoint's metadata, and the pipeline registered it before routing:
+
+```csharp
+app.UseSecurityHeaders();
+app.UseRateLimiter();     // no endpoint selected yet, so no policy
+app.UseRouting();         // too late
+```
+
+Every policy in the file — `login`, `ExternalSubmission`, `api`, `general` — had
+therefore never been applied, and the register had been describing brute-force
+and spam protection that did not exist. It is filed as **VULN-44** and fixed by
+moving the call after `UseAuthorization()`.
+
+Making the budgets real had consequences that had to be dealt with rather than
+hidden. `login` was a named limiter with no partition: one bucket for every
+caller, so five failed logins anywhere would have locked the login page for
+everyone — a denial of service dressed as a control. It is now partitioned per
+client address. And the end-to-end suite, which arrives from a single address,
+drained those buckets and failed seven tests with `429` on their first request;
+the budgets are now read from configuration, with `appsettings.Testing.json`
+raising the login and general ones while leaving the AI budget at the value the
+enforcement test asserts.
+
+Verified live, after rebuilding the container, as `gustave@desgoffe.gov`:
+
+```
+ai-summary statuses: 404 404 404 404 404 404 404 404 404 404 429 429
+```
+
+**Residual** the partition key is the connection address. Behind the tunnel every
+caller shares the proxy's address, so one attacker could spend the shared budget.
+The fix is `UseForwardedHeaders` with an explicit `KnownProxies` list; adding it
+without that list would let a caller set `X-Forwarded-For` and bypass the limiter,
+which is worse than sharing a bucket. Recorded, not half-done.
 
 # 7. Dependency management (SCA)
 

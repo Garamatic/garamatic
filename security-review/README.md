@@ -118,7 +118,7 @@ deterministic check.
 |---|---|---|
 | `proofs/test_vuln_02_06_auth.py` | In-process pytest proofs: `/agent/*` auth bypass (VULN-02) and fail-open config (VULN-06). No network, no LLM spend | 7 passed — the bypass reproduces |
 | `proofs/vuln_03_bundle_secret.sh` | Builds the portal with a **canary** and shows it inlined in `dist/assets/*.js` (VULN-03) | canary found in `index-DpKArOUO.js` |
-| `proofs/scorecard.sh` | One OPEN/CLOSED row per register entry, 1:1 with VULN ids | baseline `open=17`; now `open=1 closed=41` (VULN-01 owner-blocked) |
+| `proofs/scorecard.sh` | One OPEN/CLOSED row per register entry, 1:1 with VULN ids | baseline `open=17`; now `open=1 closed=42` (VULN-01 owner-blocked) |
 | `proofs/RESULTS.md` | Verbatim captured output + reproduce commands + what the proofs do *not* show | — |
 | `proofs/RUNTIME.md` | End-to-end runs of the real stack (2026-12-13): the defects only running could find, the citizen flow proven over HTTP, segmentation with a passing control, and the documented `make up` path executed once | 26 containers up, none unhealthy; seeder `Failed: 0`; eight Prometheus targets `up` |
 | `proofs/amqp-credential-check.py` | Structural check: every compose service that declares `RabbitMQ__HostName` must also declare a user and password | clean; mutation-tested |
@@ -128,7 +128,7 @@ deterministic check.
 | `bin/image-assembly-check.py` | Reads the PE header of a shipped entry assembly and fails unless it is IL-only — the property VULN-19 fixed | all four .NET images `0x014c`; a DLL patched to `0x8664` fails |
 
 Run: `just sec` (report), `just sec-strict` (exit 1 while anything is open),
-`just sec-proofs` (pytest only). Current state: **1 open, 41 closed** — VULN-01 needs an
+`just sec-proofs` (pytest only). Current state: **1 open, 42 closed** — VULN-01 needs an
 owner-authorised key revocation and history rewrite. The scorecard is deliberately inverted from a
 test suite — a green run means the vulnerability is present, because that is the
 measured baseline; after remediation the same script must print `open=0`.
@@ -138,7 +138,7 @@ measured baseline; after remediation the same script must print `open=0`.
 `ai-agentic-findings.md` is a self-contained pass over everything where untrusted
 text meets a model and where a model's proposal meets the backend. Nine findings
 (AI-01…AI-09), each with a row in its own scorecard. Baseline **9 of 9 open**;
-current state **6 closed, 3 open, 0 skipped** — every closed row is a positive
+current state **7 closed, 2 open, 0 skipped** — every closed row is a positive
 check that was mutation-tested, which is what removed the five `SKIP` rows the
 baseline produced once the vulnerable code had been deleted.
 
@@ -147,7 +147,7 @@ baseline produced once the vulnerable code had been deleted.
 | `ai-agentic-findings.md` | Findings, OWASP LLM/ASI + STRIDE mapping, weak-vs-strong fixes, remediation order | 2 Critical, 4 High, 3 Medium |
 | `proofs/ai_self_approval.py` | Exercises real approval handlers and interceptor with a fake resolution handler and stub invoice service; no real mutation or model call | exits 0 — interceptor bypass demonstrated |
 | `proofs/test_ai_real_path.py` | Regression test through real `LangGraphAdapter`, `resolve_ticket` handler, `GaramaticService`, and `ApprovalStore(":memory:")` with an `AsyncMock` ticket port | 1 passed (11/11 via `just sec-proofs`) — self-approval & unbound grant reach ticket port |
-| `proofs/ai_scorecard.sh` | Positive check per AI finding (fails when the defect returns), plus a live `node` execution of the shipped `marked` bundle | `open=9 closed=0 skipped=0` → `open=3 closed=6 skipped=0` |
+| `proofs/ai_scorecard.sh` | Positive check per AI finding (fails when the defect returns), plus a live `node` execution of the shipped `marked` bundle | `open=9 closed=0 skipped=0` → `open=2 closed=7 skipped=0` |
 | `proofs/AI-RESULTS.md` | Verbatim captured output, versions, and the explicit not-attempted list | — |
 
 Run: `just ai-sec`, `just ai-sec-strict`, `just ai-sec-approval`.

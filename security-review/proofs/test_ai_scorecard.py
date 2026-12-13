@@ -65,9 +65,17 @@ class ScorecardTests(unittest.TestCase):
         self.assertRegex(result.stdout, r"AI-06\s+Critical\s+OPEN")
 
     def test_a_comment_does_not_close_a_row(self):
-        """Text that merely mentions a control must not satisfy a check."""
-        agent = self.root / "agentic-service/src/agentic_service/agent.py"
-        agent.write_text(agent.read_text() + "\n# recursion_limit ApplyRateLimiting\n")
+        """Text that merely mentions a control must not satisfy a check.
+
+        The attribute is commented out, not deleted: the string is still present
+        in the file, so a grep for its name would report the control as shipped.
+        """
+        controller = self.root / "ticket-masala/src/TicketMasala.Web/Controllers/TicketController.cs"
+        controller.write_text(
+            controller.read_text().replace(
+                '    [EnableRateLimiting("ai")]', '    // [EnableRateLimiting("ai")]'
+            )
+        )
         result = self.run_scorecard()
         self.assertRegex(result.stdout, r"AI-07\s+Low\s+OPEN")
 

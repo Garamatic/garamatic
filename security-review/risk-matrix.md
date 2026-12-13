@@ -19,7 +19,7 @@ Medium / High / Critical. Bands: **1-3 Low**, **4-6 Medium**, **8-9 High**,
 Three ratings per threat: **inherent** (no controls), **current** (the
 controls verified in the code today), **target** (after the recommendations).
 
-Current distribution: Low 34, Medium 24, High 6, Critical 1.
+Current distribution: Low 36, Medium 23, High 6, Critical 1.
 
 | ID | STRIDE | Threat | Finding | Status | Inherent | Current | Target |
 |---|---|---|---|---|---|---|---|
@@ -44,14 +44,13 @@ Current distribution: Low 34, Medium 24, High 6, Critical 1.
 | T-12 | T | domainId concatenated into a file path | VULN-12 | Fixed | 2x4=8 | 1x4=4 Medium | 1x4=4 |
 | T-13 | T | :latest tags and branch-tracking submodule | VULN-17 | Partial | 2x4=8 | 1x4=4 Medium | 1x4=4 |
 | T-19 | I | Wildcard CORS; public /metrics and /docs; no headers | VULN-08, DAST-01..03 | Partial | 3x2=6 | 2x2=4 Medium | 2x2=4 |
-| T-23 | D | Unbounded LLM use: no limit, caller-chosen model | AI-07 | Partial | 3x2=6 | 2x2=4 Medium | 1x2=2 |
 | T-25 | D,E | Anonymous SeedController deletes users / resets DB | VULN-11 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-26 | E | /agent/* unauthenticated; empty key disabled auth | VULN-02, VULN-06 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
 | T-27 | E | MCP server: default key, fail-open, all write tools | AI-06 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-31 | S | Session cookie: SameSite=Lax, 8 h sliding lifetime | claim check T2 | Partial | 2x4=8 | 1x4=4 Medium | 1x4=4 |
 | T-32 | S | Password-reset abuse | claim check T3 | Fixed | 2x4=8 | 1x4=4 Medium | 1x4=4 |
 | T-33 | T | SQL injection through search and filters | claim check T4 | Fixed | 2x4=8 | 1x4=4 Medium | 1x4=4 |
-| T-41 | D | Flooding of ticket, upload and AI routes | claim check T12 | Partial | 2x2=4 | 2x2=4 Medium | 2x2=4 |
+| T-41 | D | Flooding of ticket, upload and AI routes | claim check T12, VULN-44 | Partial | 2x2=4 | 2x2=4 Medium | 2x2=4 |
 | T-51 | S,I | Odoo master password at image default: unauthenticated dump | VULN-28 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
 | T-54 | S,E | Anonymous full CRUD on /api/v1/work-containers | VULN-31 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
 | T-01 | S | Citizen identity is any typed email | VULN-04 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
@@ -64,6 +63,7 @@ Current distribution: Low 34, Medium 24, High 6, Critical 1.
 | T-49 | T,E | Python lockfile carried 97 advisories, never audited | VULN-26 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-15 | R,T | X-Request-ID echoed into logs unvalidated | DAST-05 | Fixed | 2x2=4 | 1x2=2 Low | 1x2=2 |
 | T-21 | I | Committed .vs/ artifacts with session keys | VULN-13 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
+| T-23 | D | Unbounded LLM use: no limit, caller-chosen model | AI-07, VULN-44 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-24 | D | HtmlSanitizer 9.0.892 CSS-removal DoS | VULN-10 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-29 | S | Email confirmation not required for accounts | VULN-16 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-36 | R | User disputes a ticket change | claim check T7 | Fixed | 2x2=4 | 1x2=2 Low | 1x2=2 |
@@ -81,6 +81,7 @@ Current distribution: Low 34, Medium 24, High 6, Critical 1.
 | T-62 | T | Portal submission discards the service type the citizen chose | VULN-39 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-64 | D | Staff agent chat broke when the agent key was required | VULN-41 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-65 | D | Agent rejects the model the chat page always sends | VULN-42 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
+| T-67 | D | Rate limiting registered before routing, so no policy applied | VULN-44 | Fixed | 3x2=6 | 1x2=2 Low | 1x1=1 |
 | T-10 | T | Keywords in ticket prose auto-raise priority and dispatch | AI-08, VULN-43 | Fixed | 3x2=6 | 1x1=1 Low | 1x1=1 |
 | T-20 | I | Raw exception text in streaming errors | AI-09 | Fixed | 3x1=3 | 1x1=1 Low | 1x1=1 |
 | T-52 | I | /metrics unauthenticated on all five back-end services | VULN-29 | Fixed | 3x1=3 | 1x1=1 Low | 1x1=1 |

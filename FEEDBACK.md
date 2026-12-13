@@ -558,3 +558,27 @@ first time I read it. It blocked "please disregard the earlier invoice" and pass
 `ignore\u200b previous instructions`; a control with false positives *and* false
 negatives is not a control, and keeping it while writing "we mitigate injection"
 is the kind of claim this review spends its time refuting.
+
+## Wave 13 — the control that was configured and inert (2026-12-13)
+
+**What happened** — I set out to add one rate limit and instead found that none
+had ever applied. `UseRateLimiter()` sat above `UseRouting()`, so the middleware
+could not see the endpoint that carried the policy. Login brute-force protection,
+external-submission throttling and four other budgets were configuration that did
+nothing, and the register had been describing them as controls.
+
+**What it cost to make them real** — two things I would otherwise have shipped
+broken. `login` had no partition, so enabling it would have given every caller one
+shared bucket: five failed logins anywhere and the login page is closed for
+everyone. And seven end-to-end tests failed with `429` on their *first* request,
+because the suite arrives from one address.
+
+**What I would keep** — the test that found it. `AiRateLimitTests` posts twelve
+times and asserts the last two are refused. It failed with `[NotFound, NotFound]`
+before the fix, which is the natural-direction mutation: the test measures the
+fix, so it cannot quietly agree with a broken pipeline.
+
+**What I did not do** — I did not add `UseForwardedHeaders` to make the partition
+correct behind the tunnel. Without an explicit `KnownProxies` list, a caller sets
+`X-Forwarded-For` and picks their own partition, which is a bypass dressed as a
+fix. The residual is written down instead.

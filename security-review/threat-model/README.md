@@ -139,7 +139,7 @@ finding holds the evidence and CVSS vector.
 | T-20 | I | P4 errors | Raw exception text in streaming error events | AI-09 | **Fixed** (DAST D-12, D-13) |
 | T-21 | I | Repo | Committed `.vs/` artifacts incl. session keys | VULN-13 | **Fixed** (untracked via `git rm -r --cached .vs`; earlier commits remain in git history) |
 | T-22 | I | F12' | Ticket and customer data sent to a third-party LLM provider when `LLM_PROVIDER=openrouter/openai` | new (this model) | Open — DPA, data minimisation, default to local model |
-| T-23 | D | P3, P4, P11 | Unbounded LLM consumption: no recursion limit, caller-chosen model, no rate limits | AI-07 | **Partial** — agentic-service bounded (recursion limit, model allowlist, cache cap); ticket-masala AI routes still unrate-limited |
+| T-23 | D | P3, P4, P11 | Unbounded LLM consumption: no recursion limit, caller-chosen model, no rate limits | AI-07, VULN-44 | **Fixed** — recursion limit, model allowlist and cache cap in the agent; the two AI generation endpoints carry a fixed-window budget that now actually fires (10 per 10 min, verified 429 on the 11th call) |
 | T-24 | D | P3 | `HtmlSanitizer` 9.0.892 CSS-removal DoS (GHSA-464h-4j8h-q5mf) | VULN-10 | **Fixed** (`HtmlSanitizer` 9.0.967, `Microsoft.AspNetCore.Identity.EntityFrameworkCore` 10.0.16; `bin/osv-dotnet.py` reports 0 advisories) |
 | T-25 | D, E | P3 | `SeedController` exposes `DeleteAllUsers` / `ResetDatabase` as anonymous GETs guarded only by environment name | VULN-11 | **Fixed** (`[Authorize(Roles = "Admin")]`; `DeleteAllUsers` and `ResetDatabase` removed; `RunSeed` changed to CSRF-protected POST) |
 | T-26 | E | P4 | `/agent/*` exempt from authentication; empty `API_KEY` disabled auth entirely | VULN-02, VULN-06 | **Fixed** (DAST D-01/D-02; `tests/test_auth_security.py`) |
@@ -157,7 +157,7 @@ finding holds the evidence and CVSS vector.
 | T-38 | I, T | P3 views | Stored XSS: ticket prose and AI output rendered through `marked` into `innerHTML`; the CSP allows `'unsafe-inline'` and `'unsafe-eval'` | AI-01, claim check T9 | **Partial** — AI output is sanitised at all three sinks; the CSP still allows `'unsafe-inline'`/`'unsafe-eval'`, so the inline-script half is unchanged |
 | T-39 | I | P3 error path | Stack traces and internal details in error responses | claim check T10 | **Fixed** — developer page only in Development |
 | T-40 | T, I | P3 uploads | Unvalidated uploads: the `SafeFileUpload` validator is applied nowhere, the anonymous portal writes into `wwwroot/uploads/portal`, nothing is scanned | claim check T11 | Open |
-| T-41 | D | P3 | Request flooding of ticket creation, uploads and the AI routes; rate limits cover 5 endpoints only | claim check T12, AI-07 | **Partial** |
+| T-41 | D | P3 | Request flooding of ticket creation, uploads and the AI routes; rate limits cover 5 endpoints only | claim check T12, AI-07, VULN-44 | **Partial** — the policies now take effect and the AI routes have one; ticket creation, uploads and the remaining endpoints are still un-throttled |
 | T-42 | E | P3 | Missing role checks: the authenticated-user fallback is disabled in Development, and anonymous `SeedController` actions delete all users | claim check T13, VULN-11 | **Partial** |
 | T-43 | E | D1 | Over-privileged database account | claim check T14 | **N/A** — production runs SQLite, which has no database users; equivalent control is a non-root container and restrictive file permissions |
 | T-44 | D,E | Live scan (2026-12-13) | Generated demo credentials fail the app's own password policy | VULN-21 | **Fixed** — see `../../findings-register.md` |
@@ -184,14 +184,15 @@ finding holds the evidence and CVSS vector.
 | T-64 | D | P3 `/Home/AgentChat` | Requiring the key on `/agent/*` (T-26) broke the staff chat page: it called the agent directly from the browser with no credential, so the page rendered and every action returned 401. The only alternative to hand was putting the key in the page, which would have re-opened T-26 | VULN-41 | **Fixed** — `AgentProxyController` at `/api/agent/*` authorised by the staff Identity session adds the key server-side; `connect-src` narrowed to `'self'`; verified in a browser |
 | T-65 | D | P3 agent chat | Every chat message returned **400 “Model override is not allowed”**: the page always sends the selected model, and the agent's caller-model allowlist was empty by default | VULN-42 | **Fixed** — `ALLOWED_LLM_MODELS` carries exactly the configured model; a streamed answer with a tool call is the evidence |
 | T-66 | T | P1 `/api/portal/submit` | A citizen submission carried its own priority: the view model bound `PriorityScore` and `Submit` filed the ticket with it, so a crafted POST set its own place in the triage queue and the urgency staff saw | VULN-43 | **Fixed** — the field is unbound and every portal submission is filed at a named constant (`DefaultPortalPriorityScore = 5`); above that is a staff decision |
+| T-67 | D | P3 middleware | `UseRateLimiter()` was registered before `UseRouting()`, so no endpoint was selected and no `[EnableRateLimiting]` policy was read: the login, external-submission, api and general budgets were all inert | VULN-44 | **Fixed** — the limiter runs after authorisation, `login` is partitioned per client address, budgets are configurable and an execution test proves the 429. Residual: the partition key is the connection address, which behind the tunnel is the proxy |
 
 T-01…T-29 come from the integration and platform analysis (§2–§3); T-30…T-43
 are the core-application threats, checked claim by claim against the code in
 `report/draft-claim-check.md` and numbered to match it (`T-30` = draft `T1`).
 
-Totals (script-checked): 66 threats — **45 fixed**, **13 partial**, **7 open**,
+Totals (script-checked): 67 threats — **47 fixed**, **12 partial**, **7 open**,
 **1 not applicable**.
-All six STRIDE categories are represented (S 14, T 18, R 5, I 17, D 12, E 17;
+All six STRIDE categories are represented (S 14, T 18, R 5, I 17, D 13, E 17;
 a threat can carry more than one letter).
 
 ## 6. A functional regression the fix introduced, now repaired

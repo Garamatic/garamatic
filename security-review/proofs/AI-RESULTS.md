@@ -234,3 +234,76 @@ asserts the bare-splice pattern is absent.
 - **AI-07** needs a rate-limit policy on `/Ticket/Summary` and
   `/Projects/GenerateAiRoadmap`; the policy infrastructure already exists for
   login and external submission.
+
+---
+
+## 8. AI-07 and the control that was never wired (2026-12-13)
+
+AI-07 closed after the rate limiter was found to have been registered in a place
+where it could not work. Verbatim:
+
+```
+== Garamatic AI / agentic risk scorecard ==
+repo:  /Users/juanbenjumea/projects/EHB/archive/garamatic
+date:  2026-12-13T21:47:42Z
+commit:80f5c13
+
+ID     SEVERITY STATE   EVIDENCE
+---------------------------------------------------------------------------
+AI-01  High     CLOSED  3 sinks render through ai-render.js (marked → DOMPurify); bundled marked still passes <img onerror>, so the sanitizer is load-bearing; no view calls marked.parse or the removed {sanitize:true}
+AI-02  High     CLOSED  approve_request is not a registered tool; is_approved() matches action+amount; invoice/payment tools carry threshold 1.0 and send_email 0.0 (mandatory)
+AI-03  Critical OPEN    0 caller-identity refs in agentic-service tools/services (shared TICKET_API_KEY); ProjectsController.GenerateAiRoadmap also skips ownership check
+AI-04  Medium   OPEN    threads are unscoped: caller-supplied thread_id, list/get/delete return every thread; only reachable with the shared key
+AI-05  High     CLOSED  keyword denylist removed; every prompt path frames captured text in <untrusted_ticket_data> and declares it data; containment rests on the approval gate + output sanitizer (residual: model instruction-following, tracked Partial)
+AI-06  Critical CLOSED  MCP publishes no host port, compose requires API_KEY (:?), and the middleware returns 503 when the key is unset
+AI-07  Low      CLOSED  AI generation is bounded per request and rate limited
+AI-08  Low      CLOSED  prose-derived priority is capped at the Medium band and written through SetPriorityScore; dispatch is triggered by enrichment type, not by the score
+AI-09  Medium   CLOSED  approvals record approver_id, are single-use (consumed_at), and emit approval.approved/rejected/consumed logs
+---------------------------------------------------------------------------
+open=2 closed=7 skipped=0
+open ids: AI-03 AI-04
+```
+
+The budget added to the two AI endpoints — 10 calls per 10 minutes, over both a
+finished and an unfinished window — is enforced by `RateLimitingMiddleware`,
+which reads its policy from the *selected endpoint*. The pipeline registered it
+before `UseRouting()`:
+
+```csharp
+app.UseSecurityHeaders();
+app.UseRateLimiter();     // no endpoint selected yet -> no policy found
+...
+app.UseRouting();         // too late
+```
+
+So the attribute was inert, and so were the four policies that already existed.
+The finding is filed as **VULN-44**; the fix moved the call after
+`UseAuthorization()`. Two consequences followed, and both are recorded in the
+register rather than smoothed over:
+
+- `login` had no partition, so one bucket was shared by every caller — five
+  failed logins anywhere would have locked the login page for everyone. It is now
+  partitioned per client address.
+- The end-to-end suite drained those buckets and seven tests failed with `429`.
+  Budgets are now read from configuration, and `appsettings.Testing.json` raises
+  the login and general ones; the AI budget deliberately stays at its shipped
+  value because the enforcement test asserts that number.
+
+### The enforcement test
+
+`Tests/Security/AiRateLimitTests.cs` posts twelve times to
+`/Ticket/GenerateAiSummary` through the real pipeline and asserts that the first
+ten are not `429` and the last two are. It failed with `[NotFound, NotFound]`
+before the reorder and passes after it, which is the mutation test in the natural
+direction: the fix is what the test measures.
+
+Live, against the rebuilt container, as `gustave@desgoffe.gov`:
+
+```
+ai-summary statuses: 404 404 404 404 404 404 404 404 404 404 429 429
+```
+
+### What is still open
+
+AI-03 (Critical) and AI-04 (Medium) are untouched by this: no caller identity
+reaches the tool layer, and threads have no owner. Both need a delegation model.

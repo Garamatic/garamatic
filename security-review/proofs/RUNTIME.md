@@ -907,3 +907,62 @@ the points above are about the render path. Browser execution of the sanitizer w
 not exercised — the sanitizer was executed in Node under jsdom, and the page was
 inspected statically as HTML. `dotnet test` covers the .NET side (457 tests);
 nothing in this wave exercised a browser's own HTML parser.
+
+## 20. Rate limiting — wave 13 (2026-12-13)
+
+Adding a budget to the AI endpoints showed that no budget had ever applied.
+
+### 20.1 The measurement that started it
+
+`Tests/Security/AiRateLimitTests.cs` posts twelve times through the real
+pipeline. Before the fix:
+
+```
+Collection: [NotFound, NotFound]      # statuses.Skip(10) — nothing was limited
+```
+
+`NotFound` because the ticket id does not exist; the point is that the eleventh
+and twelfth calls were answered instead of refused. `RateLimitingMiddleware` reads
+its policy from the selected endpoint, and the pipeline registered it before
+`UseRouting()`, so no endpoint was selected and every policy was skipped.
+
+### 20.2 After the reorder, live in the container
+
+Rebuilt `demo-ticket-masala`, logged in as `gustave@desgoffe.gov` (`302`), then
+posted twelve times:
+
+```
+ai-summary statuses: 404 404 404 404 404 404 404 404 404 404 429 429
+```
+
+Ten calls reach the action; the eleventh and twelfth are refused. The login route
+was exercised once (`login=302`) and passed through its partitioned policy without
+error — that policy is now per client address, so a single attacker cannot lock
+out everyone else's login page.
+
+### 20.3 What changed because the limits became real
+
+Seven end-to-end tests failed with `429` on their first request, because the whole
+suite arrives from one address and shares a bucket sized for human traffic. The
+budgets moved into configuration (`RateLimit:*`), and `appsettings.Testing.json`
+raises the login, api, general and external-submission budgets. The AI budget is
+deliberately left at its shipped value: `AiRateLimitTests` asserts that number, so
+raising it for the suite would have made the test assert a number nobody runs
+with. 458 tests pass.
+
+### 20.4 Not verified
+
+The login budget's *refusal* path was not hammered live, because that would have
+spent the demo's own bucket for 15 minutes; it is covered by the same middleware
+and the same test shape as the AI route. The partition key is the connection
+address, so behind the tunnel every caller shares one bucket — a residual
+recorded in VULN-44 rather than fixed, because `UseForwardedHeaders` without an
+explicit `KnownProxies` list would let a caller spoof the key and bypass the
+limiter entirely.
+
+### 20.5 One thing lost
+
+`appsettings.Testing.json` is a new file in the web project. It is a small piece
+of test-shaped configuration living beside production configuration, which is the
+price of making a real limit testable. The alternative — disabling limits under
+test — would have meant the suite proved nothing about the control it now ships.

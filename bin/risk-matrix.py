@@ -53,7 +53,7 @@ THREATS = [
     ("T-20", "I", "Raw exception text in streaming errors", "AI-09", "Fixed", (3, 1), (1, 1), (1, 1)),
     ("T-21", "I", "Committed .vs/ artifacts with session keys", "VULN-13", "Fixed", (3, 2), (1, 2), (1, 2)),
     ("T-22", "I", "Ticket data sent to a third-party LLM provider", "new", "Open", (2, 3), (2, 3), (1, 3)),
-    ("T-23", "D", "Unbounded LLM use: no limit, caller-chosen model", "AI-07", "Partial", (3, 2), (2, 2), (1, 2)),
+    ("T-23", "D", "Unbounded LLM use: no limit, caller-chosen model", "AI-07, VULN-44", "Fixed", (3, 2), (1, 2), (1, 2)),
     ("T-24", "D", "HtmlSanitizer 9.0.892 CSS-removal DoS", "VULN-10", "Fixed", (3, 2), (1, 2), (1, 2)),
     ("T-25", "D,E", "Anonymous SeedController deletes users / resets DB", "VULN-11", "Fixed", (3, 4), (1, 4), (1, 4)),
     ("T-26", "E", "/agent/* unauthenticated; empty key disabled auth", "VULN-02, VULN-06", "Fixed", (4, 4), (1, 4), (1, 4)),
@@ -71,7 +71,7 @@ THREATS = [
     ("T-38", "I,T", "Stored XSS in ticket prose and AI output", "AI-01, claim check T9", "Partial", (3, 3), (2, 3), (1, 3)),
     ("T-39", "I", "Stack traces in error responses", "claim check T10", "Fixed", (3, 2), (1, 2), (1, 2)),
     ("T-40", "T,I", "Unvalidated uploads, anonymous portal upload into wwwroot", "claim check T11", "Open", (3, 4), (3, 4), (1, 4)),
-    ("T-41", "D", "Flooding of ticket, upload and AI routes", "claim check T12", "Partial", (2, 2), (2, 2), (2, 2)),
+    ("T-41", "D", "Flooding of ticket, upload and AI routes", "claim check T12, VULN-44", "Partial", (2, 2), (2, 2), (2, 2)),
     ("T-42", "E", "Missing role checks; anonymous SeedController", "claim check T13", "Partial", (3, 4), (2, 4), (1, 4)),
     ("T-43", "E", "Over-privileged database account", "claim check T14", "N/A", (0, 0), (0, 0), (0, 0)),
     ("T-54", "S,E", "Anonymous full CRUD on /api/v1/work-containers", "VULN-31", "Fixed", (4, 4), (1, 4), (1, 4)),
@@ -97,6 +97,7 @@ THREATS = [
     ("T-64", "D", "Staff agent chat broke when the agent key was required", "VULN-41", "Fixed", (3, 2), (1, 2), (1, 2)),
     ("T-65", "D", "Agent rejects the model the chat page always sends", "VULN-42", "Fixed", (3, 2), (1, 2), (1, 2)),
     ("T-66", "T", "A citizen submission carries its own priority", "VULN-43", "Fixed", (3, 2), (1, 1), (1, 1)),
+    ("T-67", "D", "Rate limiting registered before routing, so no policy applied", "VULN-44", "Fixed", (3, 2), (1, 2), (1, 1)),
 ]
 
 BANDS = [(12, "Critical", "#d94a3d"), (8, "High", "#e8823a"), (4, "Medium", "#e5cf6a"), (0, "Low", "#6fbf73")]
@@ -140,7 +141,7 @@ def check() -> list[str]:
     # findings — a stale total is a failing check, not a silent pass.
     for status in ("Fixed", "Partial", "Open"):
         n = sum(1 for s in mine.values() if s == status)
-        expected = {"Fixed": 45, "Partial": 13, "Open": 7}[status]
+        expected = {"Fixed": 47, "Partial": 12, "Open": 7}[status]
         if n != expected:
             problems.append(f"expected {expected} {status.lower()}, matrix has {n}")
     return problems

@@ -11,7 +11,7 @@ server + LangGraph loop). `masala-web` and `portal` are in scope only where they
 render agent output.
 
 **Baseline (2026-11-30, `73e94c0`) was 9 of 9 open. Current state (2026-12-13):
-6 closed, 3 open, 0 skipped** — re-measure with:
+7 closed, 2 open, 0 skipped** — re-measure with:
 
 ```bash
 ./security-review/proofs/ai_scorecard.sh          # 9 rows, one per finding
@@ -26,7 +26,7 @@ render agent output.
 | AI-04 | Medium | **open** | `/agent/*` now needs the key, but threads have no owner (list/get/delete return every thread) |
 | AI-05 | High | **CLOSED** | denylist removed; captured text is framed as `<untrusted_ticket_data>` and declared data |
 | AI-06 | Critical | **CLOSED** | MCP publishes no host port, compose requires the key, the server answers 503 instead of failing open |
-| AI-07 | Low | **open** | spend is bounded per request; the two AI-generation endpoints still have no rate limit |
+| AI-07 | Low | **CLOSED** | the two AI-generation endpoints carry a fixed-window budget, and the limiter now actually runs (VULN-44) |
 | AI-08 | Low | **CLOSED** | prose-derived priority is capped at Medium and written through `SetPriorityScore` |
 | AI-09 | Medium | **CLOSED** | approvals record `approver_id`, are single-use, and log approve/reject/consume |
 
@@ -395,7 +395,7 @@ default).
 
 ### AI-07 — Unbounded consumption on every LLM path · **Medium**, CVSS 5.3
 
-**Status — open, rescoped to Low.** Per-request spend is bounded (`agent_recursion_limit`, model allowlist, cache cap). What remains is cost amortisation: the two AI-generation endpoints carry no rate limiter.
+**Status — fixed 2026-12-13, severity lowered to Low.** Per-request spend is bounded (`agent_recursion_limit`, model allowlist, cache cap), and the two AI-generation endpoints now carry a fixed-window budget of 10 calls per 10 minutes. Adding it exposed that the limiter had never been wired where it could see an endpoint at all (VULN-44 in `findings-register.md`), so the budget only became real once that was fixed. Verified live: ten calls answered, the eleventh and twelfth returned 429.
 
 
 `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L`

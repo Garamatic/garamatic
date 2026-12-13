@@ -720,6 +720,31 @@ else
   open VULN-43 Medium "portal priority is client-influenced:${v43_bad}"
 fi
 
+# --- VULN-44: the rate limiter must run after routing ----------------------
+# It was registered in the pipeline before `UseRouting`, so no endpoint had been
+# selected and no `[EnableRateLimiting]` policy was ever read. Every budget in
+# the config was decorative: login brute-force protection, external submission
+# throttling and the new AI cap all did nothing. The property is structural —
+# the limiter sits after authentication, and the endpoint that relies on it is
+# covered by an execution test rather than only by a grep.
+v44_bad=""
+grep -q 'UseRateLimiter' "$REPO/ticket-masala/src/TicketMasala.Web/Extensions/WebApplicationExtensions.cs" 2>/dev/null \
+  && v44_bad="$v44_bad limiter-registered-before-routing"
+auth_line=$(grep -n 'app.UseAuthorization()' "$REPO/ticket-masala/src/TicketMasala.Web/Program.cs" 2>/dev/null | head -1 | cut -d: -f1)
+limiter_line=$(grep -n 'app.UseRateLimiter()' "$REPO/ticket-masala/src/TicketMasala.Web/Program.cs" 2>/dev/null | head -1 | cut -d: -f1)
+if [ -z "$auth_line" ] || [ -z "$limiter_line" ] || [ "$limiter_line" -lt "$auth_line" ]; then
+  v44_bad="$v44_bad limiter-not-after-authorization"
+fi
+[ -f "$REPO/ticket-masala/src/TicketMasala.Tests/Security/AiRateLimitTests.cs" ] \
+  || v44_bad="$v44_bad no-enforcement-test"
+[ -f "$REPO/ticket-masala/src/TicketMasala.Web/appsettings.Testing.json" ] \
+  || v44_bad="$v44_bad no-testing-budget"
+if [ -z "$v44_bad" ]; then
+  closed VULN-44 Medium "limiter runs after routing and authentication; endpoint policies are read, and an execution test proves the 429"
+else
+  open VULN-44 Medium "rate limiting is not wired where it can see the endpoint:${v44_bad}"
+fi
+
 printf '%s\n' "----------------------------------------------------------------------------"
 printf 'open=%d closed=%d skipped=%d\n' "$OPEN" "$CLOSED" "$SKIP"
 [ "$OPEN" -gt 0 ] && printf 'open ids: %s\n' "${OPEN_IDS[*]}"

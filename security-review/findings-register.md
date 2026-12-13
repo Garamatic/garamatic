@@ -15,7 +15,7 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-13): **1 open, 41 closed**. VULN-01 is the last one: it
+Current state (2026-12-13): **1 open, 42 closed**. VULN-01 is the last one: it
 needs the key revoked in the provider console and the git history rewritten, both
 of which are the repository owner's call.
 
@@ -68,6 +68,7 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-41 | Medium | 5.3 | Requiring the agent key broke the staff chat page: it called the agent from the browser with no credential, and the only alternative was putting the key in the page | 3, 4 | CLOSED (server-side proxy) |
 | VULN-42 | Medium | 6.5 | Every agent chat message returned 400 “Model override is not allowed”: the page always sends the selected model and the allowlist was empty | 3 | CLOSED |
 | VULN-43 | Medium | 5.3 | A citizen submission could set its own priority: `Submit` bound `model.PriorityScore` and filed the ticket with it, so a crafted POST produced a demande at any priority it chose | 1, 4 | CLOSED |
+| VULN-44 | Medium | 6.5 | Every rate-limit policy was decorative: `UseRateLimiter()` was registered before `UseRouting()`, so no endpoint was selected and no `[EnableRateLimiting]` attribute was ever read | 2, 4 | CLOSED |
 
 ---
 
@@ -1630,3 +1631,57 @@ they chose was displayed next to their demande as if staff had set it.
 
 **Related** AI-08 (`ai-agentic-findings.md`) is the same field reached through
 prose rather than the body; closing one did not close the other.
+
+## VULN-44 — The rate limiter could not see the endpoint
+
+**Found** while adding a budget to the AI generation endpoints: a test that
+posted twelve times expecting a `429` saw twelve `404`s. `RateLimitingMiddleware`
+reads its policy from the selected endpoint's metadata, and the pipeline
+registered it *before* routing:
+
+```csharp
+app.UseSecurityHeaders();
+app.UseRateLimiter();     // no endpoint selected yet
+...
+app.UseRouting();         // too late for the limiter
+```
+
+With no endpoint, the middleware finds no `[EnableRateLimiting]` attribute and no
+default policy, and passes every request through. So the five configured budgets
+— `login` (5 per 15 min), `ExternalSubmission` (3 per 5 min), `api`, `general`,
+and any AI cap — had never been applied. The register had been describing
+brute-force and spam protection that did not exist.
+
+**Fixed** the limiter moved to after `UseRouting()` and `UseAuthorization()`, so
+the endpoint and its policy are known. Two consequences had to be handled:
+
+- The arithmetic in the budgets became real. `login` was a named limiter with no
+  partition, meaning one bucket shared by every caller — five failed logins
+  anywhere would lock the login page for everyone, a denial of service wearing a
+  control's clothes. It is now a policy partitioned by client address.
+- The end-to-end suite drained the shared buckets and seven tests failed with
+  `429` on their first attempt. The budgets are now read from configuration
+  (`RateLimit:*`), and `appsettings.Testing.json` raises the login and general
+  budgets. It deliberately leaves the AI budget at its shipped value, because
+  `AiRateLimitTests` asserts that number.
+
+**Verify** row VULN-44 asserts the limiter is not registered in the pre-routing
+stage, that it appears after `UseAuthorization()`, and that the enforcement test
+and testing budget exist. Mutations both ways — reinstating the pre-routing call,
+and moving the call above `UseAuthorization` — flip the row to OPEN. Live, as
+`gustave@desgoffe.gov`:
+
+```
+ai-summary statuses: 404 404 404 404 404 404 404 404 404 404 429 429
+```
+
+**Residual, not fixed** the partition key is `Connection.RemoteIpAddress`. Behind
+the demo's tunnel, every citizen arrives from the proxy's address, so one
+attacker could spend the shared budget. The correct fix is
+`UseForwardedHeaders` with an explicit `KnownProxies` list — adding it without
+that list would let a caller set `X-Forwarded-For` and bypass the limiter
+entirely, which is worse than sharing a bucket. Recorded rather than half-done.
+
+**Impact** Absent rate limiting on authentication is a brute-force and
+credential-stuffing path; absent throttling on external submission is a spam
+path. Both were reported as controlled and were not.

@@ -176,21 +176,27 @@ else
   open AI-06 Critical "the MCP server is published, ships a default key, or fails open when the key is unset"
 fi
 
-# ── AI-07: the AI generation endpoints carry no rate limit ──────────────────
-# Per-request spend is bounded now: agent_recursion_limit (default 6) caps the
-# loop and the model override is checked against ALLOWED_LLM_MODELS (VULN-42).
-# What is missing is cost amortisation: a staff user can drive unbounded model
-# calls, so this is recorded at Low rather than closed.
-ai07_missing=0
-for f in "$TM/Controllers/TicketController.cs" "$TM/Controllers/ProjectsController.cs" "$TM/Controllers/Api/ProjectsApiController.cs"; do
-  [ -f "$f" ] || ai07_missing=1
-done
-if [ "$ai07_missing" -eq 1 ]; then
+# ── AI-07: both AI generation endpoints carry a budget ──────────────────────
+# Per-request spend is bounded by agent_recursion_limit, the model allowlist and
+# the agent cache. The remaining gap was cost amortisation: a staff user could
+# click "generate" all day. The property is presence — each AI action carries the
+# `ai` policy — because an absence check over three files passes when one of them
+# is fixed, which is how a half-applied control reads as closed.
+ai07_bad=""
+if [ ! -f "$TM/Controllers/TicketController.cs" ] || [ ! -f "$TM/Controllers/ProjectsController.cs" ]; then
   skip AI-07 Low "an AI controller is absent; its rate limiting cannot be read"
-elif absent 'EnableRateLimiting|RequireRateLimiting' "$TM/Controllers/TicketController.cs" "$TM/Controllers/ProjectsController.cs" "$TM/Controllers/Api/ProjectsApiController.cs"; then
-  open AI-07 Low "spend is bounded per request (recursion_limit, model allowlist) but the AI generation endpoints have no rate limit"
 else
-  close AI-07 Low "AI generation is bounded per request and rate limited"
+  grep -qE '^[[:space:]]*\[EnableRateLimiting\("ai"\)\]' "$TM/Controllers/TicketController.cs" 2>/dev/null \
+    || ai07_bad="$ai07_bad ai-summary-unlimited"
+  grep -qE '^[[:space:]]*\[EnableRateLimiting\("ai"\)\]' "$TM/Controllers/ProjectsController.cs" 2>/dev/null \
+    || ai07_bad="$ai07_bad ai-roadmap-unlimited"
+  grep -qE '^[[:space:]]*options\.AddFixedWindowLimiter\("ai"' "$TM/Extensions/WebApplicationBuilderExtensions.cs" 2>/dev/null \
+    || ai07_bad="$ai07_bad ai-policy-undefined"
+  if [ -z "$ai07_bad" ]; then
+    close AI-07 Low "both AI generation endpoints carry the 'ai' fixed-window policy, and the policy is defined"
+  else
+    open AI-07 Low "AI generation can be driven without a budget:${ai07_bad}"
+  fi
 fi
 
 # ── AI-08: prose-derived priority is capped, not decisive ───────────────────
