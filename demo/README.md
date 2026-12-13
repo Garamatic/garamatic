@@ -74,10 +74,10 @@ demo/
 | Mailing Service | http://localhost:8087 | Processes RabbitMQ events |
 | Agentic Service | http://localhost:3001 | 8 tickets + 4 emails |
 | Showcase | http://localhost:8092 | Interactive architecture dashboard |
-| Odoo ERP | http://localhost:8069 | admin / admin |
+| Odoo ERP | http://localhost:8069 (loopback) | `admin` / `$ODOO_ADMIN_PASSWORD` from `.env` |
 | Odoo Bridge | http://localhost:8089 | LiteDB state seeded |
 | Mailhog | http://localhost:8025 | Captures all emails |
-| RabbitMQ | http://localhost:15672 | guest/guest |
+| RabbitMQ | http://localhost:15672 (loopback) | `$RABBITMQ_USER` / `$RABBITMQ_PASSWORD` from `.env` |
 | Portal | http://localhost:8093 | Citizen portal frontend |
 
 ## Data Flow
