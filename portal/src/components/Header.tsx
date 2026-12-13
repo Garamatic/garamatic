@@ -9,15 +9,32 @@ const navItems = [
   { path: '/requests', label: 'Mes Demandes', icon: List },
 ]
 
+const API_BASE = import.meta.env.VITE_API_BASE ?? ''
+
 export function Header() {
   const [menuOpen, setMenuOpen] = useState(false)
   const navigate = useNavigate()
-  const email = sessionStorage.getItem('portalEmail')
+  // Who is signed in is the server's answer, not a value this component stores.
+  const [email, setEmail] = useState<string | null>(null)
   const mobileMenuRef = useRef<HTMLDivElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
 
-  const handleLogout = () => {
-    sessionStorage.removeItem('portalEmail')
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch(`${API_BASE}/api/portal/session`, { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { email: string } | null) => setEmail(data?.email ?? null))
+      .catch(() => setEmail(null))
+    return () => controller.abort()
+  }, [])
+
+  const handleLogout = async () => {
+    try {
+      await fetch(`${API_BASE}/api/portal/session`, { method: 'DELETE' })
+    } catch {
+      // The cookie may survive a failed call; reloading still re-checks the server.
+    }
+    setEmail(null)
     navigate('/')
   }
 

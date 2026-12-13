@@ -90,7 +90,6 @@ function buildConversationThread(req: TicketViewModel): Message[] {
 }
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? ''
-const PORTAL_SECRET = import.meta.env.VITE_PORTAL_SECRET ?? ''
 
 // ── Types ───────────────────────────────────────────────────────────
 interface ApiTicket {
@@ -164,7 +163,8 @@ const priorityColors: Record<string, string> = {
 // ── Dashboard ─────────────────────────────────────────────────────────
 export function DashboardPage() {
   const navigate = useNavigate()
-  const email = sessionStorage.getItem('portalEmail')
+  const [email, setEmail] = useState<string | null>(null)
+  const [sessionChecked, setSessionChecked] = useState(false)
 
   const [tickets, setTickets] = useState<TicketViewModel[]>([])
   const [loading, setLoading] = useState(true)
@@ -175,16 +175,37 @@ export function DashboardPage() {
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
   const { addToast } = useToast()
 
-  // Redirect to login if not authenticated
+  // The server tells us who is signed in. The browser holds no identity of its
+  // own: the session lives in an HttpOnly cookie the SPA cannot read or forge.
   useEffect(() => {
-    if (!email) {
-      navigate('/login', { state: { from: '/requests' } })
+    const controller = new AbortController()
+
+    const checkSession = async () => {
+      try {
+        const response = await fetch(`${API_BASE}/api/portal/session`, {
+          signal: controller.signal,
+        })
+        if (!response.ok) {
+          navigate('/login', { state: { from: '/requests' } })
+          return
+        }
+        const data: { email: string } = await response.json()
+        setEmail(data.email)
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return
+        navigate('/login', { state: { from: '/requests' } })
+      } finally {
+        setSessionChecked(true)
+      }
     }
-  }, [email, navigate])
+
+    checkSession()
+    return () => controller.abort()
+  }, [navigate])
 
   // Fetch tickets from API on mount
   useEffect(() => {
-    if (!email) return
+    if (!sessionChecked || !email) return
 
     const controller = new AbortController()
 
@@ -192,13 +213,15 @@ export function DashboardPage() {
       setLoading(true)
       setApiError(null)
       try {
-        const response = await fetch(
-          `${API_BASE}/api/portal/tickets?email=${encodeURIComponent(email)}`,
-          {
-            headers: PORTAL_SECRET ? { 'X-Portal-Secret': PORTAL_SECRET } : undefined,
-            signal: controller.signal,
-          }
-        )
+        // No credential here on purpose. The proxy adds the portal secret and the
+        // browser sends the HttpOnly session cookie automatically.
+        const response = await fetch(`${API_BASE}/api/portal/tickets`, {
+          signal: controller.signal,
+        })
+        if (response.status === 401) {
+          navigate('/login', { state: { from: '/requests' } })
+          return
+        }
         if (!response.ok) {
           throw new Error(`Erreur ${response.status}`)
         }
@@ -218,7 +241,7 @@ export function DashboardPage() {
 
     fetchTickets()
     return () => controller.abort()
-  }, [email, addToast])
+  }, [email, sessionChecked, addToast, navigate])
 
   const filtered = useMemo(() => {
     let list = [...tickets]

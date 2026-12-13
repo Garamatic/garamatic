@@ -189,7 +189,6 @@ export function SubmitPage() {
           serviceType: formData.requestType,
           slaDays: selectedService?.slaDays ?? 10,
         }))
-        sessionStorage.setItem('portalEmail', formData.customerEmail)
 
         addToast('Votre demande a été enregistrée avec succès.', 'success')
         navigate(`/success/${ticketId}`)

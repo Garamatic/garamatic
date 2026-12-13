@@ -1,17 +1,16 @@
 import { useState } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
-import { SignIn, ArrowRight, Info } from '@phosphor-icons/react'
+import { SignIn, ArrowRight, Info, EnvelopeSimple } from '@phosphor-icons/react'
 import { MUNICIPALITY } from '../config/municipality'
 
+const API_BASE = import.meta.env.VITE_API_BASE ?? ''
+
 export function LoginPage() {
-  const navigate = useNavigate()
-  const location = useLocation()
   const [email, setEmail] = useState('')
   const [error, setError] = useState('')
+  const [sent, setSent] = useState(false)
+  const [sending, setSending] = useState(false)
 
-  const from = (location.state as { from?: string })?.from || '/requests'
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
 
@@ -25,8 +24,31 @@ export function LoginPage() {
       return
     }
 
-    sessionStorage.setItem('portalEmail', email)
-    navigate(from, { replace: true })
+    setSending(true)
+    try {
+      // The server mails a short-lived link. Nothing here proves identity: the
+      // link does, which is the point — the browser cannot assert who it is.
+      const response = await fetch(`${API_BASE}/api/portal/session/request`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim() }),
+      })
+
+      if (response.status === 429) {
+        setError('Trop de tentatives. Réessayez dans quelques minutes.')
+        return
+      }
+      if (!response.ok && response.status !== 202) {
+        setError("Le service d'identification est momentanément indisponible.")
+        return
+      }
+
+      setSent(true)
+    } catch {
+      setError('Impossible de contacter le service. Vérifiez votre connexion.')
+    } finally {
+      setSending(false)
+    }
   }
 
   return (
@@ -45,10 +67,28 @@ export function LoginPage() {
             Connexion
           </h1>
           <p className="text-text-secondary italic">
-            Entrez votre email pour consulter vos demandes.
+            {sent
+              ? 'Vérifiez votre boîte aux lettres.'
+              : 'Nous vous envoyons un lien pour consulter vos demandes.'}
           </p>
         </div>
 
+        {sent ? (
+          <div className="text-center space-y-4" role="status" aria-live="polite">
+            <EnvelopeSimple size={40} weight="duotone" className="mx-auto text-primary" />
+            <p className="text-sm text-text-primary">
+              Si <strong>{email}</strong> correspond à des demandes existantes, vous recevrez un
+              lien de connexion dans quelques instants.
+            </p>
+            <p className="text-xs text-text-secondary">
+              Le lien est valable 15 minutes.
+              Pensez à vérifier vos courriers indésirables.
+            </p>
+            <button type="button" className="btn btn-secondary" onClick={() => setSent(false)}>
+              Utiliser une autre adresse
+            </button>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="space-y-6">
           <div>
             <label className="label" htmlFor="email">
@@ -74,12 +114,14 @@ export function LoginPage() {
           <button
             type="submit"
             className="btn btn-primary w-full py-3 text-base"
+            disabled={sending}
           >
             <SignIn size={18} weight="bold" />
-            Connexion
+            {sending ? 'Envoi en cours…' : 'Recevoir mon lien de connexion'}
             <ArrowRight size={16} />
           </button>
         </form>
+        )}
 
         <div className="mt-6 p-4 bg-accent-subtle rounded-md border border-border">
           <div className="flex items-start gap-2">
@@ -87,7 +129,9 @@ export function LoginPage() {
             <div className="text-xs text-text-secondary space-y-1">
               <p className="font-medium text-text-primary">Identification</p>
               <p>
-                Pour consulter vos demandes, saisissez l'adresse email utilisée lors de la soumission.
+                Pour consulter vos demandes, saisissez l'adresse email utilisée lors de la
+                soumission. Un lien de connexion vous sera envoyé par email : il prouve que vous
+                avez accès à cette boîte, ce qu'une simple saisie ne prouve pas.
                 L'identification via eID ou itsme sera progressivement déployée.
               </p>
             </div>
