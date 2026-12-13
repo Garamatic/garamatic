@@ -1477,13 +1477,13 @@
                 <tr><th>Service</th><th>URL</th><th>Username</th><th>Password</th></tr>
               </thead>
               <tbody>
-                <tr><td>Desgoffe Admin</td><td class="code">localhost:8085</td><td class="code">gustave@desgoffe.gov</td><td class="code">Admin123!</td></tr>
-                <tr><td>Desgoffe Admin (alt)</td><td class="code">localhost:8085</td><td class="code">admin@desgoffe.gov</td><td class="code">Admin123!</td></tr>
-                <tr><td>Desgoffe Employee</td><td class="code">localhost:8085</td><td class="code">serge@desgoffe.gov</td><td class="code">Employee123!</td></tr>
-                <tr><td>Desgoffe Employee</td><td class="code">localhost:8085</td><td class="code">claire@desgoffe.gov</td><td class="code">Employee123!</td></tr>
-                <tr><td>Desgoffe Employee (Travaux)</td><td class="code">localhost:8085</td><td class="code">rene@desgoffe.gov</td><td class="code">Employee123!</td></tr>
-                <tr><td>Desgoffe Customer</td><td class="code">localhost:8085</td><td class="code">jean.dupont@citoyen.be</td><td class="code">Customer123!</td></tr>
-                <tr><td>Gatekeeper API</td><td class="code">localhost:8086</td><td class="code">—</td><td class="code">demo-api-key</td></tr>
+                <tr><td>Desgoffe Admin</td><td class="code">localhost:8085</td><td class="code">gustave@desgoffe.gov</td><td class="code">MASALA_SEEDED_ADMIN_PASSWORD</td></tr>
+                <tr><td>Desgoffe Admin (alt)</td><td class="code">localhost:8085</td><td class="code">admin@desgoffe.gov</td><td class="code">MASALA_SEEDED_ADMIN_PASSWORD</td></tr>
+                <tr><td>Desgoffe Employee</td><td class="code">localhost:8085</td><td class="code">serge@desgoffe.gov</td><td class="code">MASALA_SEEDED_EMPLOYEE_PASSWORD</td></tr>
+                <tr><td>Desgoffe Employee</td><td class="code">localhost:8085</td><td class="code">claire@desgoffe.gov</td><td class="code">MASALA_SEEDED_EMPLOYEE_PASSWORD</td></tr>
+                <tr><td>Desgoffe Employee (Travaux)</td><td class="code">localhost:8085</td><td class="code">rene@desgoffe.gov</td><td class="code">MASALA_SEEDED_EMPLOYEE_PASSWORD</td></tr>
+                <tr><td>Desgoffe Customer</td><td class="code">localhost:8085</td><td class="code">jean.dupont@citoyen.be</td><td class="code">MASALA_SEEDED_CUSTOMER_PASSWORD</td></tr>
+                <tr><td>Gatekeeper API</td><td class="code">localhost:8086</td><td class="code">—</td><td class="code">$GATEKEEPER_API_KEY</td></tr>
                 <tr><td>RabbitMQ</td><td class="code">localhost:15672</td><td class="code">guest</td><td class="code">guest</td></tr>
                 <tr><td>Odoo ERP</td><td class="code">localhost:8069</td><td class="code">admin</td><td class="code">admin</td></tr>
                 <tr><td>Grafana</td><td class="code">localhost:3000</td><td class="code">admin</td><td class="code">admin</td></tr>
@@ -1802,7 +1802,7 @@ domains:
               <li>✅ All services healthy (run <code>scripts/health-check.sh</code>)</li>
               <li>✅ <code>OPENAI_API_KEY</code> set (or accept graceful AI error)</li>
               <li>✅ Mailhog has at least 1 test email</li>
-              <li>✅ Odoo reachable at <code>localhost:8069</code> (admin/admin)</li>
+              <li>✅ Odoo reachable at <code>localhost:8069</code> (ODOO_ADMIN_USER / ODOO_ADMIN_PASSWORD)</li>
               <li>✅ Pre-seeded ticket present (run <code>make up</code> or seed below)</li>
             </ul>
           </div>
@@ -1842,18 +1842,18 @@ domains:
           <div class="curl-block">
             <button class="copy-btn" onclick="copy(this)" aria-label="Copy curl command">Copy</button>
             <pre>curl https://api.garamatic.tech/health \
-  -H "X-Api-Key: demo-api-key"</pre>
+  -H "X-Api-Key: $GATEKEEPER_API_KEY"</pre>
           </div>
           <div class="curl-block">
             <button class="copy-btn" onclick="copy(this)" aria-label="Copy curl command">Copy</button>
             <pre>curl https://rabbitmq.garamatic.tech/api/overview \
-  -u guest:guest</pre>
+  -u $RABBITMQ_USER:$RABBITMQ_PASSWORD</pre>
           </div>
           <div class="curl-block">
             <button class="copy-btn" onclick="copy(this)" aria-label="Copy curl command">Copy</button>
             <pre>curl -X POST https://api.garamatic.tech/api/ingest \
   -H "Content-Type: application/json" \
-  -H "X-Api-Key: demo-api-key" \
+  -H "X-Api-Key: $GATEKEEPER_API_KEY" \
   -d '{"type":"ticket.created","payload":{}}'</pre>
           </div>
           <div class="curl-block">

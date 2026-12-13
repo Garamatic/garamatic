@@ -8,14 +8,22 @@ Creates:
 Run this script AFTER Odoo has started and the base+account modules are installed.
 """
 
+import os
 import xmlrpc.client
 import time
 import sys
 
-URL = 'http://localhost:8069'
-DB = 'odoo'
-USERNAME = 'admin'
-PASSWORD = 'admin'
+URL = os.environ.get('ODOO_URL', 'http://localhost:8069')
+DB = os.environ.get('ODOO_DB', 'odoo')
+USERNAME = os.environ.get('ODOO_ADMIN_USER', 'admin')
+# No default: a seeded demo with a published `admin/admin` account is exactly
+# the cold-chain failure mode this review flagged (VULN-07).
+PASSWORD = os.environ.get('ODOO_ADMIN_PASSWORD')
+NEW_PASSWORD = os.environ.get('ODOO_ADMIN_PASSWORD')
+
+if not PASSWORD:
+    print("ODOO_ADMIN_PASSWORD is not set — refusing to seed with a default credential")
+    sys.exit(1)
 
 
 def wait_for_odoo(max_attempts=60):
@@ -37,12 +45,22 @@ def main():
         sys.exit(1)
 
     common = xmlrpc.client.ServerProxy(f'{URL}/xmlrpc/2/common')
-    uid = common.authenticate(DB, USERNAME, PASSWORD, {})
+    models = xmlrpc.client.ServerProxy(f'{URL}/xmlrpc/2/object')
+
+    # Odoo creates its first user with the literal password "admin" during
+    # `-i base`. Rotate it to the configured value before anything else, then
+    # authenticate with the new one.
+    if common.authenticate(DB, USERNAME, 'admin', {}):
+        uid = common.authenticate(DB, USERNAME, 'admin', {})
+        models.execute_kw(DB, uid, 'admin', 'res.users', 'write',
+                         [[uid], {'password': NEW_PASSWORD}])
+        print("Rotated the Odoo admin password away from the built-in default")
+    else:
+        uid = common.authenticate(DB, USERNAME, PASSWORD, {})
+
     if not uid:
         print("Authentication failed")
         sys.exit(1)
-
-    models = xmlrpc.client.ServerProxy(f'{URL}/xmlrpc/2/object')
 
     # Get default company
     company_ids = models.execute_kw(DB, uid, PASSWORD, 'res.company', 'search', [[]])

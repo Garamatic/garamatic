@@ -6,8 +6,12 @@ services:
     image: rabbitmq:3-management-alpine
     container_name: garamatic_rabbitmq_test
     ports:
-      - "5672:5672"
-      - "15672:15672"
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    environment:
+      # Same posture as the demo stack: a named user, no `guest` account.
+      - RABBITMQ_DEFAULT_USER=${RABBITMQ_USER:?RABBITMQ_USER must be set (run 'make secrets')}
+      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set (run 'make secrets')}
     networks:
       - garamatic_test_net
     healthcheck:
@@ -70,8 +74,8 @@ services:
       - ASPNETCORE_ENVIRONMENT=Testing
       - RabbitMQ__Host=rabbitmq
       - RabbitMQ__Port=5672
-      - RabbitMQ__Username=guest
-      - RabbitMQ__Password=guest
+      - RabbitMQ__Username=${RABBITMQ_USER:?RABBITMQ_USER must be set (run 'make secrets')}
+      - RabbitMQ__Password=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set (run 'make secrets')}
       - SendGrid__ApiKey=${SENDGRID_API_KEY:-SG.test-key}
       - SendGrid__FromEmail=${SENDGRID_FROM_EMAIL:-test@garamatic.io}
       - SendGrid__FromName=${SENDGRID_FROM_NAME:-Garamatic Test}
@@ -113,7 +117,7 @@ services:
     environment:
       - HOST=odoo-db
       - USER=odoo
-      - PASSWORD=myodoo
+      - PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set (run 'make secrets')}
     networks:
       - garamatic_test_net
     depends_on:
@@ -132,7 +136,7 @@ services:
     environment:
       - POSTGRES_DB=postgres
       - POSTGRES_USER=odoo
-      - POSTGRES_PASSWORD=myodoo
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set (run 'make secrets')}
       - POSTGRES_INITDB_ARGS=--encoding=UTF-8
     networks:
       - garamatic_test_net
@@ -153,13 +157,13 @@ services:
       - ASPNETCORE_ENVIRONMENT=Testing
       - RabbitMQ__HostName=rabbitmq
       - RabbitMQ__Port=5672
-      - RabbitMQ__UserName=guest
-      - RabbitMQ__Password=guest
+      - RabbitMQ__UserName=${RABBITMQ_USER:?RABBITMQ_USER must be set (run 'make secrets')}
+      - RabbitMQ__Password=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set (run 'make secrets')}
       - HealthChecks__Port=8080
       - Odoo__BaseUrl=http://odoo:8069
       - Odoo__Database=odoo
-      - Odoo__Username=admin
-      - Odoo__Password=admin
+      - Odoo__Username=${ODOO_ADMIN_USER:-admin}
+      - Odoo__Password=${ODOO_ADMIN_PASSWORD:?ODOO_ADMIN_PASSWORD must be set (run 'make secrets')}
     networks:
       - garamatic_test_net
     depends_on:
@@ -220,7 +224,7 @@ services:
       - ..:/integration-tests:ro
       - ./test-results:/test-results
       - ./test-logs:/test-logs
-      - ../../integration-contracts:/integration-contracts:rw
+      - ../../integration-contracts:/integration-contracts:ro
     environment:
       - TICKET_MASALA_URL=http://ticket-masala:8080
       - GATEKEEPER_URL=http://gatekeeper-api:8080
@@ -228,6 +232,8 @@ services:
       - AGENTIC_SERVICE_URL=http://agentic-service:3001
       - ODOO_INTEGRATION_URL=http://odoo-integration:8080
       - RABBITMQ_URL=http://rabbitmq:15672
+      - RABBITMQ_USER=${RABBITMQ_USER:?RABBITMQ_USER must be set (run 'make secrets')}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set (run 'make secrets')}
       - MAILHOG_URL=http://mailhog:8025
       - TEST_RECEIVER_URL=http://test-receiver:8080
       - SHOWCASE_URL=http://showcase:80

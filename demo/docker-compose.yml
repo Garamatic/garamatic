@@ -10,7 +10,7 @@ services:
     volumes:
       - ./showcase:/usr/share/nginx/html:ro
     networks:
-      - garamatic_demo_net
+      - garamatic_edge
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80/"]
       interval: 5s
@@ -21,10 +21,15 @@ services:
     image: rabbitmq:3-management-alpine
     container_name: garamatic_demo_rabbitmq
     ports:
-      - "${RABBITMQ_AMQP_PORT:-5672}:5672"
-      - "${RABBITMQ_MGMT_PORT:-15672}:15672"
+      - "127.0.0.1:${RABBITMQ_AMQP_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_MGMT_PORT:-15672}:15672"
+    environment:
+      # No guest account: a named user is created from the environment and the
+      # default `guest` user is never provisioned.
+      - RABBITMQ_DEFAULT_USER=${RABBITMQ_USER:?RABBITMQ_USER must be set}
+      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
     networks:
-      - garamatic_demo_net
+      - garamatic_app
     healthcheck:
       test: rabbitmq-diagnostics -q ping
       interval: 5s
@@ -40,16 +45,40 @@ services:
     ports:
       - "8085:8080"
     environment:
-      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
       - ConnectionStrings__DefaultConnection=Data Source=/app/data/masala_demo.db;Mode=ReadWriteCreate
       - MASALA_CONFIG_PATH=/app/config
       - TEST_MODE=false
       - TICKETMASALA_ALLOW_SEED_BYPASS=true
+      # Seeded demo accounts. `UserSeedStrategy` in ticket-masala falls back to a
+      # fixed, documented password per role when these are unset, so they are
+      # required here: a demo stack with published default logins is exactly the
+      # exposure VULN-07 describes. See demo/docs/ADMIN-PASSWORDS.md.
+      - Portal__Secret=${PORTAL_SECRET:?PORTAL_SECRET must be set (run 'make secrets')}
+      - Portal__SessionKey=${PORTAL_SESSION_KEY:?PORTAL_SESSION_KEY must be set (run 'make secrets')}
+      - Portal__PublicBaseUrl=${PORTAL_PUBLIC_BASE_URL:-http://localhost:8093}
+      # The magic link is delivered through Mailhog, which the demo already runs.
+      - Email__SmtpHost=mailhog
+      - Email__SmtpPort=1025
+      - Email__SmtpUser=portal
+      - Email__SmtpPassword=unused-in-demo
+      - Email__FromEmail=guichet@desgoffe.gov
+      - Email__FromName=Guichet Citoyen
+      - MASALA_SEEDED_ADMIN_PASSWORD=${MASALA_SEEDED_ADMIN_PASSWORD:?MASALA_SEEDED_ADMIN_PASSWORD must be set (run 'make secrets')}
+      - MASALA_SEEDED_EMPLOYEE_PASSWORD=${MASALA_SEEDED_EMPLOYEE_PASSWORD:?MASALA_SEEDED_EMPLOYEE_PASSWORD must be set (run 'make secrets')}
+      - MASALA_SEEDED_CUSTOMER_PASSWORD=${MASALA_SEEDED_CUSTOMER_PASSWORD:?MASALA_SEEDED_CUSTOMER_PASSWORD must be set (run 'make secrets')}
       - RabbitMQ__HostName=rabbitmq
+      - RabbitMQ__Port=5672
+      - RabbitMQ__UserName=${RABBITMQ_USER:?RABBITMQ_USER must be set}
+      - RabbitMQ__Password=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
       - OPENAI_BASE_URL=${LLAMA_BASE_URL:-http://llama:8080/v1}
-      - OPENAI_API_KEY=${LLAMA_API_KEY:-sk-llama}
+      - OPENAI_API_KEY=${LLAMA_API_KEY:?LLAMA_API_KEY must be set (run 'make secrets')}
       - OpenAI__Provider=llamacpp
-      - Agentic__ApiKey=${AGENTIC_API_KEY:-garamatic-agentic-secret-key}
+      - Agentic__ApiKey=${AGENTIC_API_KEY:?AGENTIC_API_KEY must be set}
+      # Where the server-side proxy reaches the agent. ApiUrl stays the
+      # browser-facing value for local runs; the browser itself no longer talks to
+      # the agent at all.
+      - Agentic__InternalUrl=${AGENTIC_INTERNAL_URL:-http://agentic-service:3001}
       - Agentic__ApiUrl=${AGENTIC_PUBLIC_URL:-http://localhost:3001}
       - Masala__Gerda__OpenAiModelFast=${GERDA_MODEL_FAST:-qwen3.5:2b-q4_K_M}
       - Masala__Gerda__OpenAiModel=${GERDA_MODEL:-qwen3.5:2b-q4_K_M}
@@ -57,6 +86,7 @@ services:
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4318
       - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
       - OTEL_SERVICE_NAME=ticket-masala
+      - METRICS_TOKEN=${METRICS_TOKEN:?METRICS_TOKEN must be set}
       - OTEL_RESOURCE_ATTRIBUTES=service.namespace=garamatic,deployment.environment=local
     volumes:
       # Demo tenant config (single source of truth for demo)
@@ -70,7 +100,7 @@ services:
     tmpfs:
       - /app/data
     networks:
-      - garamatic_demo_net
+      - garamatic_app
     restart: unless-stopped
     depends_on:
       rabbitmq:
@@ -90,15 +120,20 @@ services:
     ports:
       - "8086:8080"
     environment:
-      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
       - RabbitMQ__HostName=rabbitmq
-      - Gatekeeper__ApiKey=demo-api-key
+      - RabbitMQ__Port=5672
+      - RabbitMQ__UserName=${RABBITMQ_USER:?RABBITMQ_USER must be set}
+      - RabbitMQ__Password=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
+      - Gatekeeper__ApiKey=${GATEKEEPER_API_KEY:?GATEKEEPER_API_KEY must be set}
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4318
       - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
       - OTEL_SERVICE_NAME=gatekeeper-api
+      - METRICS_TOKEN=${METRICS_TOKEN:?METRICS_TOKEN must be set}
       - OTEL_RESOURCE_ATTRIBUTES=service.namespace=garamatic,deployment.environment=local
     networks:
-      - garamatic_demo_net
+      - garamatic_edge
+      - garamatic_app
     depends_on:
       ticket-masala:
         condition: service_healthy
@@ -119,11 +154,11 @@ services:
     ports:
       - "8087:8080"
     environment:
-      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
       - RabbitMQ__Host=rabbitmq
       - RabbitMQ__Port=5672
-      - RabbitMQ__Username=guest
-      - RabbitMQ__Password=guest
+      - RabbitMQ__Username=${RABBITMQ_USER:?RABBITMQ_USER must be set}
+      - RabbitMQ__Password=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
       - SendGrid__ApiKey=${SENDGRID_API_KEY}
       - SendGrid__FromEmail=${SENDGRID_FROM_EMAIL:-demo@garamatic.io}
       - SendGrid__FromName=${SENDGRID_FROM_NAME:-Garamatic Demo}
@@ -134,9 +169,10 @@ services:
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4318
       - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
       - OTEL_SERVICE_NAME=mailing-service
+      - METRICS_TOKEN=${METRICS_TOKEN:?METRICS_TOKEN must be set}
       - OTEL_RESOURCE_ATTRIBUTES=service.namespace=garamatic,deployment.environment=local
     networks:
-      - garamatic_demo_net
+      - garamatic_app
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -151,8 +187,8 @@ services:
   llama:
     image: ghcr.io/ggml-org/llama.cpp:server
     container_name: garamatic_demo_llama
-    ports:
-      - "11434:8080"
+    expose:
+      - "8080"
     environment:
       - LLAMA_ARG_HOST=0.0.0.0
       - LLAMA_ARG_PORT=8080
@@ -174,7 +210,7 @@ services:
       retries: 60
       start_period: 300s
     networks:
-      - garamatic_demo_net
+      - garamatic_app
 
   agentic-service:
     build:
@@ -184,28 +220,38 @@ services:
     ports:
       - "3001:3001"
     environment:
-      - CORS_ORIGINS=*
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173}
       - ticket_api_url=http://ticket-masala:8080
-      - ticket_api_key=${AGENTIC_API_KEY:-garamatic-agentic-secret-key}
+      - ticket_api_key=${AGENTIC_API_KEY:?AGENTIC_API_KEY must be set}
       - odoo_bridge_url=http://odoo-integration:8080
       - rabbitmq_host=rabbitmq
+      - rabbitmq_user=${RABBITMQ_USER:?RABBITMQ_USER must be set}
+      - rabbitmq_pass=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
       # LLM defaults to local llama.cpp; set LLM_PROVIDER=openrouter,
       # LLM_MODEL=<openrouter model>, LLM_BASE_URL=https://openrouter.ai/api/v1
       # in .env to fall back to OpenRouter (key picked up automatically).
       - LLM_PROVIDER=${LLM_PROVIDER:-llamacpp}
       - LLM_MODEL=${LLM_MODEL:-qwen3.5:2b-q4_K_M}
+      # Caller-supplied model overrides are refused unless allowlisted — the agent
+      # answers 400 "Model override is not allowed" otherwise. The chat page always
+      # sends the model the user picked, so an empty allowlist made every message
+      # fail. Allowing exactly the configured model keeps the control (a caller
+      # still cannot pick an arbitrary one) and lets the selector work.
+      - ALLOWED_LLM_MODELS=${LLM_MODEL:-qwen3.5:2b-q4_K_M}
       - LLM_BASE_URL=${LLM_BASE_URL:-http://llama:8080/v1}
       - OPENAI_API_KEY=${OPENROUTER_API_KEY:-}
-      - API_KEY=${AGENTIC_API_KEY:-garamatic-agentic-secret-key}
+      - API_KEY=${AGENTIC_API_KEY:?AGENTIC_API_KEY must be set}
       - AGENT_DB_PATH=/app/data/approvals.db
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4318
       - OTEL_SERVICE_NAME=agentic-service
+      - METRICS_TOKEN=${METRICS_TOKEN:?METRICS_TOKEN must be set}
       - OTEL_RESOURCE_ATTRIBUTES=service.namespace=garamatic,deployment.environment=local
     command: ["garamatic-api"]
     tmpfs:
-      - /app/data
+      # uid/gid match the image's app user, else the approvals DB is unwritable
+      - /app/data:uid=10001,gid=10001,mode=0700
     networks:
-      - garamatic_demo_net
+      - garamatic_app
     depends_on:
       ticket-masala:
         condition: service_healthy
@@ -224,17 +270,25 @@ services:
       context: ../agentic-service
       dockerfile: Dockerfile
     container_name: garamatic_demo_agentic_mcp
-    ports:
-      - "${AGENTIC_MCP_PORT:-3002}:3001"
+    expose:
+      - "3001"
     environment:
-      - CORS_ORIGINS=*
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173}
       - ticket_api_url=http://ticket-masala:8080
-      - ticket_api_key=${AGENTIC_API_KEY:-garamatic-agentic-secret-key}
-      - API_KEY=${AGENTIC_API_KEY:-garamatic-agentic-secret-key}
+      - ticket_api_key=${AGENTIC_API_KEY:?AGENTIC_API_KEY must be set}
+      - API_KEY=${AGENTIC_API_KEY:?AGENTIC_API_KEY must be set}
       - odoo_bridge_url=http://odoo-integration:8080
       - rabbitmq_host=rabbitmq
+      - rabbitmq_user=${RABBITMQ_USER:?RABBITMQ_USER must be set}
+      - rabbitmq_pass=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
       - LLM_PROVIDER=${LLM_PROVIDER:-llamacpp}
       - LLM_MODEL=${LLM_MODEL:-qwen3.5:2b-q4_K_M}
+      # Caller-supplied model overrides are refused unless allowlisted — the agent
+      # answers 400 "Model override is not allowed" otherwise. The chat page always
+      # sends the model the user picked, so an empty allowlist made every message
+      # fail. Allowing exactly the configured model keeps the control (a caller
+      # still cannot pick an arbitrary one) and lets the selector work.
+      - ALLOWED_LLM_MODELS=${LLM_MODEL:-qwen3.5:2b-q4_K_M}
       - LLM_BASE_URL=${LLM_BASE_URL:-http://llama:8080/v1}
       - OPENAI_API_KEY=${OPENROUTER_API_KEY:-}
       - AGENT_DB_PATH=/app/data/approvals.db
@@ -244,9 +298,10 @@ services:
       - OTEL_RESOURCE_ATTRIBUTES=service.namespace=garamatic,deployment.environment=local
     command: ["garamatic-mcp"]
     tmpfs:
-      - /app/data
+      # uid/gid match the image's app user, else the approvals DB is unwritable
+      - /app/data:uid=10001,gid=10001,mode=0700
     networks:
-      - garamatic_demo_net
+      - garamatic_app
     depends_on:
       ticket-masala:
         condition: service_healthy
@@ -268,18 +323,27 @@ services:
     container_name: garamatic_demo_agentic_consumer
     environment:
       - rabbitmq_host=rabbitmq
+      - rabbitmq_user=${RABBITMQ_USER:?RABBITMQ_USER must be set}
+      - rabbitmq_pass=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
       - ticket_api_url=http://ticket-masala:8080
-      - ticket_api_key=${AGENTIC_API_KEY:-garamatic-agentic-secret-key}
+      - ticket_api_key=${AGENTIC_API_KEY:?AGENTIC_API_KEY must be set}
       - LLM_PROVIDER=${LLM_PROVIDER:-llamacpp}
       - LLM_MODEL=${LLM_MODEL:-qwen3.5:2b-q4_K_M}
+      # Caller-supplied model overrides are refused unless allowlisted — the agent
+      # answers 400 "Model override is not allowed" otherwise. The chat page always
+      # sends the model the user picked, so an empty allowlist made every message
+      # fail. Allowing exactly the configured model keeps the control (a caller
+      # still cannot pick an arbitrary one) and lets the selector work.
+      - ALLOWED_LLM_MODELS=${LLM_MODEL:-qwen3.5:2b-q4_K_M}
       - LLM_BASE_URL=${LLM_BASE_URL:-http://llama:8080/v1}
       - OPENAI_API_KEY=${OPENROUTER_API_KEY:-}
       - AGENT_DB_PATH=/app/data/approvals.db
     command: ["garamatic-consumer"]
     tmpfs:
-      - /app/data
+      # uid/gid match the image's app user, else the approvals DB is unwritable
+      - /app/data:uid=10001,gid=10001,mode=0700
     networks:
-      - garamatic_demo_net
+      - garamatic_app
     depends_on:
       ticket-masala:
         condition: service_healthy
@@ -298,17 +362,17 @@ services:
     ports:
       - "8089:8080"
     environment:
-      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
       - RabbitMQ__HostName=rabbitmq
       - RabbitMQ__Port=5672
-      - RabbitMQ__UserName=guest
-      - RabbitMQ__Password=guest
+      - RabbitMQ__UserName=${RABBITMQ_USER:?RABBITMQ_USER must be set}
+      - RabbitMQ__Password=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
       - HealthChecks__Port=8080
       - LiteDb__ConnectionString=Filename=/app/data/seeded_state.db;Connection=shared
       - Odoo__BaseUrl=http://odoo:8069
       - Odoo__Database=odoo
-      - Odoo__Username=admin
-      - Odoo__Password=admin
+      - Odoo__Username=${ODOO_ADMIN_USER:-admin}
+      - Odoo__Password=${ODOO_ADMIN_PASSWORD:?ODOO_ADMIN_PASSWORD must be set}
       # The income account is created by odoo-seed.py with code 7000.
       # If the account module creates a different number of accounts,
       # update this ID to match the actual ID of the 'Verkoop' account.
@@ -316,11 +380,13 @@ services:
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4318
       - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
       - OTEL_SERVICE_NAME=odoo-integration
+      - METRICS_TOKEN=${METRICS_TOKEN:?METRICS_TOKEN must be set}
       - OTEL_RESOURCE_ATTRIBUTES=service.namespace=garamatic,deployment.environment=local
     tmpfs:
       - /app/data
     networks:
-      - garamatic_demo_net
+      - garamatic_app
+      - garamatic_data
     depends_on:
       odoo:
         condition: service_healthy
@@ -334,13 +400,13 @@ services:
       retries: 9
 
   mailhog:
-    image: mailhog/mailhog:latest
+    image: mailhog/mailhog:v1.0.1
     container_name: garamatic_demo_mailhog
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
     networks:
-      - garamatic_demo_net
+      - garamatic_app
 
   # ════════════════════════════════════════════════════════════
   # DESGOFFE PORTAL - Citizen Portal (React + Vite)
@@ -351,14 +417,18 @@ services:
       dockerfile: Dockerfile
     container_name: garamatic_demo_portal
     ports:
-      - "8093:80"
+      - "8093:8080"
+    environment:
+      - GATEKEEPER_API_KEY=${GATEKEEPER_API_KEY:?GATEKEEPER_API_KEY must be set}
+      - PORTAL_SECRET=${PORTAL_SECRET:?PORTAL_SECRET must be set (run 'make secrets')}
     networks:
-      - garamatic_demo_net
+      - garamatic_edge
+      - garamatic_app
     depends_on:
       gatekeeper-api:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80/"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -375,7 +445,7 @@ services:
     ports:
       - "8090:8080"
     networks:
-      - garamatic_demo_net
+      - garamatic_edge
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
       interval: 5s
@@ -395,7 +465,7 @@ services:
     environment:
       - MASALA_TENANT_ID=desgoffe
     networks:
-      - garamatic_demo_net
+      - garamatic_edge
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
       interval: 5s
@@ -411,12 +481,19 @@ services:
     container_name: garamatic_demo_odoo
     user: root
     ports:
-      - "8069:8069"
+      - "127.0.0.1:8069:8069"
     environment:
       - HOST=odoo-db
       - USER=odoo
-      - PASSWORD=odoo
+      - PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
       - DATABASE=odoo
+      # Consumed by odoo-seed.py, which rotates the built-in `admin` password
+      # on first boot before authenticating.
+      - ODOO_ADMIN_USER=${ODOO_ADMIN_USER:-admin}
+      - ODOO_ADMIN_PASSWORD=${ODOO_ADMIN_PASSWORD:?ODOO_ADMIN_PASSWORD must be set}
+      # Master password for /web/database/{backup,drop,restore,duplicate}. Left
+      # at the image default, any posted value takes it over (VULN-28).
+      - ODOO_MASTER_PASSWORD=${ODOO_MASTER_PASSWORD:?ODOO_MASTER_PASSWORD must be set}
     volumes:
       - ../odoo-integration/addons:/mnt/extra-addons:ro
       - ../scripts/odoo-init.sh:/odoo-init.sh:ro
@@ -425,7 +502,7 @@ services:
       - /var/lib/odoo
     command: ["/bin/bash", "/odoo-init.sh"]
     networks:
-      - garamatic_demo_net
+      - garamatic_data
     depends_on:
       odoo-db:
         condition: service_healthy
@@ -442,11 +519,11 @@ services:
     environment:
       - POSTGRES_DB=odoo
       - POSTGRES_USER=odoo
-      - POSTGRES_PASSWORD=odoo
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
     tmpfs:
       - /var/lib/postgresql/data
     networks:
-      - garamatic_demo_net
+      - garamatic_data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U odoo -d odoo"]
       interval: 10s
@@ -465,18 +542,22 @@ services:
       - AGENTIC_URL=http://agentic-service:3001
       - ODOO_URL=http://odoo-integration:8080
       - RABBITMQ_URL=http://rabbitmq:15672
+      # The management API needs these: there is no guest account, so an
+      # unauthenticated readiness probe answers 401 forever and the seed aborts.
+      - RABBITMQ_USER=${RABBITMQ_USER:?RABBITMQ_USER must be set}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
       - MAILHOG_URL=http://mailhog:8025
-      - GATEKEEPER_API_KEY=demo-api-key
+      - GATEKEEPER_API_KEY=${GATEKEEPER_API_KEY:?GATEKEEPER_API_KEY must be set}
       - SEED_COUNT=1
       - TENANT=${TENANT:-desgoffe}
-      - AGENTIC_API_KEY=${AGENTIC_API_KEY:-garamatic-agentic-secret-key}
+      - AGENTIC_API_KEY=${AGENTIC_API_KEY:?AGENTIC_API_KEY must be set}
     volumes:
       # Demo tenant config for seeding
       - ./tenants/desgoffe/config:/seed-data/ticket-masala:ro
     tmpfs:
       - /seed-data/odoo
     networks:
-      - garamatic_demo_net
+      - garamatic_app
     depends_on:
       ticket-masala:
         condition: service_healthy
@@ -498,20 +579,23 @@ services:
   # PROMETHEUS — Metrics collection
   # ════════════════════════════════════════════════════════════
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.2.1
     container_name: garamatic_prometheus
     user: root
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'
     volumes:
       - ../monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      # Scrape credential for the guarded /metrics endpoints (T-52).
+      # Written by `make secrets`; read here, never baked into an image.
+      - ../.secrets/metrics_token:/etc/prometheus/metrics_token:ro
     tmpfs:
       - /prometheus
     networks:
-      - garamatic_demo_net
+      - garamatic_app
     restart: unless-stopped
 
   # ════════════════════════════════════════════════════════════
@@ -521,7 +605,7 @@ services:
     image: grafana/loki:3.0.0
     container_name: garamatic_loki
     ports:
-      - "3100:3100"
+      - "127.0.0.1:3100:3100"
     command: -config.file=/etc/loki/local-config.yaml
     user: root
     volumes:
@@ -529,7 +613,7 @@ services:
     tmpfs:
       - /tmp/loki
     networks:
-      - garamatic_demo_net
+      - garamatic_app
     restart: unless-stopped
 
   # ════════════════════════════════════════════════════════════
@@ -545,7 +629,7 @@ services:
       - /tmp
     command: -config.file=/etc/promtail/config.yml
     networks:
-      - garamatic_demo_net
+      - garamatic_app
     restart: unless-stopped
     depends_on:
       - loki
@@ -554,19 +638,19 @@ services:
   # TEMPO — Distributed tracing
   # ════════════════════════════════════════════════════════════
   tempo:
-    image: grafana/tempo:latest
+    image: grafana/tempo:2.7.2
     container_name: garamatic_tempo
     user: root
     ports:
-      - "3200:3200"
-      - "4317:4317"
-      - "4318:4318"
+      - "127.0.0.1:3200:3200"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
     volumes:
       - ../monitoring/tempo:/etc/tempo:ro
     tmpfs:
       - /tmp/tempo
     networks:
-      - garamatic_demo_net
+      - garamatic_app
     restart: unless-stopped
     command: ["-config.file=/etc/tempo/tempo.yml"]
 
@@ -578,7 +662,7 @@ services:
     container_name: garamatic_cadvisor
     privileged: true
     ports:
-      - "8094:8080"
+      - "127.0.0.1:8094:8080"
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:ro
@@ -586,7 +670,7 @@ services:
       - /var/lib/docker/:/var/lib/docker:ro
       - /dev/disk/:/dev/disk:ro
     networks:
-      - garamatic_demo_net
+      - garamatic_app
     restart: unless-stopped
 
   # ════════════════════════════════════════════════════════════
@@ -596,9 +680,9 @@ services:
     image: grafana/grafana:11.0.0
     container_name: garamatic_grafana
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
-      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD must be set}
       - GF_USERS_ALLOW_SIGN_UP=false
       - GF_SERVER_ROOT_URL=http://localhost:3000
       - GF_AUTH_ANONYMOUS_ENABLED=true
@@ -609,7 +693,7 @@ services:
     tmpfs:
       - /var/lib/grafana
     networks:
-      - garamatic_demo_net
+      - garamatic_app
     restart: unless-stopped
     depends_on:
       - prometheus
@@ -632,8 +716,8 @@ services:
     environment:
       - RABBITMQ_HOST=rabbitmq
       - RABBITMQ_PORT=5672
-      - RABBITMQ_USER=guest
-      - RABBITMQ_PASS=guest
+      - RABBITMQ_USER=${RABBITMQ_USER:?RABBITMQ_USER must be set}
+      - RABBITMQ_PASS=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
       - HEARTBEAT_TIMEOUT=3.0
       - PORT=8080
     volumes:
@@ -643,7 +727,7 @@ services:
     working_dir: /app
     command: ["sh", "-c", "pip install pika --quiet && python heartbeat-monitor.py"]
     networks:
-      - garamatic_demo_net
+      - garamatic_app
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -660,15 +744,15 @@ services:
     environment:
       - RABBITMQ_HOST=rabbitmq
       - RABBITMQ_PORT=5672
-      - RABBITMQ_USER=guest
-      - RABBITMQ_PASS=guest
+      - RABBITMQ_USER=${RABBITMQ_USER:?RABBITMQ_USER must be set}
+      - RABBITMQ_PASS=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
       - HEARTBEAT_INTERVAL=1.0
     volumes:
       - ../scripts/heartbeat-publisher.py:/app/heartbeat-publisher.py:ro
     working_dir: /app
     command: ["sh", "-c", "pip install pika --quiet && python heartbeat-publisher.py --all"]
     networks:
-      - garamatic_demo_net
+      - garamatic_app
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -682,7 +766,7 @@ services:
     volumes:
       - ../monitoring/dashboard:/usr/share/nginx/html:ro
     networks:
-      - garamatic_demo_net
+      - garamatic_app
     depends_on:
       heartbeat-monitor:
         condition: service_healthy
@@ -694,8 +778,17 @@ services:
       retries: 10
 
 networks:
-  garamatic_demo_net:
-    name: garamatic_demo_net
+  # Three tiers instead of one flat bridge. The edge network is the only one
+  # whose containers publish host ports; app services reach each other there,
+  # and data stores are reachable only from the services that own them.
+  garamatic_edge:
+    name: garamatic_edge
+    driver: bridge
+  garamatic_app:
+    name: garamatic_app
+    driver: bridge
+  garamatic_data:
+    name: garamatic_data
     driver: bridge
 
 volumes:

@@ -32,21 +32,28 @@ scripts/health-check.sh
 
 - [ ] Alle services healthy (8085, 8086, 8087, 8089, 8092, 8093, 15672, 8025)
 - [ ] Mailhog heeft minstens 1 test email
-- [ ] Odoo bereikbaar op `localhost:8069` (admin/admin)
+- [ ] Odoo bereikbaar op `localhost:8069` (login in `.env`: `ODOO_ADMIN_USER` / `ODOO_ADMIN_PASSWORD`)
 - [ ] Pre-seeded ticket aanwezig in Ticket Masala
 - [ ] `OPENAI_API_KEY` gezet (of graceful error accepteren)
 
 ### Demo Login Credentials
 
+The stack has **no published default passwords**. Generate them once with
+`make secrets`, then read them back:
+
+```bash
+grep -E '^(MASALA_SEEDED_|RABBITMQ_|ODOO_ADMIN|GRAFANA_)' .env
+```
+
 | Service | URL | Login | Password |
 |---------|-----|-------|----------|
-| 🏛️ Desgoffe Admin | `http://localhost:8085` | `gustave@desgoffe.gov` | `Admin123!` |
-| 🏛️ Desgoffe Admin | `http://localhost:8085` | `admin@desgoffe.gov` | `Admin123!` |
-| 👷 Desgoffe Employee | `http://localhost:8085` | `serge@desgoffe.gov` | `Employee123!` |
-| 👷 Desgoffe Employee | `http://localhost:8085` | `claire@desgoffe.gov` | `Employee123!` |
-| 👷 Desgoffe Employee (Travaux) | `http://localhost:8085` | `rene@desgoffe.gov` | `Employee123!` |
-| 📊 RabbitMQ | `http://localhost:15672` | `guest` | `guest` |
-| 🏭 Odoo ERP | `http://localhost:8069` | `admin` | `admin` |
+| 🏛️ Desgoffe Admin | `http://localhost:8085` | `gustave@desgoffe.gov` | `MASALA_SEEDED_ADMIN_PASSWORD` |
+| 🏛️ Desgoffe Admin | `http://localhost:8085` | `admin@desgoffe.gov` | `MASALA_SEEDED_ADMIN_PASSWORD` |
+| 👷 Desgoffe Employee | `http://localhost:8085` | `serge@desgoffe.gov` | `MASALA_SEEDED_EMPLOYEE_PASSWORD` |
+| 👷 Desgoffe Employee | `http://localhost:8085` | `claire@desgoffe.gov` | `MASALA_SEEDED_EMPLOYEE_PASSWORD` |
+| 👷 Desgoffe Employee (Travaux) | `http://localhost:8085` | `rene@desgoffe.gov` | `MASALA_SEEDED_EMPLOYEE_PASSWORD` |
+| 📊 RabbitMQ | `http://localhost:15672` (loopback) | `RABBITMQ_USER` | `RABBITMQ_PASSWORD` |
+| 🏭 Odoo ERP | `http://localhost:8069` (loopback) | `ODOO_ADMIN_USER` | `ODOO_ADMIN_PASSWORD` |
 | 📧 Mailhog | `http://localhost:8025` | *(geen login nodig)* | |
 | 💬 Agentic MCP | `http://localhost:3001/sse` | *(SSE endpoint — geen login)* | |
 
@@ -85,6 +92,18 @@ scripts/health-check.sh
 **Wat je zegt:**
 > "De melding wordt direct in Ticket Masala geregistreerd. De burger krijgt een bevestiging. En achter de schermen wordt een event gepubliceerd naar alle services via RabbitMQ."
 
+5. Optioneel — toon de **beveiligde opvolging**: ga naar `http://localhost:8093/login`,
+   vul `jean.dupont@citoyen.be` in en klik *Recevoir mon lien de connexion*.
+   Open de mail in Mailhog (`http://localhost:8025`), klik de link en je komt
+   uitgelogd op **Mes Demandes** met enkel de eigen tickets.
+
+**Wat je zegt (bij stap 5):**
+> "De burger meldt zich niet aan met een wachtwoord en ook niet met enkel een
+> emailadres. We sturen een ondertekende link van 15 minuten naar de mailbox; pas
+> wie die mailbox bezit, krijgt een sessie. Zo kan niemand anders iemands dossiers
+> openen door een adres te typen — en dat is precies de fout die je bij
+> gemeentelijke portalen vaak ziet."
+
 **Screen:** Browser split — links portal (8093), rechts RabbitMQ (15672).
 
 ---
@@ -97,7 +116,7 @@ scripts/health-check.sh
 > "We loggen in als manager. Hier zien we alle tickets. De GERDA AI sidebar analyseert elk ticket automatisch: complexiteit, prioriteit, tags, en een agent aanbeveling."
 
 **Click-by-click:**
-1. Login: `gustave@desgoffe.gov` / `Admin123!` (of eender welke employee: `serge@desgoffe.gov` / `Employee123!`)
+1. Login: `gustave@desgoffe.gov` / `$MASALA_SEEDED_ADMIN_PASSWORD` (of eender welke employee: `serge@desgoffe.gov` / `$MASALA_SEEDED_EMPLOYEE_PASSWORD`)
 2. Open het net aangemaakte ticket (of een pre-seeded ticket)
 3. Toon de **GERDA AI Insights** sidebar:
    - **Complexity:** X punten
@@ -185,7 +204,7 @@ scripts/health-check.sh
 > "De kracht van ons systeem zit in de event-driven architectuur. Eén event — ticket aangemaakt, assigned, of resolved — wordt naar drie queues gestuurd. Geen service roept een andere direct aan."
 
 **Click-by-click:**
-1. Open RabbitMQ (`http://localhost:15672`, guest/guest)
+1. Open RabbitMQ (`http://localhost:15672`, `$RABBITMQ_USER` / `$RABBITMQ_PASSWORD`)
 2. Toon **Exchanges** → `event_exchange` → **Bindings**
 3. Toon 3 queues:
    - `agentic_consumer`

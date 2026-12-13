@@ -9,7 +9,15 @@
 import { TestRunner, SERVICES, fetchWithTimeout, randomUUID } from './lib/test-harness.js';
 
 const runner = new TestRunner('RabbitMQ Connectivity Tests');
-const RABBITMQ_AUTH = { Authorization: 'Basic ' + Buffer.from('guest:guest').toString('base64') };
+// RabbitMQ management credentials come from the environment. The stack no longer
+// provisions the `guest` account, so there is nothing to fall back to.
+const RABBITMQ_AUTH = {
+  Authorization:
+    'Basic ' +
+    Buffer.from(
+      `${process.env.RABBITMQ_USER ?? ''}:${process.env.RABBITMQ_PASSWORD ?? ''}`
+    ).toString('base64')
+};
 
 async function main() {
   await runner.describe('RabbitMQ Management API', async () => {

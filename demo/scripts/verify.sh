@@ -109,7 +109,7 @@ check_http "Gatekeeper"       "http://localhost:8086/health"          "200"
 check_http "Mailing Service"   "http://localhost:8087/health"          "200"
 check_http "Agentic Service"   "http://localhost:3001/health"            "200"
 check_http "Odoo Bridge"      "http://localhost:8089/health"            "200"
-check_http "RabbitMQ Mgmt"    "http://localhost:15672/api/overview"   "200" "guest:guest"
+check_http "RabbitMQ Mgmt"    "http://localhost:15672/api/overview"   "200" "${RABBITMQ_USER:-}:${RABBITMQ_PASSWORD:-}"
 check_http "Mailhog"          "http://localhost:8025/api/v2/messages"  "200"
 check_http "Showcase"          "http://localhost:8092"                 "200"
 check_http "Portal"            "http://localhost:8093"                 "200"
@@ -123,7 +123,7 @@ echo -e "${BLUE}2. API Endpoints${NC}"
 check_http "Ticket Masala — /api/tickets (expects auth)" "http://localhost:8085/api/tickets" "401"
 check_http "Agentic — /agent/chat"      "http://localhost:3001/agent/chat"        "401"
 check_json "Mailhog — messages"          "http://localhost:8025/api/v2/messages" "has(\"count\")"
-check_json "RabbitMQ — queues"            "http://localhost:15672/api/queues"     "type == \"array\"" "guest:guest"
+check_json "RabbitMQ — queues"            "http://localhost:15672/api/queues"     "type == \"array\"" "${RABBITMQ_USER:-}:${RABBITMQ_PASSWORD:-}"
 echo ""
 
 # ─────────────────────────────────────────────────────────────
@@ -131,7 +131,7 @@ echo ""
 # ─────────────────────────────────────────────────────────────
 
 echo -e "${BLUE}3. RabbitMQ Event Exchange${NC}"
-if curl -sf -u guest:guest --max-time 3 "http://localhost:15672/api/exchanges/%2f/event_exchange" >/dev/null 2>&1; then
+if curl -sf --user "${RABBITMQ_USER:-}:${RABBITMQ_PASSWORD:-}" --max-time 3 "http://localhost:15672/api/exchanges/%2f/event_exchange" >/dev/null 2>&1; then
     echo -e "${GREEN}✓${NC} event_exchange exists"
     ((PASS++))
 else
@@ -146,7 +146,7 @@ echo ""
 # ─────────────────────────────────────────────────────────────
 
 echo -e "${BLUE}4. Demo Data${NC}"
-TICKET_COUNT=$(curl -sf --max-time 3 -H "X-Api-Key: demo-api-key" "http://localhost:8086/api/ingest" -X POST -H "Content-Type: application/json" -d '{"event_type":"ticket.created","ticket_id":"check","customer_email":"check@test.com","customer_name":"Check","description":"check"}' -o /dev/null -w "%{http_code}" 2>/dev/null || echo "000")
+TICKET_COUNT=$(curl -sf --max-time 3 -H "X-Api-Key: ${GATEKEEPER_API_KEY:-}" "http://localhost:8086/api/ingest" -X POST -H "Content-Type: application/json" -d '{"event_type":"ticket.created","ticket_id":"check","customer_email":"check@test.com","customer_name":"Check","description":"check"}' -o /dev/null -w "%{http_code}" 2>/dev/null || echo "000")
 EMAIL_COUNT=$(curl -sf --max-time 3 "http://localhost:8025/api/v2/messages" 2>/dev/null | jq '.count' 2>/dev/null || echo "0")
 
 if [ "$TICKET_COUNT" -gt 0 ] 2>/dev/null; then
@@ -184,7 +184,7 @@ if [ "$FAIL" -eq 0 ]; then
     echo ""
     echo "  Dashboard:    http://localhost:8092"
     echo "  Ticket Masala: http://localhost:8085"
-    echo "  RabbitMQ:     http://localhost:15672 (guest/guest)"
+    echo "  RabbitMQ:     http://localhost:15672 (\$RABBITMQ_USER from .env)"
     echo "  Mailhog:      http://localhost:8025"
     echo ""
     exit 0

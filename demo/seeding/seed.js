@@ -19,7 +19,13 @@ const SERVICES = {
   agentic: { url: process.env.AGENTIC_URL || 'http://agentic-service:3001', path: '/health' },
   odoo: { url: process.env.ODOO_URL || 'http://odoo-integration:8080', path: '/health' },
   mailhog: { url: process.env.MAILHOG_URL || 'http://mailhog:8025', path: '/api/v2/messages' },
-  rabbitmq: { url: process.env.RABBITMQ_URL || 'http://rabbitmq:15672', path: '/api/overview', auth: 'guest:guest' }
+  rabbitmq: {
+    url: process.env.RABBITMQ_URL || 'http://rabbitmq:15672',
+    path: '/api/overview',
+    // Credentials come from the environment: there is no guest account
+    // and no fallback to a known default.
+    auth: `${process.env.RABBITMQ_USER}:${process.env.RABBITMQ_PASSWORD}`
+  }
 };
 
 const COLORS = {
@@ -162,7 +168,7 @@ async function main() {
   console.log(`  Agentic Service:  http://localhost:3001`);
   console.log(`  Odoo Integration: http://localhost:8089`);
   console.log(`  Mailhog UI:       http://localhost:8025`);
-  console.log(`  RabbitMQ UI:      http://localhost:15672 (guest/guest)`);
+  console.log(`  RabbitMQ UI:      http://localhost:15672 (user ${process.env.RABBITMQ_USER || 'RABBITMQ_USER'}; no guest account)`);
   console.log(`\n${COLORS.cyan}═══════════════════════════════════════════════════════════════${COLORS.reset}\n`);
 
   process.exit(failed > 0 ? 1 : 0);

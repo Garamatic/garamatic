@@ -9,7 +9,10 @@
 const { createGatekeeperClient } = require('../lib/api-client');
 
 const GATEKEEPER_URL = process.env.GATEKEEPER_URL || 'http://gatekeeper-api:8080';
-const GATEKEEPER_API_KEY = process.env.GATEKEEPER_API_KEY || 'demo-api-key';
+const GATEKEEPER_API_KEY = process.env.GATEKEEPER_API_KEY;
+if (!GATEKEEPER_API_KEY) {
+  throw new Error('GATEKEEPER_API_KEY environment variable must be set');
+}
 const TENANT = process.env.TENANT || 'desgoffe';
 
 const gatekeeper = createGatekeeperClient(GATEKEEPER_URL, GATEKEEPER_API_KEY);

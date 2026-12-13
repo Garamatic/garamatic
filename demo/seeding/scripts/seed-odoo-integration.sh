@@ -35,9 +35,11 @@ else
   echo "  ⚠ Odoo backend not accessible — invoices will be created when Odoo is ready"
 fi
 
-# Ensure the LiteDB data directory exists
-mkdir -p /app/data
-echo "  ✓ LiteDB data directory ready at ${DB_PATH}"
+# The LiteDB data directory belongs to the odoo-integration container, not to
+# this one: it is provided there as a tmpfs. Creating it here (the script used
+# to mkdir /app/data) both wrote to the wrong volume and failed outright once
+# the seeder image stopped running as root.
+echo "  ✓ LiteDB state volume is provided by the odoo-integration container"
 
 # Note: The actual Odoo customers and accounts are seeded by the
 # odoo-seed.py script that runs inside the Odoo container on startup.

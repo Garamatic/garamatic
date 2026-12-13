@@ -118,7 +118,13 @@ async function main() {
 
   await runner.describe('Ticket Creation → RabbitMQ → Mailhog', async () => {
     await runner.it('RabbitMQ exchanges are present after form submissions', async () => {
-      const auth = { Authorization: 'Basic ' + Buffer.from('guest:guest').toString('base64') };
+      const auth = {
+        Authorization:
+          'Basic ' +
+          Buffer.from(
+            `${process.env.RABBITMQ_USER ?? ''}:${process.env.RABBITMQ_PASSWORD ?? ''}`
+          ).toString('base64')
+      };
       const response = await fetchWithTimeout(
         `${SERVICES.rabbitmq}/api/exchanges`,
         { headers: auth },
@@ -130,7 +136,13 @@ async function main() {
     });
 
     await runner.it('queues exist for mailing and odoo consumers', async () => {
-      const auth = { Authorization: 'Basic ' + Buffer.from('guest:guest').toString('base64') };
+      const auth = {
+        Authorization:
+          'Basic ' +
+          Buffer.from(
+            `${process.env.RABBITMQ_USER ?? ''}:${process.env.RABBITMQ_PASSWORD ?? ''}`
+          ).toString('base64')
+      };
       const response = await fetchWithTimeout(
         `${SERVICES.rabbitmq}/api/queues`,
         { headers: auth },
@@ -218,7 +230,13 @@ async function main() {
     });
 
     await runner.it('Step 3: Verify RabbitMQ is healthy', async () => {
-      const auth = { Authorization: 'Basic ' + Buffer.from('guest:guest').toString('base64') };
+      const auth = {
+        Authorization:
+          'Basic ' +
+          Buffer.from(
+            `${process.env.RABBITMQ_USER ?? ''}:${process.env.RABBITMQ_PASSWORD ?? ''}`
+          ).toString('base64')
+      };
       const response = await fetchWithTimeout(
         `${SERVICES.rabbitmq}/api/health/checks/alarms`,
         { headers: auth },
@@ -262,7 +280,13 @@ async function main() {
     });
 
     await runner.it('RabbitMQ processes events from multiple tenants', async () => {
-      const auth = { Authorization: 'Basic ' + Buffer.from('guest:guest').toString('base64') };
+      const auth = {
+        Authorization:
+          'Basic ' +
+          Buffer.from(
+            `${process.env.RABBITMQ_USER ?? ''}:${process.env.RABBITMQ_PASSWORD ?? ''}`
+          ).toString('base64')
+      };
       const response = await fetchWithTimeout(
         `${SERVICES.rabbitmq}/api/queues`,
         { headers: auth },

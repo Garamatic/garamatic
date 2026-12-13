@@ -18,7 +18,7 @@
 
 services:
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2025.2.1
     container_name: garamatic_cloudflared
     restart: unless-stopped
     command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
@@ -26,7 +26,11 @@ services:
       - ./cloudflared/config.yml:/etc/cloudflared/config.yml:ro
       - ./cloudflared/credentials.json:/etc/cloudflared/credentials.json:ro
     networks:
-      - garamatic_demo_net
+      # The tunnel is the internet-facing entry point, so it joins both tiers
+      # its ingress rules target: edge (portal, web, showcase) and app
+      # (gatekeeper, ticket-masala). It never joins the data tier.
+      - garamatic_edge
+      - garamatic_app
     healthcheck:
       test: ["CMD", "cloudflared", "version"]
       interval: 30s
@@ -34,6 +38,9 @@ services:
       retries: 3
 
 networks:
-  garamatic_demo_net:
+  garamatic_edge:
     external: true
-    name: garamatic_demo_net
+    name: garamatic_edge
+  garamatic_app:
+    external: true
+    name: garamatic_app

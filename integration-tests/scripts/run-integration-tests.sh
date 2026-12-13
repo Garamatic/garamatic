@@ -50,12 +50,13 @@ run_test() {
     fi
 }
 
-# Install integration-contracts dependencies
-if [ -f "/integration-contracts/package.json" ]; then
-    echo -e "${YELLOW}📦 Installing integration-contracts dependencies...${NC}"
-    cd /integration-contracts && npm install 2>&1 | tail -5
-    cd /runner
+# Contract validator dependencies come from the image (NODE_PATH), so the
+# contracts checkout is mounted read-only and never modified by a test run.
+if ! node -e "require('/integration-contracts/src/validator.js')" 2>/dev/null; then
+    echo -e "${RED}✗ integration-contracts is not loadable — check the NODE_PATH/ajv setup${NC}"
+    exit 1
 fi
+echo -e "${GREEN}✓ integration-contracts validator loaded${NC}"
 
 # Wait for services to be ready
 echo -e "${YELLOW}⏳ Waiting for services to be ready...${NC}"

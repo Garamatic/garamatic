@@ -73,7 +73,7 @@ The seeder creates realistic cross-service interactions:
 | Agentic Service | http://localhost:3001 | REST API |
 | Odoo Integration | http://localhost:8089 | LiteDB file (via shared volume) |
 | Mailhog | http://localhost:8025 | Captures emails automatically |
-| RabbitMQ | http://localhost:15672 | guest/guest |
+| RabbitMQ | http://localhost:15672 (loopback) | `$RABBITMQ_USER` / `$RABBITMQ_PASSWORD` from `.env` |
 
 ## Customization
 

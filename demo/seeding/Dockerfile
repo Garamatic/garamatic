@@ -22,5 +22,10 @@ COPY seed.js ./
 # Make scripts executable
 RUN chmod +x scripts/*.sh
 
+# Run as the image's existing unprivileged user. It only calls HTTP APIs, so it
+# needs no root.
+RUN chown -R node:node /seeder
+USER node
+
 # Default: run the seed orchestrator
 CMD ["node", "seed.js"]
