@@ -14,7 +14,7 @@
 #   make status    # Show current submodule commits
 # ═══════════════════════════════════════════════════════════════════════════
 
-.PHONY: setup up down test update pull push sync status logs lint
+.PHONY: setup secrets up down test update pull push sync status logs lint
 
 # ─── Load .env ─────────────────────────────────────────────────────────────
 ifneq (,$(wildcard .env))
@@ -23,12 +23,25 @@ ifneq (,$(wildcard .env))
 endif
 
 # ─── Setup ─────────────────────────────────────────────────────────────────
-setup:
+setup: secrets
 	@echo "📦 Initializing submodules..."
 	git submodule update --init --recursive
-	@echo "📋 Copying environment template..."
-	cp -n .env.example .env 2>/dev/null || echo "   .env already exists"
 	@echo "✅ Setup complete. Run 'make up' to start the stack."
+
+# Generate random credentials into .env. Compose requires these to be present:
+# no service falls back to a known default any more (see security-review VULN-07).
+#
+# The logic lives in scripts/ensure-secrets.sh, not in a recipe, for two
+# reasons that only execution reveals:
+#   - a '#' comment inside a '\'-continued recipe is handed to the shell, which
+#     comments out the rest of the joined line and kills the command with
+#     'syntax error: unexpected end of file';
+#   - an all-or-nothing guard never repaired a partially initialised .env, so a
+#     newly required variable (METRICS_TOKEN) was missing while the target
+#     reported success and compose refused to start.
+# bin/setup-check.py exercises both paths.
+secrets:
+	@./scripts/ensure-secrets.sh
 
 # ─── Docker Compose (Demo Environment) ─────────────────────────────────────
 COMPOSE_FILE := demo/docker-compose.yml
@@ -51,13 +64,13 @@ up:
 	@echo "   • Garamatic Web   → http://localhost:8090"
 	@echo "   • Masala Web      → http://localhost:8091"
 	@echo "   • Portal (Desgoffe) → http://localhost:8093"
-	@echo "   • Odoo ERP        → http://localhost:8069  (admin/admin)"
-	@echo "   • LLama.cpp LLM   → http://localhost:11434"
-	@echo "   • RabbitMQ Mgmt   → http://localhost:15672  (guest/guest)"
-	@echo "   • Mailhog UI      → http://localhost:8025"
+	@echo "   • Odoo ERP        → http://localhost:8069  (127.0.0.1 only; $(or $(ODOO_ADMIN_USER),admin) / password in .env as ODOO_ADMIN_PASSWORD)"
+	@echo "   • LLama.cpp LLM   → internal only (not published to the host)"
+	@echo "   • RabbitMQ Mgmt   → http://localhost:15672  (127.0.0.1 only; $$RABBITMQ_USER)"
+	@echo "   • Mailhog UI      → http://localhost:8025  (127.0.0.1 only)"
 	@echo ""
 	@echo "   Observability:"
-	@echo "   • Grafana Dashboard    → http://localhost:3000  (admin/${GRAFANA_ADMIN_PASSWORD:-admin})"
+	@echo "   • Grafana Dashboard    → http://localhost:3000  (127.0.0.1 only)"
 	@echo "   • Prometheus Metrics   → http://localhost:9090"
 	@echo "   • Loki Logs            → http://localhost:3100"
 	@echo "   • Tempo Traces         → http://localhost:3200"
@@ -90,8 +103,15 @@ logs:
 # ─── Testing ───────────────────────────────────────────────────────────────
 test:
 	@echo "🧪 Running integration tests..."
+	@mkdir -p integration-tests/docker/test-results integration-tests/docker/test-logs
+	docker compose -f integration-tests/docker/docker-compose.test.yml build test-runner
+	@# The runner is non-root; bind mounts arrive root-owned (virtiofs/colima,
+	# and fresh dirs on Linux), so hand the two writable paths to its uid first.
+	@docker compose -f integration-tests/docker/docker-compose.test.yml run --rm \
+		--no-deps --user 0:0 --entrypoint sh test-runner \
+		-c 'chown -R 1000:1000 /test-results /test-logs'
 	docker compose -f integration-tests/docker/docker-compose.test.yml up \
-		--build --abort-on-container-exit
+		--abort-on-container-exit
 
 test-local:
 	@echo "🧪 Running integration tests against local services..."
@@ -146,7 +166,7 @@ monitor-up:
 	docker compose -f $(COMPOSE_FILE) up -d $(MONITOR_SERVICES)
 	@echo ""
 	@echo "   Observability Services:"
-	@echo "   • Grafana Dashboard    → http://localhost:3000  (admin/${GRAFANA_ADMIN_PASSWORD:-admin})"
+	@echo "   • Grafana Dashboard    → http://localhost:3000  (127.0.0.1 only)"
 	@echo "   • Prometheus Metrics   → http://localhost:9090"
 	@echo "   • Loki Logs            → http://localhost:3100"
 	@echo "   • Tempo Traces         → http://localhost:3200"
@@ -154,7 +174,7 @@ monitor-up:
 	@echo "   • Health Dashboard     → http://localhost:3003"
 	@echo ""
 	@echo "   💡 Dashboards: Garamatic — Observability, Logs, Traces"
-	@echo "   💡 Default login: admin / ${GRAFANA_ADMIN_PASSWORD:-admin}"
+	@echo "   💡 Default login: admin / password in .env as GRAFANA_ADMIN_PASSWORD"
 
 monitor-down:
 	@echo "🛑 Stopping monitoring stack..."
@@ -201,11 +221,12 @@ tunnel-up:
 		echo "   Run: make tunnel-setup"; \
 		exit 1; \
 	fi
-	@NETWORK=$$(docker network ls --filter name=garamatic_demo_net --format '{{.Name}}' | head -1); \
+	@NETWORK=$$(docker network ls --filter name=garamatic_edge --format '{{.Name}}' | head -1); \
 		[ -z "$$NETWORK" ] && { echo "❌ Demo network not found. Run 'make up' first."; exit 1; }; \
 		echo "🔗 Attaching to network: $$NETWORK"; \
-		echo "   Tunnel ID: $(shell echo '$(CLOUDFLARE_TUNNEL_ID)' | cut -c1-20)..."; \
-		DEMO_NETWORK=$$NETWORK docker compose -f $(COMPOSE_TUNNEL) up -d
+		echo "   Tunnel ID: $(shell echo '$(CLOUDFLARE_TUNNEL_ID)' | cut -c1-20)...";
+	@./scripts/tunnel-preflight.sh garamatic_demo_ticket_masala
+	@docker compose -f $(COMPOSE_TUNNEL) up -d
 	@echo "   Exposing (from cloudflared/config.yml):"
 	@echo "   • Portal        → portal.$(CLOUDFLARE_DOMAIN)        → http://portal:80"
 	@echo "   • Garamatic Web → web.$(CLOUDFLARE_DOMAIN)             → http://garamatic-web:8080"

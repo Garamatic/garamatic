@@ -4,6 +4,7 @@
 
 # ─── Environment & Secrets ───────────────────────────────────────────────
 .env
+.secrets/
 .env.local
 .env.override
 

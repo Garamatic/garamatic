@@ -38,3 +38,12 @@ repos:
         language: system
         always_run: true
         pass_filenames: false
+
+      # VULN-01: a secret caught here never enters the history. Deleting the
+      # file afterwards does not un-leak it — that is the whole finding.
+      - id: secret-scan
+        name: Scan staged changes for credentials
+        entry: bash scripts/pre-commit-secret-scan.sh
+        language: system
+        always_run: true
+        pass_filenames: false
