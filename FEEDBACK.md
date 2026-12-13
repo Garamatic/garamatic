@@ -598,3 +598,32 @@ every time. A limiter whose partition key the caller can choose is not a limiter
 
 **What I would keep** — the two-line test that fails when the plumbing is deleted.
 `KnownProxies` being empty is otherwise a constant read back to itself.
+
+## Wave 16 — the record, not the code (2026-12-13)
+
+Two threats were still marked Partial by a sentence that had stopped being true.
+T-42 said the fallback policy was disabled in Development and that anonymous
+`SeedController` actions delete users; both were fixed waves ago. T-19 said
+ticket-masala's response headers had never been measured; they were measured, in
+a file I wrote, and quoted in an earlier wave of this same feedback log.
+
+**What that says about the review** — the register is the deliverable, and it had
+started to drift from the code in the direction that flatters the finding rather
+than the fix. Sweeping all fourteen unresolved rows was the cheapest way to find
+that: three had stale justifications, and none of them were found by a tool,
+because no tool reads prose for claims about code.
+
+**What I did before flipping a status** — strengthened VULN-11's row. It only
+checked that the destructive actions were gone, so it would have stayed CLOSED
+if the `[Authorize(Roles = "Admin")]` attribute were removed and `RunSeed` were
+left open to anyone. The row now requires both, and deleting the attribute flips
+it to OPEN. A status raised on a check that cannot fail is the defect this review
+keeps finding in other people's work.
+
+**What I got wrong mid-wave** — I "fixed" T-42 inside Appendix B, which is the
+dated record of the claim check rather than a status table. That is the same
+class of error in reverse: rewriting a historical verdict to match today. Reverted,
+and the appendix now says which date its verdicts describe.
+
+**Counts** — 67 threats, 52 fixed / 8 partial / 6 open / 1 N/A, register =
+matrix = report, `--strict` exits 1 on VULN-01 alone.

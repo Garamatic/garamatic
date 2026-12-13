@@ -19,49 +19,49 @@ Medium / High / Critical. Bands: **1-3 Low**, **4-6 Medium**, **8-9 High**,
 Three ratings per threat: **inherent** (no controls), **current** (the
 controls verified in the code today), **target** (after the recommendations).
 
-Current distribution: Low 36, Medium 23, High 6, Critical 1.
+Current distribution: Low 38, Medium 25, High 3.
 
 | ID | STRIDE | Threat | Finding | Status | Inherent | Current | Target |
 |---|---|---|---|---|---|---|---|
-| T-40 | T,I | Unvalidated uploads, anonymous portal upload into wwwroot | claim check T11 | Open | 3x4=12 | 3x4=12 Critical | 1x4=4 |
 | T-16 | I | OpenAI key in git history | VULN-01 | Open | 3x3=9 | 3x3=9 High | 1x3=3 |
-| T-18 | I | Cross-tenant read via agent tools and AI roadmap | AI-03 | Open | 3x3=9 | 3x3=9 High | 1x3=3 |
 | T-03 | S,E | Confused deputy: one shared agent key, no user identity | AI-03 | Open | 3x4=12 | 2x4=8 High | 1x4=4 |
 | T-28 | E | One flat network: any container reaches every store | VULN-14 | Fixed | 3x4=12 | 2x4=8 High | 1x4=4 |
-| T-30 | S | Brute force: lockout configured but switched off at login | claim check T1 | Partial | 3x4=12 | 2x4=8 High | 1x4=4 |
-| T-42 | E | Missing role checks; anonymous SeedController | claim check T13 | Partial | 3x4=12 | 2x4=8 High | 1x4=4 |
 | T-05 | S,R | Forged email From: creates a ticket as someone else | new | Open | 3x2=6 | 3x2=6 Medium | 2x2=4 |
 | T-06 | S | Approver identity from client-supplied header | DAST D-15 | Open | 2x3=6 | 2x3=6 Medium | 1x3=3 |
 | T-07 | T | Prompt injection into AI output rendered as HTML | AI-01, AI-05 | Partial | 3x3=9 | 2x3=6 Medium | 2x2=4 |
 | T-09 | T | Client-chosen threads replayed into later prompts | AI-04 | Partial | 3x3=9 | 2x3=6 Medium | 1x3=3 |
 | T-14 | R | No structured record of successful agent tool calls | AI-09 | Partial | 2x3=6 | 2x3=6 Medium | 1x3=3 |
+| T-18 | I | Cross-tenant read via agent tools (roadmap half fixed) | AI-03, VULN-46 | Open | 3x3=9 | 2x3=6 Medium | 1x3=3 |
 | T-22 | I | Ticket data sent to a third-party LLM provider | new | Open | 2x3=6 | 2x3=6 Medium | 1x3=3 |
-| T-37 | I | IDOR: attachment download and AI roadmap without access checks | claim check T8 | Partial | 4x3=12 | 2x3=6 Medium | 1x3=3 |
 | T-38 | I,T | Stored XSS in ticket prose and AI output | AI-01, claim check T9 | Partial | 3x3=9 | 2x3=6 Medium | 1x3=3 |
 | T-04 | S,E | Default admin credentials on Grafana/RabbitMQ/Odoo | VULN-07 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-08 | T,E | Agent approves its own payments; grants unbounded | AI-02 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-11 | S,T,E | RabbitMQ guest:guest on a flat network: forged events | VULN-07, VULN-14 | Fixed | 2x4=8 | 1x4=4 Medium | 1x4=4 |
 | T-12 | T | domainId concatenated into a file path | VULN-12 | Fixed | 2x4=8 | 1x4=4 Medium | 1x4=4 |
-| T-13 | T | :latest tags and branch-tracking submodule | VULN-17 | Partial | 2x4=8 | 1x4=4 Medium | 1x4=4 |
-| T-19 | I | Wildcard CORS; public /metrics and /docs; no headers | VULN-08, DAST-01..03 | Partial | 3x2=6 | 2x2=4 Medium | 2x2=4 |
+| T-13 | T | Floating base tags; no digest pinning | VULN-17 | Partial | 2x4=8 | 1x4=4 Medium | 1x4=4 |
 | T-25 | D,E | Anonymous SeedController deletes users / resets DB | VULN-11 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-26 | E | /agent/* unauthenticated; empty key disabled auth | VULN-02, VULN-06 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
 | T-27 | E | MCP server: default key, fail-open, all write tools | AI-06 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
+| T-30 | S | Brute force: lockout configured but switched off at login | claim check T1, VULN-47 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-31 | S | Session cookie: SameSite=Lax, 8 h sliding lifetime | claim check T2 | Partial | 2x4=8 | 1x4=4 Medium | 1x4=4 |
 | T-32 | S | Password-reset abuse | claim check T3 | Fixed | 2x4=8 | 1x4=4 Medium | 1x4=4 |
 | T-33 | T | SQL injection through search and filters | claim check T4 | Fixed | 2x4=8 | 1x4=4 Medium | 1x4=4 |
+| T-40 | T,I | Unvalidated uploads, anonymous portal upload into wwwroot | claim check T11, VULN-48 | Partial | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-41 | D | Flooding of ticket, upload and AI routes | claim check T12, VULN-44 | Partial | 2x2=4 | 2x2=4 Medium | 2x2=4 |
+| T-42 | E | Missing role checks; anonymous SeedController | claim check T13, VULN-11, VULN-31 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-51 | S,I | Odoo master password at image default: unauthenticated dump | VULN-28 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
 | T-54 | S,E | Anonymous full CRUD on /api/v1/work-containers | VULN-31 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
 | T-01 | S | Citizen identity is any typed email | VULN-04 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
 | T-02 | S | Static gatekeeper key in public nginx image | VULN-05 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
 | T-17 | I | Portal secret compiled into the browser bundle | VULN-03 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
-| T-34 | T | CSRF: no global anti-forgery filter | claim check T5 | Partial | 2x3=6 | 1x3=3 Low | 1x3=3 |
+| T-34 | T | CSRF: no global anti-forgery filter | claim check T5, VULN-49 | Fixed | 2x3=6 | 1x3=3 Low | 1x3=3 |
 | T-35 | T | Over-posting through bound models | claim check T6 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
+| T-37 | I | IDOR: attachment download and AI roadmap without access checks | claim check T8, VULN-46 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
 | T-47 | T,E | CDN scripts loaded without Subresource Integrity | VULN-24 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-48 | T,E | Container base images ship fixable advisories | VULN-25 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-49 | T,E | Python lockfile carried 97 advisories, never audited | VULN-26 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-15 | R,T | X-Request-ID echoed into logs unvalidated | DAST-05 | Fixed | 2x2=4 | 1x2=2 Low | 1x2=2 |
+| T-19 | I | Wildcard CORS; public /metrics and /docs; no headers | VULN-08, VULN-15, VULN-29, DAST-01..06 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-21 | I | Committed .vs/ artifacts with session keys | VULN-13 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-23 | D | Unbounded LLM use: no limit, caller-chosen model | AI-07, VULN-44 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-24 | D | HtmlSanitizer 9.0.892 CSS-removal DoS | VULN-10 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |

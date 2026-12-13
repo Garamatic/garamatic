@@ -1723,3 +1723,96 @@ The 31st is refused, and a partition callback that threw would have produced
 address, which behind the tunnel is the proxy, and the forwarded-header trust list
 is empty unless a deployment names its proxy. Comments, search, import and the
 remaining POSTs are still un-throttled — T-41 stays Partial for that reason.
+
+## VULN-46 — IDOR on ticket attachments and project endpoints (T-37)
+
+**Found** in the core claim-check audit (T-37) and confirmed in code:
+`TicketAttachmentsController` carried only class-level `[Authorize]`, so any
+authenticated customer could `Download`, `Preview`, or `Upload` attachments on
+another customer's ticket (including internal staff-only attachments where
+`IsPublic == false`). `ProjectsController` similarly had class-level
+`[Authorize(Roles = "Employee,Admin,Customer")]` and filtered `Index()` by
+customer, but `Details(Guid id)` and `GenerateAiRoadmap(Guid projectId)` never
+verified that the caller owned the project, and `Edit(Guid id)` (GET/POST)
+lacked the staff-only role restriction that the view assumed.
+
+**Fixed** in `ticket-masala`:
+- `TicketAttachmentsController`: `Upload`, `Download`, and `Preview` now load
+  the parent ticket and enforce `ticket.CanBeViewedBy(userId, roles)`. For
+  non-staff callers, `Download` and `Preview` additionally require
+  `doc.IsPublic || doc.UploaderId == userId` so internal staff attachments
+  remain unreadable to customers, and `Upload` forces `IsPublic = true`.
+- `ProjectsController`: `Details` and `GenerateAiRoadmap` now enforce
+  `CanAccessProject` (Admin/Employee allowed; Customer must match
+  `project.ProjectDetails.CustomerId`, else `Forbid()`). `Edit` (GET and POST)
+  now carries `[Authorize(Roles = "Employee,Admin")]`.
+
+**Verify** 14 unit/security tests in `TicketAttachmentsControllerTests` and
+`ProjectAuthorizationTests` verify cross-customer `ForbidResult` on upload,
+download, preview, project details, and AI roadmap generation, customer denial
+on private staff attachments, staff access, and the `[Authorize]` attributes on
+`Edit`. Scorecard row `VULN-46` checks all three controllers and the test file.
+
+## VULN-47 — Account lockout configured but switched off at login (T-30)
+
+**Found** in the core claim-check audit (T-30): `WebApplicationBuilderExtensions.cs`
+configured ASP.NET Core Identity lockout (5 failed attempts → 5-minute lockout,
+enabled for new users), but both `PasswordSignInAsync` calls in
+`Areas/Identity/Pages/Account/Login.cshtml.cs` passed `lockoutOnFailure: false`,
+so failed logins never incremented the failure counter and lockout could never
+trigger.
+
+**Fixed** in `Login.cshtml.cs`: both `PasswordSignInAsync` calls now pass
+`lockoutOnFailure: true`.
+
+**Verify** scorecard row `VULN-47` asserts that `lockoutOnFailure: false` does
+not appear in `Login.cshtml.cs` and `lockoutOnFailure: true` is present. Full
+`TicketMasala.Tests` suite (397 tests) passes.
+
+## VULN-48 — Unvalidated file uploads and portal writes into `wwwroot` (T-40)
+
+**Found** in the core claim-check audit (T-40): `SafeFileUploadAttribute` was
+defined in `Utilities/SecurityValidationAttributes.cs` but applied nowhere.
+`PortalsApiController.Submit` wrote uploaded files as `{Guid}_{clientFileName}`
+directly into `wwwroot/uploads/portal` (web-served static directory + path
+traversal via client filename). `TicketAttachmentsController.Upload` accepted
+any extension/size, and `Preview` rendered arbitrary content types inline.
+
+**Fixed** in `ticket-masala`:
+- `SafeFileUploadAttribute`: added reusable static `ValidateFile` helper with a
+  10 MB limit and explicit allowlist (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`,
+  `.pdf`, `.txt`, `.csv`, `.docx`, `.xlsx`).
+- `PortalSubmissionViewModel` & `PortalsApiController`: applied
+  `[SafeFileUpload(...)]` on `Attachment`, validated defensively in `Submit`,
+  moved storage out of `wwwroot` into `App_Data/Uploads/portal`, and replaced
+  client filenames with `{Guid}{extension}`.
+- `TicketAttachmentsController`: validates uploads via `SafeFileUploadAttribute.ValidateFile`,
+  sanitizes `Preview` `Content-Disposition` filenames, and forces download
+  (`application/octet-stream`) for non-safe MIME types.
+
+**Verify** `UploadAndCsrfSecurityTests` tests disallowed extensions (`.html`,
+`.svg`, `.js`, `.exe`, `../../etc/passwd`, no extension), oversized files,
+`[SafeFileUpload]` presence on `PortalSubmissionViewModel`, upload rejection on
+`TicketAttachmentsController`, and forced download on HTML preview. Scorecard
+row `VULN-48` checks all three files.
+
+**Residual** no antivirus/malware scanner (e.g. ClamAV) is deployed; T-40 moves
+from Open to **Partial**.
+
+## VULN-49 — Unguarded MVC POST actions without CSRF token (T-34)
+
+**Found** in the core claim-check audit (T-34) plus an assembly reflection check:
+eight MVC `[HttpPost]` actions lacked `[ValidateAntiForgeryToken]` —
+`DomainController.SetDomain`, `ImportController.ExecuteImport`,
+`NotificationController.MarkAllRead`, `ProjectTemplateController.AddTicket` /
+`DeleteTicket`, `ProjectsController.GenerateAiRoadmap`,
+`TicketController.GenerateAiSummary`, and `Areas/Admin/Controllers/UsersController.ToggleLock`
+(caught by the reflection invariant test). All corresponding Razor views already
+sent the token via form tag helpers or `RequestVerificationToken` headers.
+
+**Fixed** added `[ValidateAntiForgeryToken]` to all eight actions and locked the
+invariant in `UploadAndCsrfSecurityTests.AllMvcPostActions_CarryValidateAntiForgeryToken`
+so any future unguarded MVC POST fails the test suite.
+
+**Verify** `dotnet test` (412 tests) passes; scorecard row `VULN-49` checks for
+the reflection invariant test. T-34 moves to **Fixed**.

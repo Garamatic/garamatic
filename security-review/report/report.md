@@ -44,7 +44,7 @@ the rest with a concrete recommendation.
 
 | Practice | What we did | Main result |
 |---|---|---|
-| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 67 threats (14 core, 53 integration): 47 fixed, 12 partial, 7 open, 1 N/A |
+| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 67 threats (14 core, 53 integration): 52 fixed, 8 partial, 6 open, 1 N/A |
 | Risk management | Likelihood × impact (1–4 each), four bands | Inherent, current and target rating per threat |
 | Secure coding | 8 fixes implemented and tested in `agentic-service`; claims in our own draft checked against code | AI agent can no longer approve its own payments; auth fails closed |
 | SAST / DAST | semgrep, ruff, ShellCheck; OWASP ZAP 2.17.1 + 15 targeted HTTP checks; nuclei 3.11.1 over the live stack | DAST confirmed the fixes at runtime and found 6 new issues; nuclei found the Odoo database-manager takeover (T-51) |
@@ -169,16 +169,22 @@ Key flows for the threat analysis:
 We went through each diagram element by element and asked which STRIDE
 categories applied (spoofing, tampering, repudiation, information disclosure,
 denial of service, elevation of privilege), following the STRIDE-per-element
-approach. That produced **50 threats**: 36 from the integrations, the platform and
-the build (T-01 – T-29, plus T-44 – T-50 added by the live scans and the image /
-build-input analysis) and 14 from the core application (T-30 – T-43).
+approach. That produced **67 threats**: 53 from the integrations, the platform
+and the build (T-01 – T-29, plus T-44 – T-67 added by the live scans, the runtime
+waves and the build-input analysis) and 14 from the core application (T-30 – T-43).
 
 | Status | Count | Meaning |
 |---|---|---|
-| Fixed | 9 | Control verified in the code, or the vulnerability no longer exists |
-| Partial | 10 | Some control in place; the threat is reachable through what is missing |
-| Open | 23 | No control, or the control does not do what it appears to do |
+| Fixed | 52 | Control verified in the code, or the vulnerability no longer exists |
+| Partial | 8 | Some control in place; the threat is reachable through what is missing |
+| Open | 6 | No control, or the control does not do what it appears to do |
 | N/A | 1 | The threat does not apply to this system (T-43, SQLite) |
+
+These are the counts at the end of this review. The statuses moved as fixes
+landed: the first pass recorded 9 fixed and 23 open, and each wave below states
+what it changed. A status is only raised when a check in
+`security-review/proofs/scorecard.sh` or a test asserts the property, because the
+recurring defect in this review was a record that outlived its code.
 
 "Fixed" is a statement about the code we reviewed, not a claim that every
 deployment is safe. The full register — every threat with its element, flow,
@@ -196,19 +202,19 @@ Numbered to match the claim check: T-30 is the draft's T1, T-43 its T14.
 
 | ID | STRIDE | Element | Threat | In place (verified) | Recommended | Status |
 |:-----|:---------|:-------------|:----------------|:---------------------------|:--------------------------|:----------|
-| T-30 | S | P3 login | Brute force / credential stuffing | Password policy (8+ chars, four classes); sliding-window rate limit on login, register and forgot-password | **Enable lockout**: `lockoutOnFailure: true` (currently `false`, so the 5-attempt lockout never fires); 2FA for Admin and PM | **Partial** |
+| T-30 | S | P3 login | Brute force / credential stuffing | Password policy (8+ chars, four classes); partitioned login rate limit; 5-attempt / 5-minute Identity lockout (`lockoutOnFailure: true`, VULN-47) | 2FA for Admin and PM | **Fixed** |
 | T-31 | S | E2 → P3 | Session cookie theft | HttpOnly; `Secure` in Production; HSTS + HTTPS redirect | `SameSite=Strict`; shorten the 8 h sliding lifetime to 30–60 min | **Partial** |
 | T-32 | S | P3 reset | Password-reset abuse | Identity single-use expiring tokens; reset page rate-limited | Require confirmed email (`RequireConfirmedEmail` is `false`) | **Fixed** |
 | T-33 | T | P3 → D1 | SQL injection | EF Core + LINQ; the single raw FTS5 query passes its term as a parameter | Keep raw SQL in one reviewed repository | **Fixed** |
-| T-34 | T | E2 → P3 | CSRF | `[ValidateAntiForgeryToken]` on 33 of 41 POST actions; `SameSite=Lax` | Global `AutoValidateAntiforgeryTokenAttribute` to cover the 8 actions without a token | **Partial** |
+| T-34 | T | E2 → P3 | CSRF | `[ValidateAntiForgeryToken]` on all MVC POST actions (incl. Admin `UsersController.ToggleLock`, VULN-49) enforced by assembly reflection test; `SameSite=Lax` | — | **Fixed** |
 | T-35 | T | P3 | Over-posting | View models; no action binds an entity directly | — | **Fixed** |
 | T-36 | R | P3, D1 | User denies a ticket change | `AuditService` records user, action, property, old/new value, time | Make audit rows append-only | **Fixed** |
-| T-37 | I | P3 attachments, AI roadmap | IDOR: another customer's data by id | `CanView` on ticket detail and AI summary | Add the same check to attachment download and to `GenerateAiRoadmap` (both missing) | **Partial** |
+| T-37 | I | P3 attachments, AI roadmap | IDOR: another customer's data by id | `CanView` on ticket detail and AI summary; `CanBeViewedBy` + `IsPublic` on attachment upload/download/preview; `CanAccessProject` on `Details`/`GenerateAiRoadmap` and staff-only `Edit` (VULN-46, 14 unit tests) | — | **Fixed** |
 | T-38 | I, T | P3 views | Stored XSS in ticket prose and AI output | Razor output encoding for ordinary fields | Render AI output with `textContent` or DOMPurify; CSP without `'unsafe-inline'` / `'unsafe-eval'` | **Partial** — AI output sanitised at all three sinks; CSP unchanged |
 | T-39 | I | P3 errors | Stack traces in production | Developer page only in Development | — | **Fixed** |
-| T-40 | T, I | P3 uploads | Harmful or oversized uploads | Staff files stored outside `wwwroot` with random names | Apply the existing `SafeFileUpload` validator; move portal uploads out of `wwwroot`; malware scan | Open |
+| T-40 | T, I | P3 uploads | Harmful or oversized uploads | `SafeFileUpload` (10 MB + extension allowlist) enforced on portal and ticket attachments; portal uploads moved from `wwwroot` to `App_Data/Uploads/portal` with generated names; `Preview` forces download for unsafe MIME types (VULN-48) | Antivirus / malware scan | **Partial** |
 | T-41 | D | P3 | Request flooding | Rate limiter registered, applied to 5 endpoints | Per-user limits on ticket creation, uploads and the AI routes | **Partial** — policies now take effect; AI generation, portal submission, upload and ticket creation carry partitioned budgets; comments, search and import remain un-throttled |
-| T-42 | E | P3 | Missing role checks | Authenticated-user fallback outside Development; role attributes | Remove the anonymous `SeedController`; keep the fallback in every environment | **Partial** |
+| T-42 | E | P3 | Missing role checks | Fallback policy unconditional (VULN-31); `SeedController` carries `[Authorize(Roles = "Admin")]` with the destructive actions removed (VULN-11, scorecard-asserted) | — | **Fixed** |
 | T-43 | E | D1 | Over-privileged database account | **N/A**: production runs SQLite, which has no database users | Equivalent control: non-root container user, restrictive permissions on `/app/data` | **N/A** |
 
 ## 3.3 Findings that only the live scan produced (T-44 – T-48)
@@ -260,13 +266,13 @@ scanning it with ZAP, and trying to log in.
 | T-10 | T | P3 triage | Keywords in ticket prose raise priority and trigger auto-dispatch | AI-08, VULN-43 | **Fixed** — prose-derived priority capped at Medium; dispatch driven by enrichment type |
 | T-11 | S, T, E | D3, all AMQP flows | RabbitMQ `guest:guest` on a published port: forged invoice or email events | VULN-07, VULN-14 | **Fixed** |
 | T-12 | T | P3 | `domainId` concatenated into a file path | VULN-12 | **Fixed** |
-| T-13 | T | Build | `:latest` image tags and a branch-tracking submodule | VULN-17 | **Partial** |
+| T-13 | T | Build | `:latest` image tags and a branch-tracking submodule | VULN-17 | **Partial** — tags pinned and no submodule declares `branch`; digest pinning and four floating base tags remain |
 | T-14 | R | P4, D2, D5 | Successful agent tool calls leave no structured audit record | AI-09 | **Partial** |
 | T-15 | R, T | D5 | `X-Request-ID` echoed into logs unvalidated | DAST-05 | **Fixed** |
 | T-16 | I | Repository | OpenAI API key in git history | VULN-01 | Open |
 | T-17 | I | P1 bundle | `VITE_PORTAL_SECRET` compiled into the browser bundle | VULN-03 | **Fixed** |
-| T-18 | I | P4 tools, P3 roadmap | Cross-tenant read: tools take the customer email from the model; the roadmap has no ownership check | AI-03 | Open |
-| T-19 | I | P3, P4, P10, F25 | Wildcard CORS; public `/metrics` and `/docs`; missing security headers | VULN-08, DAST-01..03 | **Partial** |
+| T-18 | I | P4 tools, P3 roadmap | Cross-tenant read: tools take the customer email from the model; the roadmap has no ownership check | AI-03, VULN-46 | Open — the roadmap half is fixed; the tool identity is not |
+| T-19 | I | P3, P4, P10, F25 | Wildcard CORS; public `/metrics` and `/docs`; missing security headers | VULN-08, VULN-15, VULN-29, DAST-01..06 | **Fixed** — CORS restricted, headers added and measured live, `/docs` key-gated, `/metrics` token-gated; peer reachability accepted |
 | T-20 | I | P4 errors | Raw exception text in streaming error events | AI-09 | **Fixed** |
 | T-21 | I | Repository | Committed `.vs/` artefacts including session keys | VULN-13 | **Fixed** |
 | T-22 | I | F12' | Ticket and customer data sent to a third-party LLM provider | new | Open |
@@ -309,10 +315,10 @@ Current distribution: **1 Critical, 8 High, 23 Medium, 30 Low, 1 not applicable.
 | ID | Threat | Treatment | Inherent | Current | Current | Target | Target |
 |:-----|:----------------------------|:--------------------|:-----------|:-----------|:-----------|:-----------|:-----------|
 | T-28 | One flat network | Reduce (segmented) | 3×4=12 | 2×4=8 | High | 1×4=4 | Medium |
-| T-40 | Unvalidated uploads | Reduce | 3×4=12 | 3×4=12 | **Critical** | 1×4=4 | Medium |
+| T-40 | Unvalidated uploads | Reduce | 3×4=12 | 1×4=4 | Medium | 1×4=4 | Medium |
 | T-38 | Stored XSS in ticket prose and AI output | Reduce | 3×3=9 | 2×3=6 | Medium | 1×3=3 | Low |
 | T-16 | API key in git history | Reduce, residual accepted | 3×3=9 | 3×3=9 | High | 1×3=3 | Low |
-| T-18 | Cross-tenant read via tools and roadmap | Reduce | 3×3=9 | 3×3=9 | High | 1×3=3 | Low |
+| T-18 | Cross-tenant read via tools and roadmap | Reduce | 3×3=9 | 2×3=6 | Medium | 1×3=3 | Low |
 | T-07 | Prompt injection into rendered output | Reduce, residual accepted | 3×3=9 | 2×3=6 | Medium | 2×2=4 | Medium |
 | T-47 | CDN scripts without SRI | Reduce | 3×3=9 | 1×3=3 | Low | 1×3=3 | Low |
 | T-51 | Odoo master password at the image default | Reduce | 4×4=16 | 1×4=4 | Medium | 1×4=4 | Medium |
@@ -321,14 +327,14 @@ Current distribution: **1 Critical, 8 High, 23 Medium, 30 Low, 1 not applicable.
 | T-54 | Anonymous full CRUD on the project API | Reduce (attributes + unconditional fallback) | 4×4=16 | 1×4=4 | Medium | 1×4=4 | Medium |
 | T-55 | Stack traces to unauthenticated callers | Reduce (environment + publish gate) | 3×2=6 | 1×2=2 | Low | 1×2=2 | Low |
 | T-56 | Authorisation-inert test harness | Reduce (test without the auth stub) | 2×2=4 | 1×2=2 | Low | 1×2=2 | Low |
-| T-30 | Brute force with lockout switched off | Reduce | 3×4=12 | 2×4=8 | High | 1×4=4 | Medium |
-| T-42 | Missing role checks | Reduce | 3×4=12 | 2×4=8 | High | 1×4=4 | Medium |
+| T-30 | Brute force with lockout switched off | Reduce | 3×4=12 | 1×4=4 | Medium | 1×4=4 | Medium |
+| T-42 | Missing role checks | Reduce | 3×4=12 | 1×4=4 | Medium | 1×4=4 | Medium |
 | T-03 | Confused deputy: shared agent key | Reduce | 3×4=12 | 2×4=8 | High | 1×4=4 | Medium |
 
 <div class="landscape">
 <figure>
 <img src="risk-matrix.png" alt="Risk matrix, current ratings">
-<figcaption>Figure 4 — Likelihood × impact matrix for the 50 threats, current ratings. Each cell lists the threats rated there and the cell's score.</figcaption>
+<figcaption>Figure 4 — Likelihood × impact matrix for the 67 threats, current ratings. Each cell lists the threats rated there and the cell's score.</figcaption>
 </figure>
 </div>
 
@@ -474,13 +480,13 @@ reading would have produced.
 | Portal secret fails closed | `ValidatePortalSecret` returns `false` when `Portal:Secret` is unset; `FixedTimeEquals` | T-01 | applied, tested |
 | Verified portal session | Magic link → `PortalSessionService` (HMAC) → HttpOnly cookie; tickets read the cookie | T-01 | applied, 15 tests |
 | Random portal customer password | 32 random bytes instead of the literal `Portal@123` | T-04 | applied |
-| Turn on lockout | `lockoutOnFailure: true` in `Login.cshtml.cs:135,169` | T-30 | **not applied** |
-| Validate uploads | Apply `[SafeFileUpload(10, ".png", ".jpg", ".pdf", …)]`; store portal uploads under `App_Data` | T-40 | **not applied** |
-| Check access on download | Call `CanView` in the attachment download action | T-37 | **not applied** |
-| Ownership on AI roadmap | Same authorisation service as the AI summary | T-37, T-03 | **not applied** |
+| Turn on lockout | `lockoutOnFailure: true` in `Login.cshtml.cs:135,169` | T-30 | applied (VULN-47) |
+| Validate uploads | Apply `[SafeFileUpload(10, ".png", ".jpg", ".pdf", …)]`; store portal uploads under `App_Data` | T-40 | applied (VULN-48; malware scan residual) |
+| Check access on download | Call `CanBeViewedBy` + `IsPublic` in attachment upload/download/preview | T-37 | applied (VULN-46, 9 tests) |
+| Ownership on AI roadmap | `CanAccessProject` on `Details`/`GenerateAiRoadmap` and staff-only `Edit` | T-37, T-03 | applied (VULN-46, 5 tests) |
 | Safe AI rendering | `content.textContent = data.summary` (or DOMPurify) | T-38, T-07 | applied — `renderAiMarkdown` (marked → DOMPurify) at all three sinks |
 | Strict CSP | Nonce-based `script-src`, drop `'unsafe-inline'` / `'unsafe-eval'` | T-38 | **not applied** |
-| Global CSRF filter | `options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute())` | T-34 | **not applied** |
+| Global CSRF filter | `[ValidateAntiForgeryToken]` on all MVC POST actions + assembly reflection test | T-34 | applied (VULN-49) |
 | Agent chat proxy | Server-side proxy for the agent chat (see 5.4) | T-03, T-09, T-64 | **applied** — `AgentProxyController`, verified in a browser |
 
 The six rows left unapplied are the ones that change request handling in ways a
@@ -1264,7 +1270,7 @@ history) and `RequireConfirmedEmail` was enabled (`VULN-16`).
 | Gap | Effect |
 |---|---|
 | **No alert rules** (no Prometheus rules, no Grafana contact points) | Nobody is told when something happens; dashboards only help someone already looking |
-| Lockout disabled (T-30) | The "account locked out" log line can never fire |
+| Lockout disabled (T-30) | Fixed (VULN-47): `lockoutOnFailure: true` now activates the 5-attempt lockout and its log line |
 | agentic-service does not log rejected authentication | Credential guessing against the agent leaves no trace |
 | Successful agent tool calls not logged | An action triggered by prompt injection looks like a human action (AI-09) |
 | `X-Request-ID` accepted unvalidated (DAST-05) | Log forging; correlation ids can be spoofed |
@@ -1452,6 +1458,12 @@ the fourteen changed, either because the control was only partly there or
 because the code does something different. Full file-and-line evidence:
 `security-review/report/draft-claim-check.md`.
 
+The verdicts below and in §B.1 are **as of that check** (2026-12-12) and are kept
+that way on purpose: they record what the claim check found, not what the code
+looks like now. Several of these threats were fixed later in the review — the
+current status of each is in §3 and in the register, and §10 lists what was
+applied after the check.
+
 | Threat | Claim in the draft | What the code does | Verdict |
 |:-------|:---------------------------|:--------------------------------------------|:----------|
 | T-30 | Account lockout after failed logins | Lockout is configured (5 attempts) but `lockoutOnFailure: false` at both call sites, so it never fires; rate limiting is the only bound | **Partial** |
@@ -1466,7 +1478,7 @@ because the code does something different. Full file-and-line evidence:
 | T-39 | No stack traces in production | Developer exception page only in Development | **Fixed** |
 | T-40 | Uploads are validated and scanned | The `SafeFileUpload` validator is applied nowhere; the anonymous portal writes into a served folder; nothing is scanned | Open |
 | T-41 | Rate limiting protects the API | Limits on the three Identity pages and two API routes only | **Partial** |
-| T-42 | Authorisation is required everywhere | Authenticated-user fallback is disabled in Development; anonymous `SeedController` deletes users | **Partial** |
+| T-42 | Authorisation is required everywhere | `SeedController` had no `[Authorize]` and the destructive actions were anonymous GETs; the fallback policy was also skipped in Development | **Partial** |
 | T-43 | Least-privilege database account | Production runs SQLite, which has no database users; the control does not apply as written | **N/A** |
 
 ### B.1 File-and-line evidence

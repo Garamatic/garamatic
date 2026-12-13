@@ -43,13 +43,13 @@ THREATS = [
     ("T-10", "T", "Keywords in ticket prose auto-raise priority and dispatch", "AI-08, VULN-43", "Fixed", (3, 2), (1, 1), (1, 1)),
     ("T-11", "S,T,E", "RabbitMQ guest:guest on a flat network: forged events", "VULN-07, VULN-14", "Fixed", (2, 4), (1, 4), (1, 4)),
     ("T-12", "T", "domainId concatenated into a file path", "VULN-12", "Fixed", (2, 4), (1, 4), (1, 4)),
-    ("T-13", "T", ":latest tags and branch-tracking submodule", "VULN-17", "Partial", (2, 4), (1, 4), (1, 4)),
+    ("T-13", "T", "Floating base tags; no digest pinning", "VULN-17", "Partial", (2, 4), (1, 4), (1, 4)),
     ("T-14", "R", "No structured record of successful agent tool calls", "AI-09", "Partial", (2, 3), (2, 3), (1, 3)),
     ("T-15", "R,T", "X-Request-ID echoed into logs unvalidated", "DAST-05", "Fixed", (2, 2), (1, 2), (1, 2)),
     ("T-16", "I", "OpenAI key in git history", "VULN-01", "Open", (3, 3), (3, 3), (1, 3)),
     ("T-17", "I", "Portal secret compiled into the browser bundle", "VULN-03", "Fixed", (4, 3), (1, 3), (1, 3)),
-    ("T-18", "I", "Cross-tenant read via agent tools and AI roadmap", "AI-03", "Open", (3, 3), (3, 3), (1, 3)),
-    ("T-19", "I", "Wildcard CORS; public /metrics and /docs; no headers", "VULN-08, DAST-01..03", "Partial", (3, 2), (2, 2), (2, 2)),
+    ("T-18", "I", "Cross-tenant read via agent tools (roadmap half fixed)", "AI-03, VULN-46", "Open", (3, 3), (2, 3), (1, 3)),
+    ("T-19", "I", "Wildcard CORS; public /metrics and /docs; no headers", "VULN-08, VULN-15, VULN-29, DAST-01..06", "Fixed", (3, 2), (1, 2), (1, 2)),
     ("T-20", "I", "Raw exception text in streaming errors", "AI-09", "Fixed", (3, 1), (1, 1), (1, 1)),
     ("T-21", "I", "Committed .vs/ artifacts with session keys", "VULN-13", "Fixed", (3, 2), (1, 2), (1, 2)),
     ("T-22", "I", "Ticket data sent to a third-party LLM provider", "new", "Open", (2, 3), (2, 3), (1, 3)),
@@ -60,19 +60,19 @@ THREATS = [
     ("T-27", "E", "MCP server: default key, fail-open, all write tools", "AI-06", "Fixed", (3, 4), (1, 4), (1, 4)),
     ("T-28", "E", "One flat network: any container reaches every store", "VULN-14", "Fixed", (3, 4), (2, 4), (1, 4)),
     ("T-29", "S", "Email confirmation not required for accounts", "VULN-16", "Fixed", (3, 2), (1, 2), (1, 2)),
-    ("T-30", "S", "Brute force: lockout configured but switched off at login", "claim check T1", "Partial", (3, 4), (2, 4), (1, 4)),
+    ("T-30", "S", "Brute force: lockout configured but switched off at login", "claim check T1, VULN-47", "Fixed", (3, 4), (1, 4), (1, 4)),
     ("T-31", "S", "Session cookie: SameSite=Lax, 8 h sliding lifetime", "claim check T2", "Partial", (2, 4), (1, 4), (1, 4)),
     ("T-32", "S", "Password-reset abuse", "claim check T3", "Fixed", (2, 4), (1, 4), (1, 4)),
     ("T-33", "T", "SQL injection through search and filters", "claim check T4", "Fixed", (2, 4), (1, 4), (1, 4)),
-    ("T-34", "T", "CSRF: no global anti-forgery filter", "claim check T5", "Partial", (2, 3), (1, 3), (1, 3)),
+    ("T-34", "T", "CSRF: no global anti-forgery filter", "claim check T5, VULN-49", "Fixed", (2, 3), (1, 3), (1, 3)),
     ("T-35", "T", "Over-posting through bound models", "claim check T6", "Fixed", (3, 3), (1, 3), (1, 3)),
     ("T-36", "R", "User disputes a ticket change", "claim check T7", "Fixed", (2, 2), (1, 2), (1, 2)),
-    ("T-37", "I", "IDOR: attachment download and AI roadmap without access checks", "claim check T8", "Partial", (4, 3), (2, 3), (1, 3)),
+    ("T-37", "I", "IDOR: attachment download and AI roadmap without access checks", "claim check T8, VULN-46", "Fixed", (4, 3), (1, 3), (1, 3)),
     ("T-38", "I,T", "Stored XSS in ticket prose and AI output", "AI-01, claim check T9", "Partial", (3, 3), (2, 3), (1, 3)),
     ("T-39", "I", "Stack traces in error responses", "claim check T10", "Fixed", (3, 2), (1, 2), (1, 2)),
-    ("T-40", "T,I", "Unvalidated uploads, anonymous portal upload into wwwroot", "claim check T11", "Open", (3, 4), (3, 4), (1, 4)),
+    ("T-40", "T,I", "Unvalidated uploads, anonymous portal upload into wwwroot", "claim check T11, VULN-48", "Partial", (3, 4), (1, 4), (1, 4)),
     ("T-41", "D", "Flooding of ticket, upload and AI routes", "claim check T12, VULN-44", "Partial", (2, 2), (2, 2), (2, 2)),
-    ("T-42", "E", "Missing role checks; anonymous SeedController", "claim check T13", "Partial", (3, 4), (2, 4), (1, 4)),
+    ("T-42", "E", "Missing role checks; anonymous SeedController", "claim check T13, VULN-11, VULN-31", "Fixed", (3, 4), (1, 4), (1, 4)),
     ("T-43", "E", "Over-privileged database account", "claim check T14", "N/A", (0, 0), (0, 0), (0, 0)),
     ("T-54", "S,E", "Anonymous full CRUD on /api/v1/work-containers", "VULN-31", "Fixed", (4, 4), (1, 4), (1, 4)),
     ("T-55", "I", "Stack traces returned to unauthenticated callers", "VULN-32", "Fixed", (3, 2), (1, 2), (1, 2)),
@@ -141,7 +141,7 @@ def check() -> list[str]:
     # findings — a stale total is a failing check, not a silent pass.
     for status in ("Fixed", "Partial", "Open"):
         n = sum(1 for s in mine.values() if s == status)
-        expected = {"Fixed": 47, "Partial": 12, "Open": 7}[status]
+        expected = {"Fixed": 52, "Partial": 8, "Open": 6}[status]
         if n != expected:
             problems.append(f"expected {expected} {status.lower()}, matrix has {n}")
     return problems

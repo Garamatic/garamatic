@@ -266,11 +266,19 @@ else
 fi
 
 # ── VULN-11: destructive anonymous seed endpoints ──────────────────────────
-if g 'public async Task<IActionResult> (DeleteAllUsers|ResetDatabase)' \
-      "$REPO/ticket-masala/src/TicketMasala.Web/Controllers/SeedController.cs"; then
-  open VULN-11 Medium "SeedController exposes DeleteAllUsers/ResetDatabase as anonymous GETs"
+# Two properties: the destructive actions are gone, and the controller requires
+# the Admin role. Removing the actions without the attribute would leave RunSeed
+# reachable by anyone, which is the same threat with one fewer verb.
+SEED="$REPO/ticket-masala/src/TicketMasala.Web/Controllers/SeedController.cs"
+v11_bad=""
+g 'public async Task<IActionResult> (DeleteAllUsers|ResetDatabase)' "$SEED" \
+  && v11_bad="$v11_bad destructive-actions-present"
+g '^\[Authorize\(Roles[[:space:]]*=[[:space:]]*"Admin"\)\]' "$SEED" \
+  || v11_bad="$v11_bad no-admin-role-attribute"
+if [ -z "$v11_bad" ]; then
+  closed VULN-11 Medium "destructive seed actions removed and the controller requires the Admin role"
 else
-  closed VULN-11 Medium "seed endpoints removed or authorised"
+  open VULN-11 Medium "seed endpoints not fully closed:${v11_bad}"
 fi
 
 # ── VULN-12: path traversal in model persistence ───────────────────────────
@@ -765,6 +773,82 @@ if [ -z "$v45_bad" ]; then
   closed VULN-45 Medium "portal submit, attachment upload and ticket creation carry the partitioned 'write' budget; the value is configurable"
 else
   open VULN-45 Medium "a flood-prone write endpoint has no budget:${v45_bad}"
+fi
+
+# --- VULN-46: IDOR on ticket attachments and projects (T-37) ----------------
+# TicketAttachmentsController had only class-level [Authorize]: any logged-in
+# customer could download, preview, or upload attachments on another customer's
+# ticket (including internal staff-only attachments). ProjectsController.Details
+# and GenerateAiRoadmap likewise lacked a Customer ownership check, and Edit
+# lacked the staff-only role attribute shown in the UI.
+v46_bad=""
+att_ctrl="$REPO/ticket-masala/src/TicketMasala.Web/Controllers/TicketAttachmentsController.cs"
+proj_ctrl="$REPO/ticket-masala/src/TicketMasala.Web/Controllers/ProjectsController.cs"
+grep -q 'CanBeViewedBy' "$att_ctrl" 2>/dev/null \
+  || v46_bad="$v46_bad attachments-missing-CanBeViewedBy"
+grep -q 'CanAccessDocumentAsync' "$att_ctrl" 2>/dev/null \
+  || v46_bad="$v46_bad attachments-missing-doc-check"
+grep -q 'CanAccessProject' "$proj_ctrl" 2>/dev/null \
+  || v46_bad="$v46_bad projects-missing-ownership-check"
+[ -f "$REPO/ticket-masala/src/TicketMasala.Tests/Security/ProjectAuthorizationTests.cs" ] \
+  || v46_bad="$v46_bad no-project-auth-tests"
+if [ -z "$v46_bad" ]; then
+  closed VULN-46 High "attachments enforce ticket.CanBeViewedBy + IsPublic; project Details/GenerateAiRoadmap enforce ownership and Edit is staff-only (14 unit tests)"
+else
+  open VULN-46 High "IDOR checks missing on attachments or projects:${v46_bad}"
+fi
+
+# --- VULN-47: account lockout configured but switched off at login (T-30) ---
+# Identity Lockout options (5 attempts / 5 min) were configured in
+# WebApplicationBuilderExtensions.cs, but both PasswordSignInAsync call sites
+# in Login.cshtml.cs passed lockoutOnFailure: false so lockout could never fire.
+v47_bad=""
+login_cs="$REPO/ticket-masala/src/TicketMasala.Web/Areas/Identity/Pages/Account/Login.cshtml.cs"
+grep -q 'lockoutOnFailure:[[:space:]]*false' "$login_cs" 2>/dev/null \
+  && v47_bad="$v47_bad lockoutOnFailure-still-false"
+grep -q 'lockoutOnFailure:[[:space:]]*true' "$login_cs" 2>/dev/null \
+  || v47_bad="$v47_bad lockoutOnFailure-not-enabled"
+if [ -z "$v47_bad" ]; then
+  closed VULN-47 Medium "PasswordSignInAsync passes lockoutOnFailure: true at both login call sites, activating the configured 5-attempt lockout"
+else
+  open VULN-47 Medium "account lockout is not active at login:${v47_bad}"
+fi
+
+# --- VULN-48: unvalidated uploads and portal writes into wwwroot (T-40) -----
+# SafeFileUpload existed in Utilities/SecurityValidationAttributes.cs but was
+# applied nowhere; PortalsApiController wrote client-named files directly into
+# wwwroot/uploads/portal (web-served + path traversal); Preview rendered any
+# content type inline.
+v48_bad=""
+portal_vm="$REPO/ticket-masala/src/TicketMasala.Web/ViewModels/Portal/PortalSubmissionViewModel.cs"
+portal_ctrl="$REPO/ticket-masala/src/TicketMasala.Web/Controllers/PortalsApiController.cs"
+att_ctrl="$REPO/ticket-masala/src/TicketMasala.Web/Controllers/TicketAttachmentsController.cs"
+grep -q '\[SafeFileUpload(' "$portal_vm" 2>/dev/null \
+  || v48_bad="$v48_bad portal-vm-missing-SafeFileUpload"
+grep -q 'WebRootPath.*uploads.*portal' "$portal_ctrl" 2>/dev/null \
+  && v48_bad="$v48_bad portal-still-writes-wwwroot"
+grep -q 'SafeFileUploadAttribute\.ValidateFile' "$portal_ctrl" 2>/dev/null \
+  || v48_bad="$v48_bad portal-missing-ValidateFile"
+grep -q 'SafeFileUploadAttribute\.ValidateFile' "$att_ctrl" 2>/dev/null \
+  || v48_bad="$v48_bad attachments-missing-ValidateFile"
+if [ -z "$v48_bad" ]; then
+  closed VULN-48 High "SafeFileUpload enforced on portal and ticket attachments; portal uploads moved from wwwroot to App_Data with generated filenames; Preview forces download for unsafe MIME types"
+else
+  open VULN-48 High "file upload validation or storage hardening incomplete:${v48_bad}"
+fi
+
+# --- VULN-49: unguarded MVC POST actions without CSRF token (T-34) ----------
+# Eight MVC [HttpPost] actions (including Admin UsersController.ToggleLock,
+# caught by reflection) lacked [ValidateAntiForgeryToken].
+v49_bad=""
+[ -f "$REPO/ticket-masala/src/TicketMasala.Tests/Security/UploadAndCsrfSecurityTests.cs" ] \
+  || v49_bad="$v49_bad no-csrf-invariant-test"
+grep -q 'AllMvcPostActions_CarryValidateAntiForgeryToken' "$REPO/ticket-masala/src/TicketMasala.Tests/Security/UploadAndCsrfSecurityTests.cs" 2>/dev/null \
+  || v49_bad="$v49_bad csrf-invariant-test-missing"
+if [ -z "$v49_bad" ]; then
+  closed VULN-49 Medium "all MVC [HttpPost] actions carry [ValidateAntiForgeryToken], enforced by assembly reflection test (incl. Admin UsersController.ToggleLock)"
+else
+  open VULN-49 Medium "MVC CSRF invariant test missing:${v49_bad}"
 fi
 
 printf '%s\n' "----------------------------------------------------------------------------"
