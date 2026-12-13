@@ -966,3 +966,20 @@ limiter entirely.
 of test-shaped configuration living beside production configuration, which is the
 price of making a real limit testable. The alternative — disabling limits under
 test — would have meant the suite proved nothing about the control it now ships.
+
+### 20.6 The write endpoints, after the middleware started working
+
+With the limiter live, the untagged routes got a `write` budget — 30 per five
+minutes, partitioned by user with an address fallback (VULN-45). Thirty posts to
+`/Ticket/Create` as `gustave@desgoffe.gov`:
+
+```
+ticket-create statuses: 400 400 400   (first three, antiforgery rejection)
+counts:   29 x 400   1 x 429
+```
+
+The action never runs (no antiforgery token), so this measures the limiter alone:
+the thirty-first request is refused, and a partition callback that raised would
+have produced `500`s instead of a clean `429`. The portal submit route shares the
+policy but was not exercised live, because each call that passed would have filed
+a real demande in the demo dataset.

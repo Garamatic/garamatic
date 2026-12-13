@@ -15,7 +15,7 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-13): **1 open, 42 closed**. VULN-01 is the last one: it
+Current state (2026-12-13): **1 open, 43 closed**. VULN-01 is the last one: it
 needs the key revoked in the provider console and the git history rewritten, both
 of which are the repository owner's call.
 
@@ -69,6 +69,7 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-42 | Medium | 6.5 | Every agent chat message returned 400 “Model override is not allowed”: the page always sends the selected model and the allowlist was empty | 3 | CLOSED |
 | VULN-43 | Medium | 5.3 | A citizen submission could set its own priority: `Submit` bound `model.PriorityScore` and filed the ticket with it, so a crafted POST produced a demande at any priority it chose | 1, 4 | CLOSED |
 | VULN-44 | Medium | 6.5 | Every rate-limit policy was decorative: `UseRateLimiter()` was registered before `UseRouting()`, so no endpoint was selected and no `[EnableRateLimiting]` attribute was ever read | 2, 4 | CLOSED |
+| VULN-45 | Medium | 5.3 | The flood-prone writes had no budget even once the middleware worked: citizen submission (reachable without an account), attachment upload and ticket creation | 2, 4 | CLOSED |
 
 ---
 
@@ -1685,3 +1686,37 @@ entirely, which is worse than sharing a bucket. Recorded rather than half-done.
 **Impact** Absent rate limiting on authentication is a brute-force and
 credential-stuffing path; absent throttling on external submission is a spam
 path. Both were reported as controlled and were not.
+
+## VULN-45 — The flood-prone writes had no budget
+
+**Found** straight after VULN-44. With the limiter finally running, the endpoints
+that most needed it were still untagged: `POST /api/portal/submit` (a citizen route
+that requires no account, only the portal secret nginx injects), the attachment
+upload, and staff ticket creation. A single caller could fill the database or the
+upload volume at line rate.
+
+**Fixed** a `write` policy — fixed window, 30 requests per 5 minutes, queue 0 —
+partitioned by the signed-in user with a fallback to the client address for the
+unauthenticated portal path. Partitioning is the point: with `AddFixedWindowLimiter`
+(A named limiter with no partition) one caller spending the budget would lock
+every other citizen out of submitting. The budget is configurable
+(`RateLimit:Write:PermitLimit`) and `appsettings.Testing.json` raises it for the
+suite.
+
+**Verify** row VULN-45 requires the policy to be an `AddPolicy` (partitioned, not
+a shared bucket), the attribute on all three actions, and the configuration key.
+Mutations — removing the attribute from the portal route, and reverting the policy
+to a shared fixed-window limiter — both flip the row to OPEN. Live, as
+`gustave@desgoffe.gov`, 30 posts to `/Ticket/Create` (each rejected by antiforgery,
+so the action never runs):
+
+```
+counts:  29 × 400   1 × 429
+```
+
+The 31st is refused, and a partition callback that threw would have produced
+`500`s instead.
+
+**Residual** the same as VULN-44: the fallback partition is the connection
+address, which behind the tunnel is the proxy. Comments, search, import and the
+remaining POSTs are still un-throttled — T-41 stays Partial for that reason.

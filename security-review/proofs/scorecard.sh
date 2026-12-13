@@ -745,6 +745,28 @@ else
   open VULN-44 Medium "rate limiting is not wired where it can see the endpoint:${v44_bad}"
 fi
 
+# --- VULN-45: the flood-prone writes carry a budget -------------------------
+# Portal submission is reachable without an account, and attachment upload takes
+# large bodies; neither had a limit even after VULN-44 made the middleware work.
+# The property is per-action presence plus a policy that partitions, because a
+# single shared bucket would let one caller deny the rest.
+v45_bad=""
+grep -qE '^[[:space:]]*options\.AddPolicy\("write"' "$REPO/ticket-masala/src/TicketMasala.Web/Extensions/WebApplicationBuilderExtensions.cs" 2>/dev/null \
+  || v45_bad="$v45_bad write-policy-undefined"
+grep -qE '^[[:space:]]*\[EnableRateLimiting\("write"\)\]' "$REPO/ticket-masala/src/TicketMasala.Web/Controllers/PortalsApiController.cs" 2>/dev/null \
+  || v45_bad="$v45_bad portal-submit-unlimited"
+grep -qE '^[[:space:]]*\[EnableRateLimiting\("write"\)\]' "$REPO/ticket-masala/src/TicketMasala.Web/Controllers/TicketAttachmentsController.cs" 2>/dev/null \
+  || v45_bad="$v45_bad upload-unlimited"
+grep -qE '^[[:space:]]*\[EnableRateLimiting\("write"\)\]' "$REPO/ticket-masala/src/TicketMasala.Web/Controllers/TicketController.cs" 2>/dev/null \
+  || v45_bad="$v45_bad ticket-create-unlimited"
+grep -q 'RateLimit:Write:PermitLimit' "$REPO/ticket-masala/src/TicketMasala.Web/Extensions/WebApplicationBuilderExtensions.cs" 2>/dev/null \
+  || v45_bad="$v45_bad budget-not-configurable"
+if [ -z "$v45_bad" ]; then
+  closed VULN-45 Medium "portal submit, attachment upload and ticket creation carry the partitioned 'write' budget; the value is configurable"
+else
+  open VULN-45 Medium "a flood-prone write endpoint has no budget:${v45_bad}"
+fi
+
 printf '%s\n' "----------------------------------------------------------------------------"
 printf 'open=%d closed=%d skipped=%d\n' "$OPEN" "$CLOSED" "$SKIP"
 [ "$OPEN" -gt 0 ] && printf 'open ids: %s\n' "${OPEN_IDS[*]}"

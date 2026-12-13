@@ -20,15 +20,15 @@ date: "January 2027"
 | 4. Risk assessment | 18 |
 | 5. Secure coding | 22 |
 | 6. Security testing | 27 |
-| 7. Dependency management (SCA) | 37 |
-| 8. Secrets management | 39 |
-| 9. Logging and monitoring | 41 |
-| 10. What we did not apply, and why | 42 |
-| 11. Conclusion | 44 |
-| Team contributions | 45 |
-| References | 46 |
-| Appendix A — Reproducing the evidence | 47 |
-| Appendix B — Verification of the first-draft mitigation claims | 48 |
+| 7. Dependency management (SCA) | 38 |
+| 8. Secrets management | 40 |
+| 9. Logging and monitoring | 42 |
+| 10. What we did not apply, and why | 43 |
+| 11. Conclusion | 45 |
+| Team contributions | 46 |
+| References | 47 |
+| Appendix A — Reproducing the evidence | 48 |
+| Appendix B — Verification of the first-draft mitigation claims | 49 |
 
 </div>
 
@@ -207,7 +207,7 @@ Numbered to match the claim check: T-30 is the draft's T1, T-43 its T14.
 | T-38 | I, T | P3 views | Stored XSS in ticket prose and AI output | Razor output encoding for ordinary fields | Render AI output with `textContent` or DOMPurify; CSP without `'unsafe-inline'` / `'unsafe-eval'` | **Partial** — AI output sanitised at all three sinks; CSP unchanged |
 | T-39 | I | P3 errors | Stack traces in production | Developer page only in Development | — | **Fixed** |
 | T-40 | T, I | P3 uploads | Harmful or oversized uploads | Staff files stored outside `wwwroot` with random names | Apply the existing `SafeFileUpload` validator; move portal uploads out of `wwwroot`; malware scan | Open |
-| T-41 | D | P3 | Request flooding | Rate limiter registered, applied to 5 endpoints | Per-user limits on ticket creation, uploads and the AI routes | **Partial** — the policies now take effect (VULN-44); ticket creation, uploads and the rest are still un-throttled |
+| T-41 | D | P3 | Request flooding | Rate limiter registered, applied to 5 endpoints | Per-user limits on ticket creation, uploads and the AI routes | **Partial** — policies now take effect; AI generation, portal submission, upload and ticket creation carry partitioned budgets; comments, search and import remain un-throttled |
 | T-42 | E | P3 | Missing role checks | Authenticated-user fallback outside Development; role attributes | Remove the anonymous `SeedController`; keep the fallback in every environment | **Partial** |
 | T-43 | E | D1 | Over-privileged database account | **N/A**: production runs SQLite, which has no database users | Equivalent control: non-root container user, restrictive permissions on `/app/data` | **N/A** |
 
@@ -1049,6 +1049,23 @@ Verified live, after rebuilding the container, as `gustave@desgoffe.gov`:
 
 ```
 ai-summary statuses: 404 404 404 404 404 404 404 404 404 404 429 429
+```
+
+### The endpoints that had no budget at all
+
+Making the middleware work exposed a second gap in the same area (VULN-45):
+`POST /api/portal/submit` — a citizen route that needs no account — the attachment
+upload, and staff ticket creation carried no limit. They now share a `write`
+policy: 30 requests per five minutes, partitioned by user with a fallback to the
+client address. Partitioning matters more than the number: `AddFixedWindowLimiter`
+holds one bucket for the whole application, so four staff edits would close the
+portal to every citizen.
+
+Live, 30 posts to `/Ticket/Create` as `gustave@desgoffe.gov` (each rejected by the
+antiforgery filter, so the action never runs, but the limiter still counts):
+
+```
+counts:  29 x 400   1 x 429
 ```
 
 **Residual** the partition key is the connection address. Behind the tunnel every

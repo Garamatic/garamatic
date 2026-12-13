@@ -45,11 +45,24 @@ Files changed: `Extensions/WebApplicationBuilderExtensions.cs`,
 - **`appsettings.Testing.json` is a compromise** and is called that in the report:
   test-shaped configuration sitting beside production configuration.
 
+## Addendum — the write endpoints (VULN-45)
+
+Making the middleware work showed the routes that most needed a budget had none:
+`POST /api/portal/submit` (no account required, only the nginx-injected portal
+secret), attachment upload, and staff ticket creation. They now share a `write`
+policy — 30 per five minutes, partitioned by user with an address fallback.
+
+Live: 30 posts to `/Ticket/Create` → `29 × 400, 1 × 429`. The 400s are antiforgery
+rejections, so the action never runs and this measures the limiter alone.
+
+T-41 stays Partial: comments, search, import and the remaining POSTs are still
+un-throttled, and the fallback partition is the proxy address behind the tunnel.
+
 ## Next
 
 - VULN-44 residual: `UseForwardedHeaders` with `KnownProxies` derived from the
   tunnel, once the proxy addresses are known.
-- T-41 remains Partial: ticket creation, uploads and the remaining endpoints are
+- T-41 remains Partial: comments, search, import and the remaining POSTs are
   still un-throttled.
 - AI-03 (Critical) and AI-04 (Medium) still need a delegation model.
 - VULN-01 still needs the owner: revoke the key, then the rehearsed rewrite.
