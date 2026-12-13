@@ -582,3 +582,19 @@ fix, so it cannot quietly agree with a broken pipeline.
 correct behind the tunnel. Without an explicit `KnownProxies` list, a caller sets
 `X-Forwarded-For` and picks their own partition, which is a bypass dressed as a
 fix. The residual is written down instead.
+
+## Wave 14 — a correction to my own record (2026-12-13)
+
+I wrote twice that the fix for the partition key was "add `UseForwardedHeaders`
+with a `KnownProxies` list". It was already there, with the trust list empty on
+purpose. The mistake is small in code terms and large in the report: it described
+a missing control where the control existed and was correctly strict.
+
+**What I did instead of the impossible fix** — made the trust list configurable,
+default empty, read at options resolution so a deployment can name its proxy
+without a code change, and measured the property that matters: with the write
+budget spent, rotating `X-Forwarded-For` through three addresses returns `429`
+every time. A limiter whose partition key the caller can choose is not a limiter.
+
+**What I would keep** — the two-line test that fails when the plumbing is deleted.
+`KnownProxies` being empty is otherwise a constant read back to itself.

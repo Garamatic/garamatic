@@ -1068,11 +1068,13 @@ antiforgery filter, so the action never runs, but the limiter still counts):
 counts:  29 x 400   1 x 429
 ```
 
-**Residual** the partition key is the connection address. Behind the tunnel every
-caller shares the proxy's address, so one attacker could spend the shared budget.
-The fix is `UseForwardedHeaders` with an explicit `KnownProxies` list; adding it
-without that list would let a caller set `X-Forwarded-For` and bypass the limiter,
-which is worse than sharing a bucket. Recorded, not half-done.
+**Residual** the partition key is the connection address. `UseForwardedHeaders` is
+in the pipeline and its trust list is empty on purpose, so a forged
+`X-Forwarded-For` is ignored — measured: with the write budget spent, rotating the
+header through three addresses answers `429` every time. The cost is that behind
+the tunnel every caller shares the proxy's partition. The list is configurable
+(`ForwardedHeaders:KnownProxies`, default empty) so a deployment can name its
+proxy; until it does, the header stays ignored rather than trusted.
 
 # 7. Dependency management (SCA)
 

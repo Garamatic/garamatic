@@ -1676,12 +1676,14 @@ and moving the call above `UseAuthorization` — flip the row to OPEN. Live, as
 ai-summary statuses: 404 404 404 404 404 404 404 404 404 404 429 429
 ```
 
-**Residual, not fixed** the partition key is `Connection.RemoteIpAddress`. Behind
-the demo's tunnel, every citizen arrives from the proxy's address, so one
-attacker could spend the shared budget. The correct fix is
-`UseForwardedHeaders` with an explicit `KnownProxies` list — adding it without
-that list would let a caller set `X-Forwarded-For` and bypass the limiter
-entirely, which is worse than sharing a bucket. Recorded rather than half-done.
+**Residual** the partition key is `Connection.RemoteIpAddress`. `UseForwardedHeaders`
+is already in the pipeline and the trust list is already empty — deliberately, so
+the header is ignored and no caller can pick its own partition. The residual is
+that behind the demo's tunnel every citizen therefore shares the proxy's bucket.
+The trust list is now configurable (`ForwardedHeaders:KnownProxies`, default
+empty) so a deployment can name its proxy; until it does, the header stays
+ignored. Measured: with the write budget spent, rotating `X-Forwarded-For`
+through three addresses returns `429` every time.
 
 **Impact** Absent rate limiting on authentication is a brute-force and
 credential-stuffing path; absent throttling on external submission is a spam
@@ -1718,5 +1720,6 @@ The 31st is refused, and a partition callback that threw would have produced
 `500`s instead.
 
 **Residual** the same as VULN-44: the fallback partition is the connection
-address, which behind the tunnel is the proxy. Comments, search, import and the
+address, which behind the tunnel is the proxy, and the forwarded-header trust list
+is empty unless a deployment names its proxy. Comments, search, import and the
 remaining POSTs are still un-throttled — T-41 stays Partial for that reason.

@@ -955,10 +955,7 @@ with. 458 tests pass.
 The login budget's *refusal* path was not hammered live, because that would have
 spent the demo's own bucket for 15 minutes; it is covered by the same middleware
 and the same test shape as the AI route. The partition key is the connection
-address, so behind the tunnel every caller shares one bucket — a residual
-recorded in VULN-44 rather than fixed, because `UseForwardedHeaders` without an
-explicit `KnownProxies` list would let a caller spoof the key and bypass the
-limiter entirely.
+address; see §20.7 for what that means behind a proxy.
 
 ### 20.5 One thing lost
 
@@ -983,3 +980,34 @@ the thirty-first request is refused, and a partition callback that raised would
 have produced `500`s instead of a clean `429`. The portal submit route shares the
 policy but was not exercised live, because each call that passed would have filed
 a real demande in the demo dataset.
+
+### 20.7 The partition key, and a forwarded header a caller cannot use
+
+An early draft of this record said the fix was "add `UseForwardedHeaders` with a
+`KnownProxies` list". That was wrong: the middleware is already in the pipeline
+and the trust list is already empty, cleared explicitly. Everything below is
+measured, not inferred.
+
+With the write budget spent, rotating `X-Forwarded-For` through three addresses:
+
+```
+after 30 without the header: 429
+with X-Forwarded-For: 203.0.113.7  -> 429
+with X-Forwarded-For: 198.51.100.9 -> 429
+with X-Forwarded-For: 192.0.2.44   -> 429
+```
+
+The bucket did not reset, because no proxy is trusted. That is the property that
+matters: a limiter whose partition key the caller controls is not a limiter.
+
+What changed here is only discoverability. `ForwardedHeaders:KnownProxies` now
+exists in `appsettings.json` (empty), read at options-resolution time so a
+deployment can add its proxy without a code change. Two tests pin the halves:
+with nothing configured `KnownProxies` and `KnownIPNetworks` are empty, and an
+address named in configuration appears in the list. Removing the plumbing fails
+the second, which is the mutation check for a test that would otherwise only be
+reading a constant back to itself.
+
+**Not verified** the trusted-proxy path end to end: no request in this demo
+arrives through a proxy the app is configured to trust, so the header-honoured
+behaviour is covered by the options test only.

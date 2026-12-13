@@ -60,8 +60,10 @@ un-throttled, and the fallback partition is the proxy address behind the tunnel.
 
 ## Next
 
-- VULN-44 residual: `UseForwardedHeaders` with `KnownProxies` derived from the
-  tunnel, once the proxy addresses are known.
+- VULN-44 residual: name the tunnel's proxy in `ForwardedHeaders:KnownProxies`
+  (the key exists, defaults to empty). Until then every caller behind the tunnel
+  shares the proxy's partition — measured that a forged `X-Forwarded-For` does not
+  escape it.
 - T-41 remains Partial: comments, search, import and the remaining POSTs are
   still un-throttled.
 - AI-03 (Critical) and AI-04 (Medium) still need a delegation model.
