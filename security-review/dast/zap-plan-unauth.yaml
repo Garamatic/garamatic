@@ -1,0 +1,33 @@
+# OWASP ZAP Automation Framework plan — agentic-service REST API (DAST).
+# Target: local throwaway agentic-service on 127.0.0.1 (see run-dast.sh).
+# Variables substituted by ZAP: TARGET, OUT_DIR.
+#
+# Pass 1 — unauthenticated: import the OpenAPI spec and passively scan the
+# responses a caller without a key receives.
+env:
+  contexts:
+    - name: agentic-api
+      urls:
+        - ${TARGET}
+      includePaths:
+        - ${TARGET}.*
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    progressToStdout: true
+
+jobs:
+  - type: openapi
+    parameters:
+      apiUrl: ${TARGET}/openapi.json
+      targetUrl: ${TARGET}
+      context: agentic-api
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 2
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: ${OUT_DIR}
+      reportFile: zap-unauth.json
+      reportTitle: agentic-service DAST — unauthenticated pass

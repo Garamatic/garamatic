@@ -1,0 +1,218 @@
+# Threat Model — Data Flow Diagrams and STRIDE
+
+Objective 1 of the assignment. Scope: the full Garamatic platform as deployed by
+`demo/docker-compose.yml` (Ticket Masala core, portal, gatekeeper, agentic
+service + MCP + consumer, mailing, Odoo billing, monitoring). Every element and
+flow below was traced to code or configuration, not taken from the README; the
+evidence column names the file.
+
+Status values used throughout: **Fixed** (implemented and tested in this
+assignment), **Partial** (part of the threat mitigated, residual stated),
+**Open** (documented with a recommended fix, not implemented).
+
+## 1. Diagrams
+
+| Diagram | Purpose | Files |
+|---|---|---|
+| Level 0 — context | The platform as one process with its 7 external entities | `dfd-level0.dot` → `.png`, `.svg` |
+| Level 1a — request paths | Citizen, staff, email ingestion, AI and agent flows (F1–F17) | `dfd-level1a.dot` → `.png`, `.svg` |
+| Level 1b — backbone | Event bus, billing, mailing, operations, telemetry (F4–F5, F15, F18–F25) | `dfd-level1b.dot` → `.png`, `.svg` |
+
+Notation (Microsoft TMT / DeMarco style): **box** external entity · **ellipse**
+process · **cylinder** data store · **dashed red frame** trust boundary.
+Regenerate: `cd security-review/threat-model && for f in dfd-level0 dfd-level1a dfd-level1b; do dot -Tpng -Gdpi=150 $f.dot -o $f.png; dot -Tsvg $f.dot -o $f.svg; done`
+
+### Trust boundaries
+
+| ID | Boundary | Why it is a boundary |
+|---|---|---|
+| TB1 | Published ports (host / internet) | Anything here is reachable from outside the docker network (`ports:` in compose) |
+| TB2 | Internal docker network | Containers trust each other; **it is a single flat network** (VULN-14), so TB2 offers no internal segmentation |
+| TB3 | Model boundary | LLM output is attacker-influenced (it is computed from ticket/email text) and must be treated as untrusted input |
+| TB4 | Third-party SaaS | Data leaves our control (LLM provider, SendGrid, IMAP host) |
+
+## 2. Element catalogue
+
+| ID | Element | Type | Evidence |
+|---|---|---|---|
+| E1 | Citizen / customer | External entity | `portal/` |
+| E2 | Staff user (employee / admin) | External entity | ASP.NET Identity roles in `ticket-masala` |
+| E3 | Email sender | External entity | `EmailIngestionService.cs` |
+| E4 | MCP client (e.g. Claude Desktop) | External entity | `agentic-service/server.py` |
+| E5 | Operator / DevOps | External entity | `demo/docs/ADMIN-PASSWORDS.md` |
+| E6 | LLM API (OpenRouter / OpenAI) | External entity (TB4) | `llm_adapter.py`, `OpenAIGenerationAdapter.cs` |
+| E7 | SendGrid | External entity (TB4) | `mailing-service/.../EmailService.cs` |
+| E8 | IMAP mailbox | External entity (TB4) | `EmailIngestionService.cs` (MailKit) |
+| P1 | portal (nginx SPA) | Process | `portal/nginx.conf` |
+| P2 | gatekeeper-api | Process | `ticket-masala/src/GatekeeperApi/Program.cs` |
+| P3 | ticket-masala (MVC + REST API) | Process | `ticket-masala/src/TicketMasala.Web` |
+| P4 | agentic-service (FastAPI REST + LangGraph agent) | Process | `agentic-service/src/agentic_service/api.py` |
+| P5 | agentic-mcp (MCP server) | Process | `server.py` |
+| P6 | agentic-consumer | Process | `consumer.py` |
+| P7 | mailing-service | Process | `mailing-service/src/MailingService/Worker.cs` |
+| P8 | odoo-integration | Process | `odoo-integration/src/OdooIntegration.Worker` |
+| P9 | Odoo 17 ERP | Process | `demo/docker-compose.yml` (`odoo:17.0`) |
+| P10 | Admin planes (Grafana, RabbitMQ mgmt, Odoo UI, Prometheus) | Process | `demo/docker-compose.yml` |
+| P11 | llama.cpp (local LLM) | Process (TB3) | `demo/docker-compose.yml` |
+| D1 | ticket-masala SQLite `app.db` | Data store | `appsettings.json` `DefaultConnection` |
+| D2 | agent SQLite (approvals, threads, LangGraph checkpoints) | Data store | `AGENT_DB_PATH`, `approval.py`, `thread_store.py` |
+| D3 | RabbitMQ exchanges / queues | Data store | `DomainEventPublisher.cs`, `consumer.py`, `Worker.cs` |
+| D4 | Odoo PostgreSQL | Data store | `odoo-db` (`postgres:15-alpine`) |
+| D5 | Loki · Prometheus · Tempo | Data store | `monitoring/` |
+
+## 3. Data flows
+
+| Flow | From → To | Protocol / data | Authentication | Crosses |
+|---|---|---|---|---|
+| F1 | E1 → P1 | HTTPS, ticket form | Unverified email stored as session (VULN-04) | TB1 |
+| F2 | P1 → P2 | HTTP `/api/`, ticket JSON | Static `X-Api-Key: demo-api-key` baked into nginx (VULN-05) | TB1 |
+| F3 | P1 → P3 | HTTP `/api/portal/` | Portal email (unverified) | TB1 |
+| F4 | P2 → D3 | AMQP, raw ticket JSON | RabbitMQ `guest:guest` (VULN-07) | TB2 |
+| F5 | D3 → P3 | AMQP `ticket.created` | as F4 | TB2 |
+| F6 | E2 → P3 | HTTPS, all ticket data | ASP.NET Identity cookie | TB1 |
+| F7 | P3 → D1 | EF Core / SQLite | file access | — |
+| F8a/b | E3 → E8 → P3 | SMTP, then IMAP poll; subject + body become a ticket | **Sender not verified** (no SPF/DKIM/DMARC check in `EmailIngestionService.cs`) | TB4, TB1 |
+| F9 | P3 → P11 | OpenAI-compatible HTTP; prompt contains ticket text and comments | none (internal) | TB3 |
+| F10 | P11 → P3 → E2 | Markdown rendered with `marked` into `innerHTML` (AI-01) | — | TB3 |
+| F11 | E2 → P4 | HTTP `/agent/chat/stream`, `/agent/threads` from `AgentChat.cshtml` | Bearer key required since this assignment; the page sends none (see §6) | TB1 |
+| F12 / F12' | P4 → P11 / E6 | Tool-calling prompts incl. ticket and customer data | provider key | TB3 / TB4 |
+| F13 | P4 → P3 | REST, ticket CRUD | One shared `Agentic:ApiKey` for every caller (AI-03) | TB2 |
+| F14 | P4 → P8 | REST, invoice queries | none | TB2 |
+| F15 | P4 → D3 | AMQP `email.send`, `invoice.create_requested` | `guest:guest` | TB2 |
+| F16 | P4 → D2 | SQLite, approvals + conversation state | file access | — |
+| F17 / F17b | E4 → P5 → P3 | MCP streamable-HTTP, then REST | Bearer key (fail-closed, read-only tools by default — this assignment); shared key downstream | TB1→TB2 |
+| F18 | P3 → D3 | AMQP `event.ticket.*` | `guest:guest` | TB2 |
+| F19 / F19b | D3 ↔ P6 | AMQP `event.*` in, `email.send` out | `guest:guest` | TB2 |
+| F20 / F21 | D3 → P7 → E7 | AMQP `mailing.queue`, then SendGrid HTTPS | SendGrid API key | TB2→TB4 |
+| F22 | D3 → P8 | AMQP `invoice.create_requested`, `event.ticket.resolved` | `guest:guest` | TB2 |
+| F23 / F23b | P8 → P9 → D4 | Odoo JSON-RPC, then SQL | Odoo `admin` password (VULN-07) | TB2 |
+| F24 | E5 → P10 | HTTP admin consoles | Default credentials (VULN-07) | TB1 |
+| F25 | P2–P8 → D5 | Container logs (promtail), `/metrics` scrape, OTLP traces | none on the flat network; `/metrics` public (DAST-01) | TB2 |
+
+## 4. STRIDE per element
+
+Applied per element type as in Microsoft's STRIDE-per-element (external entities:
+S, R; processes: all six; data stores and flows: T, I, D; data stores also R
+when they hold logs). Cells list threat IDs from §5.
+
+| Element | S | T | R | I | D | E |
+|---|---|---|---|---|---|---|
+| E1 Citizen / P1 portal | T-01 | | | T-17 | | |
+| E2 Staff / P3 ticket-masala | T-29, T-30, T-31, T-32 | T-07, T-10, T-12, T-33, T-34, T-35, T-38, T-40 | T-15, T-36 | T-18, T-19, T-37, T-38, T-39, T-40 | T-23, T-24, T-25, T-41 | T-25, T-42, T-43 |
+| E3 Email sender (F8) | T-05 | T-07 | T-05 | | | |
+| P2 gatekeeper / F2 | T-02 | | | | | |
+| P4 agentic-service / P5 MCP | T-03, T-06 | T-08, T-09 | T-14, T-15 | T-18, T-20 | T-23 | T-26, T-27 |
+| P11 LLM / F9, F10, F12 | | T-07 | | T-22 | T-23 | |
+| D1 / D2 SQLite stores | | T-09, T-33 | T-14, T-36 | T-18 | | T-43 |
+| D3 RabbitMQ / F4–F5, F15, F18–F22 | T-11 | T-11 | | | | T-11 |
+| P10 admin planes / F24 | T-04 | | | T-19 | | T-04 |
+| D5 telemetry / F25 | | T-15 | T-14 | T-19 | | |
+| Build & repo (supply chain) | | T-13 | | T-16, T-21 | | |
+| TB2 network as a whole | | | | | | T-28 |
+
+## 5. Threat register
+
+Severity uses the likelihood × impact matrix in `../risk-matrix.md`; the linked
+finding holds the evidence and CVSS vector.
+
+| ID | STRIDE | Element / flow | Threat | Finding | Status |
+|---|---|---|---|---|---|
+| T-01 | S | E1, F1, F3 | A citizen "logs in" by typing any email; the portal stores it unverified and fetches that address's tickets — impersonation of any citizen | VULN-04 | **Fixed** — login is a signed 15-minute single-use link mailed to the address, exchanged for an HttpOnly session cookie; tickets are read from the cookie, never a parameter |
+| T-02 | S | F2, P2 | `demo-api-key` is baked into the public nginx image; anyone who reaches the portal can call gatekeeper as the portal | VULN-05 | **Fixed** (runtime `envsubst` template via `GATEKEEPER_API_KEY`; hardcoded key removed from image, compose and scripts) |
+| T-03 | S, E | F13, F17b | Every agent and MCP action reaches ticket-masala with one shared key; no end-user identity reaches the tools (confused deputy), so one customer's chat can read or act on another's data | AI-03 | Open |
+| T-04 | S, E | F24, P10 | Default admin credentials on Grafana, RabbitMQ, Odoo, published in `ADMIN-PASSWORDS.md` | VULN-07 | **Fixed** — random per-machine secrets from `make secrets`; no literals or `:-` fallbacks; management ports loopback-only; `ADMIN-PASSWORDS.md` no longer lists them |
+| T-05 | S, R | F8, E3 | Email sender is not authenticated (no SPF/DKIM/DMARC check); a forged `From:` creates a ticket attributed to someone else | new (this model) | Open |
+| T-06 | S | P4 `/approvals/{id}/approve` | Approver identity comes from the client-supplied `X-Approver-Id` header; any key holder can record any name | DAST D-15, AI-09 residual | Open |
+| T-07 | T | F8 → F9 → F10 | Indirect prompt injection: attacker text in an email or ticket steers the summary/roadmap model; output rendered through `marked` into `innerHTML` with a no-op `sanitize` option → stored XSS in a staff session | AI-01, AI-05 | **Partial** — output now sanitised (allowlist DOMPurify; the no-op `sanitize` flag is gone) and captured text is framed as data; injection itself cannot be shown impossible, so steering remains |
+| T-08 | T, E | P4 tools | Agent could approve its own high-value actions (`approve_request` tool) and reuse grants for any amount; invoice/payment/email tools ungated | AI-02 | **Fixed** |
+| T-09 | T | P4, D2 | Conversation threads are client-chosen and unscoped; text written into a thread is replayed into later prompts (persistent injection) | AI-04 | **Partial** — callers now need the key; threads still have no owner |
+| T-10 | T | P3 triage | Keywords in ticket prose ("urgent", "broken") deterministically raise priority and trigger auto-dispatch | AI-08, VULN-43 | **Fixed** — prose-derived priority is capped at the Medium band and written through `SetPriorityScore`; dispatch is triggered by the enrichment type, not by the score; the direct body channel is VULN-43 |
+| T-11 | S, T, E | D3, all AMQP flows | RabbitMQ `guest:guest` on a flat network with AMQP port published; anyone reaching it can publish forged `invoice.create_requested` or `email.send` events | VULN-07, VULN-14 | **Fixed** — named broker user from `RABBITMQ_DEFAULT_USER/PASS`, no `guest` account, AMQP + management bound to `127.0.0.1`, broker on the app network only |
+| T-12 | T | P3 | `domainId` combined unsanitised into a file path (path traversal) | VULN-12 | **Fixed** (segment regex validation + `Path.GetFullPath` root containment in `ModelPersistenceService`) |
+| T-13 | T | Build | `:latest` image tags and a branch-tracking submodule: builds are not reproducible and can change silently | VULN-17 | **Partial** — 4 `:latest` tags pinned to versions; digest pinning and branch-tracking submodule remain |
+| T-14 | R | P4, D2, D5 | Successful agent tool calls leave no structured audit record; approvals had no approver identity | AI-09 | **Partial** — `approver_id` recorded (header-sourced, see T-06); successful-call audit log still missing |
+| T-15 | R, T | P4, D5 | Client `X-Request-ID` echoed and logged unvalidated → log forging / injection into log viewers | DAST-05 | **Fixed** — unsafe ids are replaced (`api.py:_safe_request_id`); verified live: `<script>…` comes back as a generated id |
+| T-16 | I | Repo | OpenAI API key in git history | VULN-01 | Open (rotate + history rewrite) |
+| T-17 | I | P1 bundle | `VITE_PORTAL_SECRET` compiled into public JavaScript | VULN-03 | **Fixed** — the variable is gone from the SPA; nginx injects `X-Portal-Secret` at request time via `envsubst` |
+| T-18 | I | P4 tools, P3 `GenerateAiRoadmap` | Cross-tenant read: tools take customer email/ID from the model; roadmap endpoint lacks an ownership check for the Customer role | AI-03 | Open |
+| T-19 | I | P3, P4, P10, F25 | Wildcard CORS on ticket-masala; public `/metrics` and `/docs`; missing security headers | VULN-08, VULN-15, DAST-01..03 | **Partial** — CORS restricted on both services, portal CSP/HSTS/Permissions-Policy added (VULN-15), agentic `/docs` now requires the key, `/metrics` limited to scrape networks, baseline headers added. Still open: **ticket-masala** response headers (not measured live) and `/metrics` reachable from any private peer |
+| T-20 | I | P4 errors | Raw exception text in streaming error events | AI-09 | **Fixed** (DAST D-12, D-13) |
+| T-21 | I | Repo | Committed `.vs/` artifacts incl. session keys | VULN-13 | **Fixed** (untracked via `git rm -r --cached .vs`; earlier commits remain in git history) |
+| T-22 | I | F12' | Ticket and customer data sent to a third-party LLM provider when `LLM_PROVIDER=openrouter/openai` | new (this model) | Open — DPA, data minimisation, default to local model |
+| T-23 | D | P3, P4, P11 | Unbounded LLM consumption: no recursion limit, caller-chosen model, no rate limits | AI-07 | **Partial** — agentic-service bounded (recursion limit, model allowlist, cache cap); ticket-masala AI routes still unrate-limited |
+| T-24 | D | P3 | `HtmlSanitizer` 9.0.892 CSS-removal DoS (GHSA-464h-4j8h-q5mf) | VULN-10 | **Fixed** (`HtmlSanitizer` 9.0.967, `Microsoft.AspNetCore.Identity.EntityFrameworkCore` 10.0.16; `bin/osv-dotnet.py` reports 0 advisories) |
+| T-25 | D, E | P3 | `SeedController` exposes `DeleteAllUsers` / `ResetDatabase` as anonymous GETs guarded only by environment name | VULN-11 | **Fixed** (`[Authorize(Roles = "Admin")]`; `DeleteAllUsers` and `ResetDatabase` removed; `RunSeed` changed to CSRF-protected POST) |
+| T-26 | E | P4 | `/agent/*` exempt from authentication; empty `API_KEY` disabled auth entirely | VULN-02, VULN-06 | **Fixed** (DAST D-01/D-02; `tests/test_auth_security.py`) |
+| T-27 | E | P5, F17 | MCP server published with a default key, failing open, exposing every write tool | AI-06 | **Fixed** (fail-closed, constant-time, read-only by default, internal-only port) |
+| T-28 | E | TB2 | One flat network: compromise of any container reaches every database, broker and admin plane | VULN-14 | **Fixed** — three networks (`garamatic_edge`, `garamatic_app`, `garamatic_data`); `odoo-db` and `odoo` on the data tier only; the tunnel joins edge + app, never data |
+| T-29 | S | P3 | Email confirmation not required for accounts | VULN-16 | **Fixed** (`options.SignIn.RequireConfirmedEmail = true`) |
+| T-30 | S | P3 login, F6 | Brute force / credential stuffing: lockout is configured but `PasswordSignInAsync(..., lockoutOnFailure: false)` never triggers it, so guesses are bounded only by the login rate limit | `../../../report/draft-claim-check.md` T1 | **Partial** — password policy and login rate limit in place; lockout inactive |
+| T-31 | S | E2 → P3, F6 | Session cookie theft: `SameSite=Lax` and an 8 h sliding lifetime widen the replay window; `Secure` set only in Production | claim check T2 | **Partial** — HttpOnly, HSTS, HTTPS redirect in place |
+| T-32 | S | P3 reset flow | Password-reset abuse: token guessing or mail bombing through the reset form | claim check T3 | **Fixed** — Identity single-use expiring tokens, reset page rate-limited |
+| T-33 | T | P3 → D1 | SQL injection through search and filters | claim check T4 | **Fixed** — EF Core/LINQ; the single raw FTS5 query is parameterised |
+| T-34 | T | E2 → P3, F6 | CSRF on state-changing requests: no global anti-forgery filter; 8 of 41 POST actions carry no token | claim check T5 | **Partial** — `SameSite=Lax` plus per-action tokens |
+| T-35 | T | P3 | Over-posting / mass assignment through bound models | claim check T6 | **Fixed** — actions bind view models, never entities |
+| T-36 | R | P3, D1 | A user disputes a ticket change | claim check T7 | **Fixed** — `AuditService` records user, action, property, old/new value, time |
+| T-37 | I | P3 attachments, `GenerateAiRoadmap` | IDOR: any logged-in user downloads an attachment by id; the roadmap endpoint loads any project for the Customer role | claim check T8, AI-03 | **Partial** — `CanView` on ticket detail and AI summary only |
+| T-38 | I, T | P3 views | Stored XSS: ticket prose and AI output rendered through `marked` into `innerHTML`; the CSP allows `'unsafe-inline'` and `'unsafe-eval'` | AI-01, claim check T9 | **Partial** — AI output is sanitised at all three sinks; the CSP still allows `'unsafe-inline'`/`'unsafe-eval'`, so the inline-script half is unchanged |
+| T-39 | I | P3 error path | Stack traces and internal details in error responses | claim check T10 | **Fixed** — developer page only in Development |
+| T-40 | T, I | P3 uploads | Unvalidated uploads: the `SafeFileUpload` validator is applied nowhere, the anonymous portal writes into `wwwroot/uploads/portal`, nothing is scanned | claim check T11 | Open |
+| T-41 | D | P3 | Request flooding of ticket creation, uploads and the AI routes; rate limits cover 5 endpoints only | claim check T12, AI-07 | **Partial** |
+| T-42 | E | P3 | Missing role checks: the authenticated-user fallback is disabled in Development, and anonymous `SeedController` actions delete all users | claim check T13, VULN-11 | **Partial** |
+| T-43 | E | D1 | Over-privileged database account | claim check T14 | **N/A** — production runs SQLite, which has no database users; equivalent control is a non-root container and restrictive file permissions |
+| T-44 | D,E | Live scan (2026-12-13) | Generated demo credentials fail the app's own password policy | VULN-21 | **Fixed** — see `../../findings-register.md` |
+| T-45 | S | Live scan (2026-12-13) | Culture cookie issued without HttpOnly/SameSite | VULN-22 | **Fixed** — see `../../findings-register.md` |
+| T-46 | I | Live scan (2026-12-13) | Static assets served without nosniff or CSP | VULN-23 | **Fixed** — see `../../findings-register.md` |
+| T-47 | T,E | Live scan (2026-12-13) | CDN scripts loaded without Subresource Integrity | VULN-24 | **Fixed** — see `../../findings-register.md` |
+| T-48 | T, E | Build → image | Container images ship base packages with published fixes never taken (218 CRITICAL/HIGH across seven images, none from our own code) | VULN-25 | **Fixed** — base patched at build; residual upstream lag recorded in `../../sca/accepted.tsv` |
+| T-49 | T, E | Build → Python runtime | `agentic-service` had no dependency audit; its lock carried 97 advisories across 23 packages (`starlette`, `mcp`, `pyjwt`, `cryptography`), all with published fixes | VULN-26 | **Fixed** — lock upgraded, `bin/python-audit.sh` audits from `uv.lock`; 0 advisories |
+| T-50 | E | Build → container config | Six Dockerfiles declared no `USER` (images ran as root) and one floated on `:latest`; nothing in the source shows it | VULN-27 | **Fixed** — non-root `USER` in all ten, tags pinned, accepted-list empty; gate mutation-tested |
+| T-51 | S, I | F14, D1 (`odoo`) | Odoo master password left at the image default: any password posted to `/web/database/backup` is installed as the master password and then verified against itself, so an unauthenticated caller gets a full dump or can drop the ERP database | VULN-28 | **Fixed** — `ODOO_MASTER_PASSWORD` required, pinned into `odoo.conf` at start, `list_db=False`, `dbfilter` set |
+| T-52 | I | P1–P5 `/metrics` | Prometheus metrics reachable without a credential on all five back-end services, published on `0.0.0.0`: counters, latencies, memory, internal names (no PII) | VULN-29 | **Fixed** — bearer token required (`METRICS_TOKEN`), Prometheus scrapes with a mounted credentials file; verified live (401/200/401) and all targets `up` |
+
+| T-53 | D | Build → first run | The documented setup path could not produce credentials: `make secrets` died on a `#` comment inside a continued recipe, and its all-or-nothing guard left a partially initialised `.env` incomplete, so `${METRICS_TOKEN:?}` stopped `docker compose` for anyone whose `.env` predated the variable | VULN-30 | **Fixed** — logic moved to `scripts/ensure-secrets.sh`, which reconciles per variable; `bin/setup-check.py` runs both the clean and the partial path |
+| T-54 | S, E | P3 `/api/v1/work-containers` | The project API carried no `[Authorize]`, and the global fallback policy was installed only outside Development — the environment the demo runs in — so project records were readable *and* writable with no credentials at all | VULN-31 | **Fixed** — fallback policy unconditional, explicit `[Authorize(Roles = "Admin,Employee")]`; verified live (anonymous 401, staff 200) and mutation-tested |
+| T-55 | I | P3 error path → internet | Development adds the developer exception page, so an unfiltered exception returns type names, method names and file paths to the caller; the tunnel publishes that same stack | VULN-32 | **Fixed** — `ASPNETCORE_ENVIRONMENT` overridable and `scripts/tunnel-preflight.sh` refuses to publish a Development stack; verified live (400, `details:null`, no internals) |
+| T-56 | R | Assurance, not runtime | The functional suite registers an `IAuthenticationService` stub that answers every scheme successfully, making authorization inert — so the tests covering this controller could not have detected T-54 | VULN-33 | **Fixed** — anonymous-access suite uses the real pipeline; mutation-tested (`200/404/500` when the fix is reverted) |
+| T-57 | D | Build → P5 agentic sidecars | Moving the images to `USER app` (T-50) while their tmpfs data mounts stayed root-owned made the MCP server and the consumer crash-loop on `sqlite3.OperationalError: unable to open database file`: approvals and tool execution were down | VULN-34 | **Fixed** — every agentic data mount carries `uid=10001,gid=10001,mode=0700`; all three containers healthy |
+| T-58 | D, E | P5 → broker | Removing the `guest` account (T-04) left the agentic trio and the seeding orchestrator authenticating as the deleted user: `ACCESS_REFUSED` in three containers and a 401 readiness probe that aborted the seed, leaving the demo empty | VULN-35 | **Fixed** — credentials bound in every consumer; `proofs/amqp-credential-check.py` asserts the structure, not the string |
+| T-59 | D | Build → seeding | The seed script created `/app/data` itself; as the seeder's non-root user that failed with EACCES under `set -e`, turning a healthy seed into `Failed: 1` and a non-zero exit | VULN-36 | **Fixed** — the LiteDB directory belongs to the container that owns it; the seeder no longer creates it |
+| T-60 | D | P1–P5 `/metrics` after T-54 | Making the fallback policy unconditional (T-54) put an authorization challenge in front of `/metrics`, so a valid scrape token received a 302 and Prometheus lost the target — fixing one finding silently disabled monitoring | VULN-37 | **Fixed** — the endpoint opts out and its token guard decides; measured on port 8085: `none=302 token=302` without the opt-out, `401/200/401` with it. The row that should have caught it was vacuous and has been rewritten |
+| T-61 | I | Build → terminal / CI log | A make target echoed a credential value, sending it to stdout and into any captured log | VULN-38 | **Fixed** — banners name the variable, never its value; the row dry-runs every target with a canary in each credential |
+| T-62 | T | P1 `/api/portal/submit` | The portal binds `WorkItemType` and the submit action discarded it, so every demande was stored with no type code and rendered as “Demande générale”: the routing and the SLA shown to the citizen were wrong | VULN-39 | **Fixed** — the action persists the posted type (trimmed, upper-cased, length-capped); verified in a browser (`Demande F6A944EA, Propreté`) |
+| T-63 | I | P1 login copy | The login page and the email claimed the link "ne fonctionne qu'une seule fois". It does not: the same token verified three times. A false security claim invites a citizen to treat a reusable link as harmless once used | VULN-40 | **Fixed (copy)** — the claim is removed; single use needs a consumption store and stays a recorded gap |
+| T-64 | D | P3 `/Home/AgentChat` | Requiring the key on `/agent/*` (T-26) broke the staff chat page: it called the agent directly from the browser with no credential, so the page rendered and every action returned 401. The only alternative to hand was putting the key in the page, which would have re-opened T-26 | VULN-41 | **Fixed** — `AgentProxyController` at `/api/agent/*` authorised by the staff Identity session adds the key server-side; `connect-src` narrowed to `'self'`; verified in a browser |
+| T-65 | D | P3 agent chat | Every chat message returned **400 “Model override is not allowed”**: the page always sends the selected model, and the agent's caller-model allowlist was empty by default | VULN-42 | **Fixed** — `ALLOWED_LLM_MODELS` carries exactly the configured model; a streamed answer with a tool call is the evidence |
+| T-66 | T | P1 `/api/portal/submit` | A citizen submission carried its own priority: the view model bound `PriorityScore` and `Submit` filed the ticket with it, so a crafted POST set its own place in the triage queue and the urgency staff saw | VULN-43 | **Fixed** — the field is unbound and every portal submission is filed at a named constant (`DefaultPortalPriorityScore = 5`); above that is a staff decision |
+
+T-01…T-29 come from the integration and platform analysis (§2–§3); T-30…T-43
+are the core-application threats, checked claim by claim against the code in
+`report/draft-claim-check.md` and numbered to match it (`T-30` = draft `T1`).
+
+Totals (script-checked): 66 threats — **45 fixed**, **13 partial**, **7 open**,
+**1 not applicable**.
+All six STRIDE categories are represented (S 14, T 18, R 5, I 17, D 12, E 17;
+a threat can carry more than one letter).
+
+## 6. A functional regression the fix introduced, now repaired
+
+Fixing T-26 (requiring the API key on `/agent/*`) broke the staff **agent chat
+page** (F11): `AgentChat.cshtml` called `/agent/chat/stream` and `/agent/threads`
+directly from the browser with no `Authorization` header, so every call returned
+401 — the page rendered and then failed on the first action. Putting the key into
+the page would have re-opened T-26 to anyone with a browser.
+
+**Repaired (VULN-41).** `AgentProxyController` now sits at `/api/agent/*`,
+`[Authorize(Roles = "Admin,Employee")]`, and adds the key server-side; the page
+calls same-origin paths only. `connect-src` narrowed to `'self'`, because no
+cross-origin connection is needed any more, and `window.__AGENTIC_URL__` was
+removed from the layout — it advertised an agent origin to every page script.
+Verified in the browser: `/api/agent/threads` → `200` for a staff session, `302`
+to the login page without one, and a real streamed answer with a tool call
+(`get_customer_context done`) in French over the seeded data.
+
+While verifying, a second defect appeared: every message came back
+**400 “Model override is not allowed”** (VULN-42), because the page always sends
+the selected model and the agent's allowlist was empty. `ALLOWED_LLM_MODELS` now
+carries exactly the configured model, so the selector works and a caller still
+cannot pick an arbitrary one.

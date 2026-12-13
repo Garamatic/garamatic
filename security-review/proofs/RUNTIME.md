@@ -1,0 +1,909 @@
+# Runtime Verification — First End-to-End Run
+
+Captured 2026-12-13 on macOS aarch64 (Apple Silicon), Docker 29.5.2 via a local
+`colima` VM (4 CPU, 7.7 GiB). Everything below was executed; none of it is
+inferred from reading code. Where a check failed, the failure is recorded too —
+that is the point of the file.
+
+Before this run, every claim in `findings-register.md` was static. Three defects
+had survived all of it.
+
+## 1. The stack did not start at all (VULN-19)
+
+```
+$ docker compose -f demo/docker-compose.yml --env-file .env up -d --build ticket-masala
+ Container garamatic_demo_ticket_masala Started
+ Container garamatic_demo_ticket_masala Waiting
+ dependency failed to start: container garamatic_demo_ticket_masala is unhealthy
+
+$ docker logs garamatic_demo_ticket_masala
+Unhandled exception. System.IO.FileLoadException: Could not load file or assembly
+'/app/TicketMasala.Web.dll'. The assembly architecture is not compatible with the
+current process architecture.
+```
+
+The shipped DLL was x86-64 inside an arm64 image:
+
+```
+TicketMasala.Web.dll: machine=0x8664 (x86-64)
+running image arch=arm64 os=linux
+```
+
+Cause: `dotnet publish … -r linux-x64` hardcoded in four Dockerfiles. The code was
+correct; the build was not, which is why semgrep, gitleaks and the review all
+missed it.
+
+After switching to a portable publish:
+
+```
+$ docker ps
+garamatic_demo_ticket_masala        Up 2 minutes (healthy)
+garamatic_demo_gatekeeper           Up 2 minutes (healthy)
+garamatic_demo_portal               Up 2 minutes (healthy)
+garamatic_demo_rabbitmq             Up 17 minutes (healthy)
+garamatic_demo_mailhog              Up 17 minutes
+```
+
+An `ARG TARGETARCH` substitution was tried first and **failed**: this builder does
+not define `TARGETARCH`, so the amd64 default rebuilt the same x64 binary
+(`machine=0x8664` again). The portable publish is what worked.
+
+## 2. The VULN-07 fix broke the broker (regression, instrument at fault)
+
+```
+fail: RabbitMqConnector.RabbitMqPublisher[0]
+      Failed to initialize RabbitMQ publisher (host: rabbitmq:5672)
+      ---> RabbitMQ.Client.Exceptions.AuthenticationFailureException:
+           ACCESS_REFUSED - Login was refused using authentication mechanism PLAIN.
+fail: TicketMasala.Web.Services.OutboxPublisher[0]
+      Failed to publish outbox message 687a05d9… (attempt 1/3). Will retry later.
+```
+
+Removing `guest:guest` was right; leaving `ticket-masala` and `gatekeeper-api`
+without `RabbitMQ__UserName`/`Password` was not. `RabbitMqPublisher.cs:86-87`
+silently falls back to `guest`, so both kept starting while the messaging layer
+was dead — and the scorecard, which only grepped for literal passwords, said
+CLOSED.
+
+Fixed by supplying the credentials from the environment. After:
+
+```
+auth failures (ticket-masala): 0
+auth failures (gatekeeper):    0
+```
+
+The scorecard now enforces the structural property instead of the string: every
+service declaring `RabbitMQ__HostName` must also declare `RabbitMQ__UserName` and
+`RabbitMQ__Password` (`proofs/amqp-credential-check.py`).
+
+## 3. The login mail could never be delivered (VULN-20)
+
+```
+$ curl -X POST http://127.0.0.1:8093/api/portal/session/request -d '{"email":"…"}'
+{"success":true,"message":"If that address has requests, a link is on its way."}   HTTP 202
+$ curl 'http://127.0.0.1:8025/api/v2/messages'    # Mailhog
+total messages: 0
+```
+
+```
+Failed to send email to e2e.citizen@example.be
+System.NotSupportedException: The SMTP server does not support the STARTTLS extension.
+   at MailKit.Net.Smtp.SmtpClient.PostConnectAsync(…)
+   at TicketMasala.Web.Engine.Core.EmailService.SendEmailAsync(…)
+```
+
+`EmailService.cs:76` hardcoded `SecureSocketOptions.StartTls`; Mailhog speaks
+plain SMTP. The exception is swallowed by design, so the API answered `202` and
+looked healthy while nothing was sent. The VULN-04 fix was therefore
+non-functional in the demo environment despite its unit tests passing.
+
+After defaulting to `SecureSocketOptions.Auto` (overridable via
+`Email:SmtpSecurity`):
+
+```
+mails: 3
+subject: ['Votre lien de connexion =?utf-8?b?4oCU?= Guichet Citoyen']
+LINK OK
+```
+
+## 4. The VULN-04 fix, proven end to end
+
+Through the portal (nginx → ticket-masala), all seven checks:
+
+| Check | Result |
+|---|---|
+| Submit a request (multipart) | `HTTP 200`, ticket GUID returned |
+| Request a login link | `HTTP 202`, uniform message |
+| Mail arrives in Mailhog | **yes** (quoted-printable body; link extracted after decoding) |
+| Follow the link | `302 → /requests`, sets `portal_session` |
+| Cookie attributes | `HttpOnly`, `Path=/`, 2 h expiry |
+| Tickets **with** session | `HTTP 200`, exactly that citizen's ticket |
+| Session identity | `{"email":"e2e2.citizen@example.be"}` |
+| Tickets **without** session | `HTTP 401` |
+| Old hole: `?email=<someone else>` | `HTTP 401` — the parameter is ignored |
+| Another citizen's session | `HTTP 200 []` — not the other citizen's ticket |
+
+The last two rows are the ones that matter: the horizontal access-control gap is
+closed at runtime, not just in the controller text.
+
+Two harness mistakes worth recording, because both produced misleading output
+before being fixed:
+
+- `curl -b jar.txt` against `127.0.0.1` did not send a cookie scoped to
+  `localhost`, which looked like a 401 on a working endpoint.
+- The mailed body is quoted-printable: `?t=` arrives as `?t=3D`, so the first
+  "verify" attempt was correctly rejected as an invalid token.
+
+## 5. Segmentation holds at runtime (VULN-14)
+
+Declared membership, from the resolved compose config:
+
+```
+agentic-service   ['garamatic_app']
+gatekeeper-api    ['garamatic_app', 'garamatic_edge']
+odoo              ['garamatic_data']
+odoo-db           ['garamatic_data']
+portal            ['garamatic_app', 'garamatic_edge']
+rabbitmq          ['garamatic_app']
+ticket-masala     ['garamatic_app']
+```
+
+Behavioural test, with a control (a listener that the control cannot reach proves
+nothing):
+
+```
+data-tier nginx at 172.18.0.2:80
+CONTROL: peer on data network   -> REACHED (control ok)
+TEST:    peer on edge network   -> BLOCKED — edge cannot reach data tier
+```
+
+The first attempt at this used a `nc` listener whose control also failed, so it
+demonstrated nothing; it was rewritten with a real HTTP server.
+
+## 6. The portal image (VULN-03 / VULN-05 / VULN-15)
+
+```
+$ docker history --no-trunc --format '{{.CreatedBy}}' portal | grep -F demo-api-key
+(no output)                                    # no credential literal in any layer
+$ docker run --rm --entrypoint sh portal -c 'grep -c Portal-Secret /usr/share/nginx/html/assets/*.js'
+0                                              # not in the shipped bundle
+$ docker exec portal-proof grep -n 'Api-Key|Portal-Secret' /etc/nginx/conf.d/default.conf
+50:  proxy_set_header X-Api-Key "proof-key-abc123";
+33:  proxy_set_header X-Portal-Secret "proof-portal-secret";
+27:  proxy_set_header Host $host;               # nginx variables survive envsubst
+$ curl -sI http://127.0.0.1:18093/
+Content-Security-Policy: default-src 'self'; …
+Permissions-Policy: camera=(), microphone=(), geolocation=()
+Strict-Transport-Security: max-age=31536000; includeSubDomains
+```
+
+Missing secret handling was cryptic before this run — nginx died with
+`unknown "gatekeeper_api_key" variable` and crash-looped. A check in
+`/docker-entrypoint.d/05-validate-env.sh` now turns it into:
+
+```
+portal: missing required environment variable(s): GATEKEEPER_API_KEY PORTAL_SECRET
+portal: (the demo stack generates them with 'make secrets')
+(state: exited, code 1)
+```
+
+## 7. Required-variable guards (VULN-06 / VULN-07)
+
+```
+$ docker compose -f demo/docker-compose.yml config -q     # no .env
+error: required variable MASALA_SEEDED_CUSTOMER_PASSWORD is missing a value: … (run 'make secrets')
+error: required variable LLAMA_API_KEY is missing a value: … (run 'make secrets')
+error: required variable AGENTIC_API_KEY is missing a value: …
+
+$ make secrets
+🔑 Generated RABBITMQ/POSTGRES/ODOO/GRAFANA passwords and API keys in .env
+$ git check-ignore -v .env
+.gitignore:6:.env
+$ docker compose -f demo/docker-compose.yml --env-file .env config -q
+(exit 0)
+```
+
+Thirteen required variables in total. The documented setup path is one command
+and produces a valid, gitignored environment.
+
+## 8. Second wave — the four services that had never started
+
+Starting `mailing-service`, `masala-web`, `odoo`, `odoo-db` and `odoo-integration`
+found one more build defect, and confirmed three things that had only been
+unit-tested.
+
+**Another build-input mismatch (folded into VULN-19).** `masala-web` failed to
+build. Fixing VULN-09 had raised it to `vite 8`, whose rolldown bundler imports
+`styleText` from `node:util`; the builder image was still `node:18-alpine`:
+
+```
+file:///app/node_modules/rolldown/dist/shared/validator-o1ADNlww.mjs:1
+import { styleText as styleText1 } from "node:util";
+SyntaxError: The requested module 'node:util' does not provide an export named 'styleText'
+Node.js v18.20.8
+```
+
+`npm run build` passed locally on Node 24 and failed in the image. Builder moved
+to `node:22-alpine`, runtime image pinned to `nginx:1.27-alpine`.
+
+**What now runs, and what was checked:**
+
+| Service | Verified |
+|---|---|
+| `mailing-service` | builds, `/health` 200. Note its `/send` path goes to SendGrid, not SMTP, so Mailhog never sees it — by design, not a defect |
+| `masala-web` | builds after the Node bump, `/` returns 200 |
+| `odoo` + `odoo-db` | healthy; admin port published on loopback only (`127.0.0.1:8069`), per VULN-07 |
+| `odoo-integration` | authenticates to Odoo (`Using cached Odoo UID: 2`), all three health checks pass, Odoo metadata loads |
+| `agentic-service` | healthy; **the VULN-02/VULN-06 fix holds in a container**, not just in-process |
+
+The agentic-service result is the one that mattered most, because until now that
+fix had only been proven by pytest inside a single process:
+
+```
+without a key:  GET /tickets 401 · GET /agent/threads 401 · GET /customers/x/context 401
+                POST /agent/chat 401 · DELETE /agent/threads/x 401
+with the key:   GET /tickets 200 · GET /agent/threads 200
+by design:      GET /health 200 · GET /metrics 200      (see DAST-01)
+```
+
+## 9. Third wave — DAST re-run against the live container
+
+ZAP could not be re-run (no Java runtime on this host), but the targeted checks
+could, and they had never been pointed at a container. Against `127.0.0.1:3001`:
+**8 pass, 5 fail, 2 info** — the same five as the original run, now reproduced on
+the deployed artefact rather than a throwaway process.
+
+Four of the five were fixed and re-verified: **10 pass, 0 fail, 4 info**
+(`security-review/dast/results/http-checks-live.txt`).
+
+| Check | Fix |
+|---|---|
+| D-08 no security headers | a middleware adds `nosniff`, `X-Frame-Options: DENY`, CSP `default-src 'none'`, `Referrer-Policy`, `Cache-Control: no-store` |
+| D-09 `Server: uvicorn` | `uvicorn.run(..., server_header=False)` |
+| D-14 `X-Request-ID` reflected verbatim | `_safe_request_id()` accepts `^[A-Za-z0-9._:-]{1,64}$`, else generates one |
+| D-06 docs/schema public | `/docs`, `/redoc`, `/openapi.json` now require the key |
+| D-05 `/metrics` public | private (RFC1918 + loopback) peers only |
+
+Three things worth recording, because each was a real mistake:
+
+- **The middleware order was wrong.** Registered before the auth middleware, the
+  hardening never ran for a `401`, so exactly the rejected responses lacked the
+  headers. The test `test_security_headers_also_on_error_responses` caught it.
+- **`ipaddress.is_private` is not RFC1918.** It is true for `203.0.113.0/24`
+  (TEST-NET), so the first metrics gate let a documentation address through. The
+  test asserting that address was public caught it; the gate now matches the three
+  RFC1918 blocks explicitly.
+- **Disabling docs broke the scan.** `docs_url=None` satisfied D-06 but the
+  harness imports the schema, so it crashed with `KeyError: 'paths'`. A scan that
+  cannot see the API is not a scan, so the routes stayed and moved behind the key.
+
+**Still open, deliberately:** DAST-01 (any *private* peer can still read
+`/metrics`; a network policy would close it) and DAST-06 (an unreachable upstream
+returns 500 rather than 502/503). ticket-masala response headers were not
+measured. No ZAP rerun, so active-scan coverage is unchanged from 2026-12-12.
+
+## 10. Fourth wave — gateway statuses, server banners, and a real model call
+
+Three things that only running could settle.
+
+**DAST-06, and a worse bug my first fix introduced.** The finding was "an
+unreachable upstream is reported as 500". The fix mapped every non-404 upstream
+error to 502. Measured against the live container:
+
+    GET /tickets/T-DOES-NOT-EXIST    upstream 400  ->  agentic 502   (wrong)
+
+ticket-masala rejects a malformed id with 400, so answering 502 turned "your
+ticket id is invalid" into "the gateway is broken" — the client is told to retry
+something that will never work. `UpstreamError` now carries `upstream_status` and
+`network`, and the API layer classifies rather than collapses:
+
+| Upstream | Response |
+|---|---|
+| 400 / 404 / 409 / 422 | mirrored as-is (a client-side mistake stays a client error) |
+| 401 / 403 | 502 — *our* credential is stale; the caller cannot fix it |
+| 429 | 503 |
+| 5xx | 502 |
+| connection refused / timeout | 503 |
+| unexpected internal exception | 500, unchanged |
+
+Verified live on the container: malformed id → **400**, unknown GUID → **404**,
+known id → **200**, ticket-masala stopped → **503**. The 5xx and 401 paths are
+pinned by unit tests instead, since inducing them live means breaking the
+upstream on purpose.
+`security-review/dast/results/response-headers-live.txt` has the transcript.
+
+**The server banners were wider than filed.** DAST-04 was filed against uvicorn
+only. Measuring headers on the other two tiers found `Server: Kestrel` on
+ticket-masala and `Server: nginx/1.27.5` on the portal. Now: no Server header on
+either .NET face (`AddServerHeader = false`), `Server: nginx` on the portal
+(`server_tokens off`), none on the agent. ticket-masala's six security headers
+were measured for the first time — all present — and its CSP still allows
+`'unsafe-inline'`/`'unsafe-eval'`, which is T-38 in the register, recorded rather
+than smoothed over.
+
+**The model was running after all.** Earlier waves stated that `llama` was never
+started. It is a compose dependency of `agentic-service`, so bringing that service
+up pulled and started it; D-12's probe now returns generated text
+("Hello! I'm Garamatic AI, your customer service assistant") rather than an error.
+So the LLM path *is* exercised at runtime — through the agent's greeting and
+tool-selection behaviour — though not with a full ticket-resolution conversation.
+
+Re-run result: **11 pass, 0 fail, 4 info** (`http-checks-live.txt`). The extra
+check is D-16, which asserts the gateway status rule above and fails if a
+malformed id ever returns 500 or 502 again.
+
+## 11. What this run did **not** cover
+
+Stated plainly, because the report must not imply more coverage than exists:
+
+- **No ticket-resolution conversation was driven through the model.** It is
+  running (§10) and its greeting path is exercised, but no multi-turn agent
+  workflow was played end to end. Prompt injection, tool selection and answer
+  quality therefore remain unit-tested only. The earlier claim that `llama` was
+  never started is superseded.
+- **No UI was driven.** Both front ends were fetched over HTTP (`masala-web` 200,
+  `portal` 200); the React flows are verified by unit tests and by reading, not by
+  a browser here.
+- **Odoo was started but not exercised beyond authentication and its health
+  checks.** No invoice or customer record was pushed through the ERP.
+- **ZAP itself was not re-run** against the live stack — there is no Java
+  runtime on this host, so active-scan coverage is unchanged from 2026-12-12.
+  The *targeted* checks were re-run and are current (§9, §10).
+- **arm64 only.** The portable-publish fix and the Node bump are architecture
+  neutral by construction, but x86-64 was not re-tested.
+- **`make up` itself was not run** — the stack was assembled from explicit
+  service lists, so the documented one-command path is verified in pieces rather
+  than in one shot.
+
+## 12. Reproduce
+
+
+```bash
+colima start --cpu 4 --memory 8 --disk 60    # any Docker daemon works
+make secrets                                  # 13 required variables -> .env
+docker compose -f demo/docker-compose.yml --env-file .env up -d --build \
+  rabbitmq mailhog ticket-masala gatekeeper-api portal
+
+curl -X POST localhost:8093/api/portal/submit \
+  -F CustomerName=E2E -F CustomerEmail=e2e@example.be \
+  -F Description="Test" -F CustomerPhone=000
+curl -X POST localhost:8093/api/portal/session/request \
+  -H 'Content-Type: application/json' -d '{"email":"e2e@example.be"}'
+# decode the quoted-printable body from http://localhost:8025/api/v2/messages,
+# follow the verify link, then:
+curl -H "Cookie: portal_session=…" localhost:8093/api/portal/tickets
+```
+
+## 10. Active (attack) scan — 2026-12-13
+
+Every DAST result before this was a baseline (spider + passive rules). The active
+rule set was run through the ZAP container's Automation Framework against the two
+HTTP targets, once each, with the demo stack up.
+
+| Target | URLs reached | High | Medium | Low | Info |
+|---|---|---|---|---|---|
+| `portal:8080` | 6 | 0 | 2 | 0 | 3 |
+| `ticket-masala:8080` | 10 | 0 | 5 | 1 | 7 |
+
+The Mediums are the already-triaged CSP and SRI alerts. **No injection was found** —
+SQL injection (including the parameterised FTS5 query), reflected and DOM XSS,
+command injection, SSTI, path traversal, XXE, open redirect. Report files:
+`security-review/dast/results/zap-active-portal/` and
+`.../zap-active-ticketmasala/`; narrative and the two tested false positives in
+`security-review/dast/active-scan.md`.
+
+**The authenticated surface was not attacked.** Two attempts, both preserved as
+failures: injecting a real session cookie via a `replacer` job does nothing because
+the spider never sends a `Cookie` header to replace, and a form-authentication
+context with a `{%token%}` antiforgery placeholder still reached only the login
+wall. `zap-active-auth.json` contains 10 URLs, none authenticated. Staff routes
+therefore have code review and unit-test coverage only.
+
+Three driver-level failures preceded the working configuration
+(`zap-full-scan.py` never writing its report, absolute report paths doubling to
+`/zap/wrk/zap/wrk/…`, and the relative-path workaround proving the mount was fine).
+They are documented because the next person will hit them.
+
+Environment: concurrent scans (≈2 GB JVM each) OOM-killed `llama` (`Exited (137)`);
+it was restarted and is healthy.
+
+## 12. Scrape token and the setup path — 2026-12-13
+
+Two findings were "closed" in the code and the scorecard while still false on the
+wire. Both are recorded here because the failure mode — a green check measuring
+the wrong thing — is the more useful lesson.
+
+### VULN-29 — `/metrics` was still open
+
+The images running on the host predated the token gate (`api.py` modified
+16:06, image built 13:21), so the port published on the host answered `200` with
+no credential while the scorecard said CLOSED. Rebuilding the five guarded
+services and recreating them:
+
+```
+port   no-token  token  wrong-token
+3001   401       200    401
+8085   401       200    401
+8086   401       200    401
+8087   401       200    401
+8089   401       200    401
+```
+
+Prometheus scrapes through the same gate using the mounted credentials file, so
+the guard did not break monitoring:
+
+```
+agentic-service        up
+gatekeeper-api         up
+mailing-service        up
+odoo-integration       up
+ticket-masala          up
+rabbitmq               up      (unguarded)
+prometheus             up
+cadvisor               down    (container not started in this wave)
+```
+
+The scorecard row was rewritten as a result: it previously grepped compose for
+the variable name, which is true whether or not any service enforces it. It now
+requires the variable to be wired into all five services *and* each of the four
+source trees to reference it, and this section carries the runtime evidence.
+
+### VULN-30 — `make secrets` could not run at all
+
+Discovered while trying to produce `METRICS_TOKEN` for that rebuild:
+
+```
+$ make secrets
+/bin/sh: -c: line 1: syntax error: unexpected end of file
+make: *** [secrets] Error 2
+```
+
+Three `#` comments inside a `{ …; } >> .env` group; make joins the continued
+lines and the comment eats the closing braces. After fixing that, a second
+defect appeared: with `.env` and `.secrets/metrics_token` both present, the
+target printed "already holds generated credentials" and repaired nothing —
+leaving `METRICS_TOKEN` absent, which is exactly why `docker compose` had been
+refusing the new variable.
+
+The logic now lives in `scripts/ensure-secrets.sh` and reconciles per variable.
+`bin/setup-check.py` exercises both the clean and the partial path:
+
+```
+ok: `make secrets` produced all 15 required variables
+ok: seeded passwords satisfy the Identity policy
+ok: .secrets/metrics_token agrees with .env
+ok: a partially initialised .env is completed without overwriting values
+```
+
+Mutation-tested, because a check that has never failed is not evidence:
+
+| Mutation | Result |
+|---|---|
+| all-or-nothing guard restored | FAIL — lists the 13 missing variables |
+| recipe points at a missing script | FAIL — `make secrets` did not complete |
+| one service loses `METRICS_TOKEN` in compose | VULN-29 OPEN (`wired=4`) |
+
+An earlier attempt at this check (`make -n secrets | sh -n`) was discarded: it
+reported success against the broken recipe, so it would have been a gate that
+never fires.
+
+---
+
+## 13. Authorization probe and the Development environment (2026-12-13, wave 5)
+
+The scans in `../dast/` could not authenticate to the staff pages, so they exercised
+the login wall rather than what sits behind it. Asking each route directly, with no
+credential, answered the question they could not — and found the worst defect of the
+review.
+
+* **VULN-31** — `GET /api/v1/work-containers` returned `200` with seven project
+  records anonymously; `POST`/`PUT`/`DELETE` were equally open, and the read leaks the
+  identifiers the create requires. Cause: no `[Authorize]` on the controller **and** a
+  fallback authorization policy installed only outside Development, which is the
+  environment the demo runs in.
+* **VULN-32** — the same failing request returned a developer exception page: type
+  names, method names and call order to an unauthenticated caller, on a stack the
+  tunnel publishes.
+* **VULN-33** — the functional suite covering that controller mocks
+  `IAuthenticationService` in a way that makes authorization inert, so it could not
+  have caught VULN-31. Proven by `/Employee` — protected by a role attribute for
+  months — answering `200` to a Customer principal through that harness.
+
+Full transcript, with before/after status codes and the mutation tests:
+`RUNTIME-2026-12-13-anonymous-crud.md`.
+
+Fixed and verified live: anonymous `401` on all four verbs, staff `200`, login `302`,
+`/Employee` `302`, `/Culture/SetCulture` `302`, `/api/portal/tickets` `401`. In
+Staging the failing request returns `{"error":"VALIDATION_ERROR","details":null}` with
+no internals.
+
+The stack is currently left running in `Staging` (`ASPNETCORE_ENVIRONMENT` is now
+overridable). `make up` without the override still yields Development, which is what
+`scripts/tunnel-preflight.sh` refuses to publish.
+
+---
+
+## 14. Authenticated staff scan, and what it did to the data (2026-12-13, wave 6)
+
+ZAP's own authentication had failed twice against ticket-masala. The session was instead
+injected on the network: `dast/auth-proxy.py` sits on `garamatic_app`, adds the
+`Identity.Application` cookie to every upstream request, publishes no port, and is
+removed when the scan ends (`just dast-active-staff`).
+
+Authentication of the proxy verified before scanning — a proxy that injects nothing
+produces the same clean report as a secure app:
+
+```
+direct, no cookie                401
+proxy /api/v1/work-containers    200  3966 bytes
+proxy /Ticket                    200  99370 bytes
+```
+
+The scan reached **1,375 URLs** (unauthenticated passes reached 5–10). Result: no SQL
+injection, no XSS, no command injection, no SSTI, no XXE, no open redirect on the staff
+surface. Two High alerts were raised and both were **rejected after measurement**:
+
+| Alert | Test | Verdict |
+|---|---|---|
+| `40014` persistent XSS at `/TicketBatch/ExportTickets` | Response is `text/csv`, `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`; payload absent from the body | False positive |
+| `6` path traversal, 16× on `/KnowledgeBase/Edit/{id}` | Traversal payloads return `404` — `{id}` binds to a `Guid`; no file content | False positive |
+
+**The scan mutated the database, and that matters twice.** Running it created 812 work
+items and deleted all 7 projects, because an active scan sends `POST`/`PUT`/`DELETE` and
+this app has no read-only mode. Restored by recreating the container — the SQLite file
+lives in the container layer, so startup seeding rebuilds it — and verified back at 22
+work items and 7 projects.
+
+That is a warning for the recipe (it now says so, and prints the re-seed command). It is
+also the impact statement for VULN-31: the scan needed a session to destroy the dataset,
+and before that fix none of the four verbs required one.
+
+### Reproduction, and one observation it produced
+
+`just dast-active-staff` was then run on its own to prove the recipe matches the claim:
+1,357 URLs, identical alert set (2 High false positives, 5 Medium, 1 Low, 6 Info),
+cleanup trap verified, data re-seeded. Running it also found a real defect in the script
+— the files were `600`, so the first invocation died with `PermissionError`; they are
+`755` now.
+
+While re-seeding was being verified, one authorisation asymmetry showed up that is worth
+recording rather than rediscovering. The shared agent key authenticates to the work-items
+API and can read everything:
+
+```
+/api/v1/work-items   no credential            401
+/api/v1/work-items   Authorization: Bearer …  200  (22 work items)
+/api/v1/work-containers  same key             401
+```
+
+The key's handler grants a single `System` role with no tenant scoping, so one credential
+reads every work item the instance holds; the project API refuses it because it requires
+an Admin/Employee identity. That asymmetry is not a new finding — it is the mechanism
+already recorded as T-03 (one shared key, no caller identity) — but it is now measured
+rather than inferred, and a machine key that can enumerate every ticket is the reason
+T-03 stays open at *Partial*.
+
+
+## 15. `make up` in one shot — wave 7 (2026-12-13)
+
+Every earlier wave assembled the stack from explicit service lists. This one ran
+the documented command, and it failed in three places the assembled stack never
+exposed.
+
+### 15.1 Two of three agentic containers restart-looped (VULN-34)
+
+```
+docker ps -a | grep agentic
+garamatic_demo_agentic            Up (healthy)
+garamatic_demo_agentic_mcp        Restarting (1) ...
+garamatic_demo_agentic_consumer   Restarting (1) ...
+```
+
+Cause: the images run as `USER app`, while `/app/data` was a root-owned tmpfs
+mount on all three. Only the API container carried `uid`/`gid` options. Fixed by
+giving every agentic mount `uid=10001,gid=10001,mode=0700`. After: 3 of 3
+healthy.
+
+### 15.2 The seed aborted on an unauthenticated broker probe (VULN-35, VULN-36)
+
+The seeder authenticated its RabbitMQ management-API readiness probe with the
+account VULN-07 deleted, retried `401` sixty times, and aborted; and its
+`mkdir -p /app/data` hit EACCES because the directory belongs to the
+`odoo-integration` container. Result: `Failed: 1`, exit 1, empty demo — while the
+scorecard said CLOSED, because it grepped for literal passwords.
+
+After both fixes:
+
+```
+Total failed: 0
+Failed: 0
+seeder exited 0
+```
+
+and 22 work items / 7 projects present through the authenticated API.
+
+### 15.3 Monitoring went quiet as a side effect of a security fix (VULN-37)
+
+The unconditional fallback policy (VULN-31) challenged `/metrics` before the
+token guard could run, so a valid scrape got `302`. Measured on **ticket-masala,
+port 8085** — the port matters, see 15.5:
+
+```
+/metrics  no token      302  → /Identity/Account/Login?ReturnUrl=%2Fmetrics
+/metrics  valid token   302  → same
+```
+
+After `app.MapMetrics().AllowAnonymous()` and a rebuild:
+
+```
+agentic:3001       none=401  token=200
+gatekeeper:8085    none=401  token=200
+ticket-masala:8086 none=401  token=200
+mailing:8087       none=401  token=200
+odoo-bridge:8089   none=401  token=200
+
+prometheus targets: agentic-service up, cadvisor up, gatekeeper-api up,
+mailing-service up, odoo-integration up, prometheus up, rabbitmq up,
+ticket-masala up
+```
+
+### 15.4 The banner could print a credential (VULN-38)
+
+The Makefile `include`s and `export`s `.env`, so a recipe expanding a credential
+prints the secret. Measured on a throwaway copy with a canary in every credential
+variable:
+
+```
+@echo "admin / $(ODOO_ADMIN_PASSWORD)"   -> admin / CANARY-7f3a
+@echo "admin / $$ODOO_ADMIN_PASSWORD"    -> admin / CANARY-7f3a
+@echo "admin / password in .env as …"    -> admin / password in .env as …
+```
+
+Banners now name the variable. The row executes all 135 echo recipe lines through
+make with the canary and `-e`, and `-k` so one bad line cannot abort the run
+before the leaking target is reached.
+
+### 15.5 Instrument defects found by trying to prove the fixes
+
+- **VULN-37's row was vacuous**: `grep -rl FallbackPolicy */src | grep
+  'Program.cs$'` can never match, because the policy is set in the builder
+  extensions. Empty list → CLOSED for any code, including code with no
+  `.AllowAnonymous()`.
+- **VULN-38's row measured the wrong syntax with the wrong instrument**:
+  `$$VAR` is not the only spelling, and `make -n` performs no shell expansion.
+
+Both rewritten and mutation-tested; verbatim run in
+`proofs/mutation-vuln-34-38.log` (M1–M5 all flip their row to OPEN, tree restored
+and re-measured afterwards).
+
+**And one correction to my own conclusion.** I first wrote VULN-37 up as *latent*
+("the 302 did not recur"), because the re-test pointed at port 8086 — which is
+`gatekeeper-api`, a service that sets no fallback policy and therefore answers
+`401`/`200` whether or not the opt-out exists. Measured on the right port
+(8085), the `302` reproduces every time without `.AllowAnonymous()`. The finding
+is real and the fix is real; the false conclusion came from reading a port number
+as if it were an identity. `docker ps --format '{{.Names}}\t{{.Ports}}'` is one
+command and settles it.
+
+### 15.6 What this wave did not cover
+
+No browser drove either UI; x86-64 untested; `llama` answered but no multi-turn
+agent conversation was replayed; the tunnel was not started.
+
+## 16. The UI in a real browser — wave 8 (2026-12-13)
+
+Six earlier waves fetched HTML with `curl`; this one drove the portal in a real
+browser (`terminal-browser`, Ladybird in a terminal pane). The citizen journey:
+home → `/login` → typed address → link mailed → link opened → `/requests` →
+submission form → `/success/…` → back to `/requests`.
+
+### 16.1 The journey works
+
+```
+request link      POST /api/portal/submit-family … 202
+mail in Mailhog   "Votre lien de connexion — Guichet Citoyen"
+verify            GET /api/portal/session/verify?t=… 302 → /requests
+submit            POST /api/portal/submit 200 → /success/3C3A9917
+dashboard         1 demande, statut "Reçue"
+```
+
+### 16.2 VULN-39 — the selected service was thrown away
+
+```
+submitted:  Type = Voirie / Nid-de-poule / Rue de la Gare 12
+dashboard:  "Demande 3C3A9917 — Demande générale"
+```
+
+`PortalSubmissionViewModel.WorkItemType` was bound and never read; the ticket had
+no type code and `GetTickets` renders `?? "DEMANDE"`. Fixed in `Submit`
+(trim → upper → cap 50). Re-tested through the same browser:
+
+```
+submitted:  Type = Propreté / Place du Centre 3
+dashboard:  "Demande F6A944EA — Propreté"
+```
+
+`dotnet build` 0 errors, `dotnet test` 452 passed, image rebuilt, service
+recreated.
+
+### 16.3 VULN-40 — the copy promised single use
+
+```
+GET /api/portal/session/verify?t=…   first=302  second=302  third=302
+login page text                      "…ne fonctionne qu'une seule fois"  ✗
+```
+
+Both strings now state only the 15-minute expiry; the browser confirms
+`document.body.innerText.includes('une seule fois') === false`. Single use would
+need a consumption store, so it stays a recorded gap instead of a claim.
+
+### 16.4 A probe that changed what it measured
+
+My first submission attempt reported “Submission error”. The cause was my own
+instrumentation: a `fetch` wrapper that called `.slice()` on the request body,
+which is a `FormData` at submission time. The application was fine; the hook
+threw and the app's catch reported it. Rewritten to record only URL and status,
+after which the submission worked first time. Recorded because it is the same
+failure this review keeps finding elsewhere — an instrument whose behaviour is
+part of the result.
+
+### 16.5 What this wave still does not cover
+
+No automated visual regression, no mobile viewport, no screen reader; the staff
+UI was reached over HTTP only (its forms were exercised by the authenticated DAST
+scan, not by a browser); rebuilding `ticket-masala` re-created its SQLite volume,
+so the demo was re-seeded afterwards (`docker compose run --rm seeder`, exit 0).
+
+## 17. The staff UI in a real browser, and the agent chat — wave 10 (2026-12-13)
+
+Second browser pass, this time behind the staff login (`gustave@desgoffe.gov`).
+All twelve navigation targets answer `200`, and the portal work from §16 was
+verified in the same session.
+
+### 17.1 A port label, trusted, produced a false conclusion
+
+Chasing the chat page I measured `/metrics` on `127.0.0.1:8086` and called it
+`ticket-masala`. It is `gatekeeper-api`:
+
+```
+garamatic_demo_ticket_masala   0.0.0.0:8085->8080/tcp
+garamatic_demo_gatekeeper      0.0.0.0:8086->8080/tcp
+```
+
+That mistake is what made VULN-37 look "not reproducible" in §15.5. Re-measured
+on the right port, without `.AllowAnonymous()`:
+
+```
+GET /metrics  none=302  token=302  →  /Identity/Account/Login?ReturnUrl=%2Fmetrics
+```
+
+and with it `401 / 200 / 401`. The finding was real the whole time; the port
+number was a label I had written down rather than checked.
+
+### 17.2 VULN-41 — the chat page called the agent from the browser
+
+```
+before:  fetch('http://localhost:3001/agent/chat/stream')   no credential → 401
+         window.__AGENTIC_URL__ = 'http://localhost:3001'    on every page
+after:   fetch('/api/agent/chat/stream')                    staff session → 200
+         /Home/AgentChat HTML: no key, no port 3001, connect-src 'self'
+```
+
+`AgentProxyController` adds the key server-side and streams the upstream events
+through. Proof, in the browser, as an admin:
+
+```
+/api/agent/threads  staff → 200 | no session → 302 /Identity/Account/Login
+/agent/threads (agent, no key) → 401
+chat "Combien de tickets ouverts avons-nous ?"
+   → "get_customer_context done" then a French answer over 32 seeded tickets
+```
+
+### 17.3 VULN-42 — every message then returned 400
+
+```
+⚠️ Model override is not allowed
+```
+
+The page always sends `model`, and `allowed_llm_models` was empty, so the
+hardening that stops a caller choosing an arbitrary model refused the only model
+the deployment runs. `ALLOWED_LLM_MODELS` now equals `LLM_MODEL` in compose; the
+same message then streamed a real answer, tool call included.
+
+### 17.4 Still not covered
+
+No screen-reader or mobile-viewport pass; no automated visual diff; the chat was
+exercised with one model (`qwen3.5:2b`) and two questions. Rebuilding
+`ticket-masala` re-created its SQLite volume again, so the demo was re-seeded
+after each rebuild (`docker compose run --rm seeder`, exit 0).
+
+## 18. Architecture — wave 11 (2026-12-13)
+
+VULN-19 was "every .NET container dies at startup on arm64 because the Dockerfile
+published for x64". The fix removed the RID, which raises two separate questions:
+does the *artifact* stay neutral, and does it *run* on the other architecture?
+
+### 18.1 The artifact: verified from the images
+
+```
+$ python3 bin/image-assembly-check.py demo-ticket-masala /app/TicketMasala.Web.dll
+ok   demo-ticket-masala:/app/TicketMasala.Web.dll — machine x86 / AnyCPU (IL-only)
+
+ok   demo-gatekeeper-api:/app/GatekeeperApi.dll            — machine … (IL-only)
+ok   demo-mailing-service:/app/MailingService.dll          — machine … (IL-only)
+ok   demo-odoo-integration:/app/OdooIntegration.Worker.dll — machine … (IL-only)
+```
+
+The pre-fix reading was `machine=0x8664` (§1); today all four entry assemblies are
+`0x014c`. A patched copy of the DLL set to `0x8664` makes the script exit 1, so
+the check discriminates rather than always saying ok.
+
+### 18.2 The execution: blocked by emulation, and how
+
+```
+$ docker buildx build --platform linux/amd64 -f ticket-masala/Dockerfile ticket-masala
+…
+ERROR: failed to build: failed to solve: process "/bin/sh -c dotnet restore
+"src/TicketMasala.Web/TicketMasala.Web.csproj"" did not complete successfully:
+exit code: 139
+```
+
+Signal 11 inside the .NET SDK under QEMU user-mode emulation. Worth stating
+plainly: this is the emulator failing, not the repository — the same Dockerfile
+builds and runs natively on arm64. `docker run --platform linux/amd64 alpine
+uname -m` answers `x86_64`, so emulation itself works; the SDK is what does not
+survive it. x86-64 execution therefore stays **unverified**, and the report says
+so in §6.8 rather than implying coverage.
+
+## 19. The AI surfaces — wave 12 (2026-12-13)
+
+Six AI findings closed, three left open with a reason, and five `SKIP` rows
+replaced by positive checks. The wave's point is that each closed row can fail;
+the mutations are listed in `AI-RESULTS.md` §7.
+
+### 19.1 The sanitizer, executed
+
+The vendored `purify.min.js` was run under jsdom against the payloads that matter,
+including the two the previous hand-rolled blocklist passed:
+
+```
+SAFE   in="x <img src=x onerror=alert(1)>"                         out="<p>x <img src=\"x\"></p>"
+SAFE   in="<iframe srcdoc=\"<script>alert(1)</script>\">"          out=""
+SAFE   in="<a href=\"&#106;avascript:alert(1)\">click</a>"         out="<p><a>click</a></p>"
+SAFE   in="<svg><animate onbegin=alert(1) attributeName=x dur=1s>"  out="<p></p>"
+```
+
+The bundled `marked` still reproduces `<img onerror=alert(1)>` unchanged, which is
+why the scorecard treats the sanitizer as load-bearing: if `marked` ever stops
+passing the payload, the row fails rather than passing quietly.
+
+### 19.2 The rendered page, fetched from the running container
+
+Rebuilt `demo-ticket-masala` and fetched `/Ticket/Detail/{id}` as
+`gustave@desgoffe.gov` (login `302`):
+
+```
+status-render=2        # renderAiMarkdown call sites on the page
+marked-parse=0         # no direct marked.parse in the view
+sanitize-flag=0        # the removed {sanitize:true} option is gone
+purify-tag=1           # /lib/dompurify/purify.min.js is referenced
+
+GET /lib/dompurify/purify.min.js -> 200, 31296 bytes
+GET /js/ai-render.js             -> 200, 1515 bytes
+GET /lib/marked/marked.min.js    -> 200, 39903 bytes
+```
+
+The agent chat page was checked the same way: two `ai-render.js` references and
+**zero** `cdn.jsdelivr.net/npm/marked`, so the unversioned CDN script is gone.
+
+Unit tests cannot answer "does the asset ship and does the view reference it" —
+these requests can. The chat conversation itself was not re-driven in this wave;
+the SSE behaviour was last exercised in §17.
+
+### 19.3 Not verified
+
+The AI summary and roadmap were not generated live: that needs a model call and
+the points above are about the render path. Browser execution of the sanitizer was
+not exercised — the sanitizer was executed in Node under jsdom, and the page was
+inspected statically as HTML. `dotnet test` covers the .NET side (457 tests);
+nothing in this wave exercised a browser's own HTML parser.

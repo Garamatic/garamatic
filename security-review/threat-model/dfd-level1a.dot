@@ -1,0 +1,64 @@
+// DFD Level 1a — user, ingestion and AI request paths (flows F1–F17).
+// Notation: box = external entity, ellipse = process, cylinder = data store,
+// dashed red cluster = trust boundary. Render: dot -Tpng -Gdpi=150 dfd-level1a.dot -o dfd-level1a.png
+digraph L1a {
+  graph [rankdir=LR, fontname="Helvetica", pad=0.3, nodesep=0.45, ranksep=1.0, newrank=true,
+         label="DFD Level 1a — user, ingestion and AI request paths (F1–F17)", labelloc=t, fontsize=15];
+  node  [fontname="Helvetica", fontsize=10];
+  edge  [fontname="Helvetica", fontsize=8, color="#444444"];
+
+  subgraph cluster_ext {
+    label="Internet (untrusted)"; style="dashed"; color="#888888"; fontcolor="#666666";
+    citizen [shape=box, style=filled, fillcolor="#FFF2CC", label="E1 Citizen"];
+    staff   [shape=box, style=filled, fillcolor="#FFF2CC", label="E2 Staff user\n(browser)"];
+    mailer  [shape=box, style=filled, fillcolor="#FFF2CC", label="E3 Email sender"];
+    mcpc    [shape=box, style=filled, fillcolor="#FFF2CC", label="E4 MCP client"];
+  }
+
+  subgraph cluster_edge {
+    label="TB1 — published ports (host / internet)"; style="dashed"; color="#B85450"; fontcolor="#B85450";
+    portal [shape=ellipse, style=filled, fillcolor="#DAE8FC", label="P1 portal\nnginx SPA :8093"];
+    gk     [shape=ellipse, style=filled, fillcolor="#DAE8FC", label="P2 gatekeeper-api\n:8086"];
+    tm     [shape=ellipse, style=filled, fillcolor="#DAE8FC", label="P3 ticket-masala\nASP.NET MVC + API :8085"];
+    agent  [shape=ellipse, style=filled, fillcolor="#DAE8FC", label="P4 agentic-service\nFastAPI :3001"];
+  }
+
+  subgraph cluster_int {
+    label="TB2 — internal docker network (flat)"; style="dashed"; color="#B85450"; fontcolor="#B85450";
+    mcp  [shape=ellipse, style=filled, fillcolor="#DAE8FC", label="P5 agentic-mcp\nMCP :3001 (internal)"];
+    tmdb [shape=cylinder, style=filled, fillcolor="#D5E8D4", label="D1 ticket-masala\nSQLite app.db"];
+    agdb [shape=cylinder, style=filled, fillcolor="#D5E8D4", label="D2 agent SQLite\napprovals · threads ·\ncheckpoints"];
+    rmq  [shape=cylinder, style=filled, fillcolor="#D5E8D4", label="D3 RabbitMQ"];
+    oi   [shape=ellipse, style=filled, fillcolor="#DAE8FC", label="P8 odoo-integration"];
+    subgraph cluster_model {
+      label="TB3 — model boundary (output untrusted)"; style="dashed"; color="#B85450"; fontcolor="#B85450";
+      llama [shape=ellipse, style=filled, fillcolor="#F8CECC", label="P11 llama.cpp\nlocal LLM"];
+    }
+  }
+
+  subgraph cluster_saas {
+    label="TB4 — third-party SaaS"; style="dashed"; color="#B85450"; fontcolor="#B85450";
+    imap    [shape=box, style=filled, fillcolor="#F8CECC", label="E8 IMAP mailbox"];
+    llm_ext [shape=box, style=filled, fillcolor="#F8CECC", label="E6 LLM API\nOpenRouter / OpenAI"];
+  }
+
+  citizen -> portal [label="F1 HTTPS\n(unverified email = session)"];
+  portal  -> gk     [label="F2 /api/ + static X-Api-Key"];
+  portal  -> tm     [label="F3 /api/portal/"];
+  gk      -> rmq    [label="F4 AMQP ticket ingest"];
+  staff   -> tm     [label="F6 HTTPS cookie session\n(ASP.NET Identity)"];
+  tm      -> tmdb   [label="F7 EF Core"];
+  mailer  -> imap   [label="F8a SMTP"];
+  imap    -> tm     [label="F8b IMAP poll → ticket body"];
+  tm      -> llama  [label="F9 prompt incl. ticket text"];
+  llama   -> tm     [label="F10 markdown → innerHTML"];
+  staff   -> agent  [label="F11 /agent/* from browser\n(AgentChat page)"];
+  agent   -> llama  [label="F12 tool-calling prompts"];
+  agent   -> llm_ext [label="F12' optional provider"];
+  agent   -> tm     [label="F13 REST, shared Agentic:ApiKey"];
+  agent   -> oi     [label="F14 REST"];
+  agent   -> rmq    [label="F15 email.send ·\ninvoice.create_requested"];
+  agent   -> agdb   [label="F16 SQLite"];
+  mcpc    -> mcp    [label="F17 MCP (Bearer, read-only)"];
+  mcp     -> tm     [label="F17b REST, shared key"];
+}

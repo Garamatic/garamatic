@@ -1,0 +1,2769 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.77.0"
+  },
+  "ReportID": "01a26f51-9ebf-7451-9092-26cda2668a5f",
+  "CreatedAt": "2026-12-13T13:12:29.759283+01:00",
+  "ArtifactID": "sha256:4d8a6c6339a1f3bdfb06aee4b77eb4f208a74aabb2ac6a11a368dd61440440ec",
+  "ArtifactName": "demo-ticket-masala",
+  "ArtifactType": "container_image",
+  "Metadata": {
+    "Size": 628006912,
+    "OS": {
+      "Family": "ubuntu",
+      "Name": "24.04"
+    },
+    "ImageID": "sha256:411ec921a8b99b766359d173dc1671a3c439165d7ca0ab862c708b92278f3ddc",
+    "DiffIDs": [
+      "sha256:694f5a4f7bf0b9ffc6237cb1d626ec1ffa38199506ae4df0ced4d820a2d28445",
+      "sha256:c715accb3f487c4228522b195f4a7693600fd4624f0d02b2ae6ae3cca069d23a",
+      "sha256:ed1d711d80fefd70bf41ae0b229e8f6c026b12958653e70c254c428e27ef31ec",
+      "sha256:b1943bebd67fbdb7b880ad0f785ad7287307c8e7f2cf212dacd6ab479de6937e",
+      "sha256:24a4cefc63d636ff4e36d0af5c3e0cf98e677a3958c98b9e1db045dee6e679d4",
+      "sha256:b619dc28a8cd853ac37e7493fdc53af2f7a805c7eecb3cc6969d4e27d655f56b",
+      "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+    ],
+    "RepoTags": [
+      "demo-ticket-masala:latest"
+    ],
+    "RepoDigests": [
+      "demo-ticket-masala@sha256:411ec921a8b99b766359d173dc1671a3c439165d7ca0ab862c708b92278f3ddc"
+    ],
+    "Reference": "demo-ticket-masala:latest",
+    "ImageConfig": {
+      "architecture": "arm64",
+      "created": "2026-12-13T13:02:42.067493379+01:00",
+      "history": [
+        {
+          "created": "2026-11-13T18:35:30Z",
+          "created_by": "COPY /rootfs / # buildkit",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-11-13T18:35:31Z",
+          "created_by": "ENV APP_UID=1654 ASPNETCORE_HTTP_PORTS=8080 DOTNET_RUNNING_IN_CONTAINER=true",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-11-13T18:35:31Z",
+          "created_by": "COPY /rootfs/home/app /home/app # buildkit",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-11-13T18:35:31Z",
+          "created_by": "USER 1654",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-12-10T18:02:41Z",
+          "created_by": "ENV DOTNET_VERSION=10.0.16",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-12-10T18:02:41Z",
+          "created_by": "COPY /usr/share/dotnet /usr/share/dotnet # buildkit",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-12-10T18:02:41Z",
+          "created_by": "COPY /dotnet-symlink /usr/bin # buildkit",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-12-10T18:02:41Z",
+          "created_by": "ENTRYPOINT [\"/usr/bin/dotnet\"]",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-12-10T18:02:41Z",
+          "created_by": "CMD [\"--info\"]",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-12-10T18:02:54Z",
+          "created_by": "ENV ASPNET_VERSION=10.0.16",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-12-10T18:02:54Z",
+          "created_by": "COPY /dotnet /usr/share/dotnet # buildkit",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-12-13T08:49:05Z",
+          "created_by": "WORKDIR /app",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-12-13T12:02:42Z",
+          "created_by": "COPY --chown=1654:1654 /app . # buildkit",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-12-13T12:02:42Z",
+          "created_by": "ENV MASALA_TENANT=desgoffe MASALA_CONFIG_PATH=/app/tenants/desgoffe/config MASALA_DB_PATH=/app/inputs/data/masala.db ASPNETCORE_URLS=http://+:8080 DOTNET_RUNNING_IN_CONTAINER=true",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-12-13T12:02:42Z",
+          "created_by": "EXPOSE [8080/tcp]",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-12-13T12:02:42Z",
+          "created_by": "HEALTHCHECK {Test:[CMD dotnet /app/healthcheck/healthcheck.dll] Interval:30s Timeout:5s StartPeriod:1m0s StartInterval:0s Retries:3}",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-12-13T12:02:42Z",
+          "created_by": "USER 1654",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-12-13T12:02:42Z",
+          "created_by": "ENTRYPOINT [\"dotnet\" \"TicketMasala.Web.dll\"]",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        }
+      ],
+      "os": "linux",
+      "rootfs": {
+        "type": "layers",
+        "diff_ids": [
+          "sha256:694f5a4f7bf0b9ffc6237cb1d626ec1ffa38199506ae4df0ced4d820a2d28445",
+          "sha256:c715accb3f487c4228522b195f4a7693600fd4624f0d02b2ae6ae3cca069d23a",
+          "sha256:ed1d711d80fefd70bf41ae0b229e8f6c026b12958653e70c254c428e27ef31ec",
+          "sha256:b1943bebd67fbdb7b880ad0f785ad7287307c8e7f2cf212dacd6ab479de6937e",
+          "sha256:24a4cefc63d636ff4e36d0af5c3e0cf98e677a3958c98b9e1db045dee6e679d4",
+          "sha256:b619dc28a8cd853ac37e7493fdc53af2f7a805c7eecb3cc6969d4e27d655f56b",
+          "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+        ]
+      },
+      "config": {
+        "Healthcheck": {
+          "Test": [
+            "CMD",
+            "dotnet",
+            "/app/healthcheck/healthcheck.dll"
+          ],
+          "Interval": 30000000000,
+          "Timeout": 5000000000,
+          "StartPeriod": 60000000000,
+          "Retries": 3
+        },
+        "Entrypoint": [
+          "dotnet",
+          "TicketMasala.Web.dll"
+        ],
+        "Env": [
+          "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+          "APP_UID=1654",
+          "ASPNETCORE_HTTP_PORTS=8080",
+          "DOTNET_RUNNING_IN_CONTAINER=true",
+          "DOTNET_VERSION=10.0.16",
+          "ASPNET_VERSION=10.0.16",
+          "MASALA_TENANT=desgoffe",
+          "MASALA_CONFIG_PATH=/app/tenants/desgoffe/config",
+          "MASALA_DB_PATH=/app/inputs/data/masala.db",
+          "ASPNETCORE_URLS=http://+:8080"
+        ],
+        "Labels": {
+          "com.docker.compose.project": "demo",
+          "com.docker.compose.service": "ticket-masala",
+          "com.docker.compose.version": "5.8.1"
+        },
+        "User": "1654",
+        "WorkingDir": "/app",
+        "ExposedPorts": {
+          "8080/tcp": {}
+        },
+        "ArgsEscaped": true
+      }
+    },
+    "Layers": [
+      {
+        "Size": 51949056,
+        "Digest": "sha256:e9488d3b65cc8f17a69d038399a373e16d520746169bbaca386380349f0ec953",
+        "DiffID": "sha256:694f5a4f7bf0b9ffc6237cb1d626ec1ffa38199506ae4df0ced4d820a2d28445"
+      },
+      {
+        "Size": 2048,
+        "Digest": "sha256:078d947457eb79212e3cb14557af8ab5142d5378160080df1388346b72d53726",
+        "DiffID": "sha256:c715accb3f487c4228522b195f4a7693600fd4624f0d02b2ae6ae3cca069d23a"
+      },
+      {
+        "Size": 89012736,
+        "Digest": "sha256:52f7281474857ba8e59c833b61867d67351c24b835962adb2d8e4079ab94a1a4",
+        "DiffID": "sha256:ed1d711d80fefd70bf41ae0b229e8f6c026b12958653e70c254c428e27ef31ec"
+      },
+      {
+        "Size": 2560,
+        "Digest": "sha256:6b8d71bfe9d034cfc5360f9d387cfe04782fd5e088eaf5c9c9dfeed1248bd330",
+        "DiffID": "sha256:b1943bebd67fbdb7b880ad0f785ad7287307c8e7f2cf212dacd6ab479de6937e"
+      },
+      {
+        "Size": 30237184,
+        "Digest": "sha256:9a986bbfefb648f3f4eae5cde85cd0e4779f39e365e457f71f96b8d40760ae2f",
+        "DiffID": "sha256:24a4cefc63d636ff4e36d0af5c3e0cf98e677a3958c98b9e1db045dee6e679d4"
+      },
+      {
+        "Size": 1536,
+        "Digest": "sha256:d14b4f668285d819bfb864cd810bf4c560cce9e6297365576a7dee2c2c435118",
+        "DiffID": "sha256:b619dc28a8cd853ac37e7493fdc53af2f7a805c7eecb3cc6969d4e27d655f56b"
+      },
+      {
+        "Size": 456801792,
+        "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+        "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+      }
+    ]
+  },
+  "Results": [
+    {
+      "Target": "demo-ticket-masala (ubuntu 24.04)",
+      "Class": "os-pkgs",
+      "Type": "ubuntu",
+      "Packages": [
+        {
+          "ID": "base-files@13ubuntu10.5",
+          "Name": "base-files",
+          "Identifier": {
+            "PURL": "pkg:deb/ubuntu/base-files@13ubuntu10.5?arch=arm64\u0026distro=ubuntu-24.04",
+            "UID": "2896b8130f95ca1f"
+          },
+          "Version": "13ubuntu10.5",
+          "Arch": "arm64",
+          "SrcName": "base-files",
+          "SrcVersion": "13ubuntu10.5",
+          "Licenses": [
+            "GPL-2.0-or-later"
+          ],
+          "Maintainer": "Ubuntu Developers \u003cubuntu-devel-discuss@lists.ubuntu.com\u003e",
+          "Repository": {
+            "Class": "official"
+          },
+          "DependsOn": [
+            "libc6@2.39-0ubuntu8.12"
+          ],
+          "Layer": {
+            "Digest": "sha256:e9488d3b65cc8f17a69d038399a373e16d520746169bbaca386380349f0ec953",
+            "DiffID": "sha256:694f5a4f7bf0b9ffc6237cb1d626ec1ffa38199506ae4df0ced4d820a2d28445"
+          },
+          "AnalyzedBy": "dpkg"
+        },
+        {
+          "ID": "ca-certificates@20260816ubuntu0.24.04.2",
+          "Name": "ca-certificates",
+          "Identifier": {
+            "PURL": "pkg:deb/ubuntu/ca-certificates@20260816ubuntu0.24.04.2?arch=all\u0026distro=ubuntu-24.04",
+            "UID": "5994566dd7c05c84"
+          },
+          "Version": "20260816ubuntu0.24.04.2",
+          "Arch": "all",
+          "SrcName": "ca-certificates",
+          "SrcVersion": "20260816ubuntu0.24.04.2",
+          "Licenses": [
+            "GPL-2.0-or-later",
+            "GPL-2.0-only",
+            "MPL-2.0"
+          ],
+          "Maintainer": "Ubuntu Developers \u003cubuntu-devel-discuss@lists.ubuntu.com\u003e",
+          "Repository": {
+            "Class": "official"
+          },
+          "DependsOn": [
+            "openssl@3.0.13-0ubuntu3.16"
+          ],
+          "Layer": {
+            "Digest": "sha256:e9488d3b65cc8f17a69d038399a373e16d520746169bbaca386380349f0ec953",
+            "DiffID": "sha256:694f5a4f7bf0b9ffc6237cb1d626ec1ffa38199506ae4df0ced4d820a2d28445"
+          },
+          "AnalyzedBy": "dpkg"
+        },
+        {
+          "ID": "gcc-14-base@14.2.0-4ubuntu2~24.04.1",
+          "Name": "gcc-14-base",
+          "Identifier": {
+            "PURL": "pkg:deb/ubuntu/gcc-14-base@14.2.0-4ubuntu2~24.04.1?arch=arm64\u0026distro=ubuntu-24.04",
+            "UID": "37aa307e5f5d76e4"
+          },
+          "Version": "14.2.0",
+          "Release": "4ubuntu2~24.04.1",
+          "Arch": "arm64",
+          "SrcName": "gcc-14",
+          "SrcVersion": "14.2.0",
+          "SrcRelease": "4ubuntu2~24.04.1",
+          "Licenses": [
+            "GPL-2.0-or-later",
+            "GPL-3.0-only",
+            "GFDL-1.2-only",
+            "Artistic-2.0",
+            "LGPL-2.0-or-later"
+          ],
+          "Maintainer": "Ubuntu Core developers \u003cubuntu-devel-discuss@lists.ubuntu.com\u003e",
+          "Repository": {
+            "Class": "official"
+          },
+          "Layer": {
+            "Digest": "sha256:e9488d3b65cc8f17a69d038399a373e16d520746169bbaca386380349f0ec953",
+            "DiffID": "sha256:694f5a4f7bf0b9ffc6237cb1d626ec1ffa38199506ae4df0ced4d820a2d28445"
+          },
+          "AnalyzedBy": "dpkg"
+        },
+        {
+          "ID": "libc6@2.39-0ubuntu8.12",
+          "Name": "libc6",
+          "Identifier": {
+            "PURL": "pkg:deb/ubuntu/libc6@2.39-0ubuntu8.12?arch=arm64\u0026distro=ubuntu-24.04",
+            "UID": "9ea238cb2bdf42b2"
+          },
+          "Version": "2.39",
+          "Release": "0ubuntu8.12",
+          "Arch": "arm64",
+          "SrcName": "glibc",
+          "SrcVersion": "2.39",
+          "SrcRelease": "0ubuntu8.12",
+          "Licenses": [
+            "LGPL-2.1-only",
+            "GPL-2.0-only",
+            "GFDL-1.3-only"
+          ],
+          "Maintainer": "Ubuntu Developers \u003cubuntu-devel-discuss@lists.ubuntu.com\u003e",
+          "Repository": {
+            "Class": "official"
+          },
+          "DependsOn": [
+            "libgcc-s1@14.2.0-4ubuntu2~24.04.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:e9488d3b65cc8f17a69d038399a373e16d520746169bbaca386380349f0ec953",
+            "DiffID": "sha256:694f5a4f7bf0b9ffc6237cb1d626ec1ffa38199506ae4df0ced4d820a2d28445"
+          },
+          "AnalyzedBy": "dpkg"
+        },
+        {
+          "ID": "libgcc-s1@14.2.0-4ubuntu2~24.04.1",
+          "Name": "libgcc-s1",
+          "Identifier": {
+            "PURL": "pkg:deb/ubuntu/libgcc-s1@14.2.0-4ubuntu2~24.04.1?arch=arm64\u0026distro=ubuntu-24.04",
+            "UID": "cf1255707d7d6e64"
+          },
+          "Version": "14.2.0",
+          "Release": "4ubuntu2~24.04.1",
+          "Arch": "arm64",
+          "SrcName": "gcc-14",
+          "SrcVersion": "14.2.0",
+          "SrcRelease": "4ubuntu2~24.04.1",
+          "Maintainer": "Ubuntu Core developers \u003cubuntu-devel-discuss@lists.ubuntu.com\u003e",
+          "Repository": {
+            "Class": "official"
+          },
+          "DependsOn": [
+            "gcc-14-base@14.2.0-4ubuntu2~24.04.1",
+            "libc6@2.39-0ubuntu8.12"
+          ],
+          "Layer": {
+            "Digest": "sha256:e9488d3b65cc8f17a69d038399a373e16d520746169bbaca386380349f0ec953",
+            "DiffID": "sha256:694f5a4f7bf0b9ffc6237cb1d626ec1ffa38199506ae4df0ced4d820a2d28445"
+          },
+          "AnalyzedBy": "dpkg"
+        },
+        {
+          "ID": "libicu74@74.2-1ubuntu3.1",
+          "Name": "libicu74",
+          "Identifier": {
+            "PURL": "pkg:deb/ubuntu/libicu74@74.2-1ubuntu3.1?arch=arm64\u0026distro=ubuntu-24.04",
+            "UID": "a912b4da3b0a2efb"
+          },
+          "Version": "74.2",
+          "Release": "1ubuntu3.1",
+          "Arch": "arm64",
+          "SrcName": "icu",
+          "SrcVersion": "74.2",
+          "SrcRelease": "1ubuntu3.1",
+          "Licenses": [
+            "MIT",
+            "GPL-3.0-only"
+          ],
+          "Maintainer": "Ubuntu Developers \u003cubuntu-devel-discuss@lists.ubuntu.com\u003e",
+          "Repository": {
+            "Class": "official"
+          },
+          "DependsOn": [
+            "libc6@2.39-0ubuntu8.12",
+            "libgcc-s1@14.2.0-4ubuntu2~24.04.1",
+            "libstdc++6@14.2.0-4ubuntu2~24.04.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:e9488d3b65cc8f17a69d038399a373e16d520746169bbaca386380349f0ec953",
+            "DiffID": "sha256:694f5a4f7bf0b9ffc6237cb1d626ec1ffa38199506ae4df0ced4d820a2d28445"
+          },
+          "AnalyzedBy": "dpkg"
+        },
+        {
+          "ID": "libssl3t64@3.0.13-0ubuntu3.16",
+          "Name": "libssl3t64",
+          "Identifier": {
+            "PURL": "pkg:deb/ubuntu/libssl3t64@3.0.13-0ubuntu3.16?arch=arm64\u0026distro=ubuntu-24.04",
+            "UID": "98aa3c502aeaadbe"
+          },
+          "Version": "3.0.13",
+          "Release": "0ubuntu3.16",
+          "Arch": "arm64",
+          "SrcName": "openssl",
+          "SrcVersion": "3.0.13",
+          "SrcRelease": "0ubuntu3.16",
+          "Licenses": [
+            "Apache-2.0",
+            "Artistic-2.0",
+            "GPL-1.0-or-later",
+            "GPL-1.0-only"
+          ],
+          "Maintainer": "Ubuntu Developers \u003cubuntu-devel-discuss@lists.ubuntu.com\u003e",
+          "Repository": {
+            "Class": "official"
+          },
+          "DependsOn": [
+            "libc6@2.39-0ubuntu8.12"
+          ],
+          "Layer": {
+            "Digest": "sha256:e9488d3b65cc8f17a69d038399a373e16d520746169bbaca386380349f0ec953",
+            "DiffID": "sha256:694f5a4f7bf0b9ffc6237cb1d626ec1ffa38199506ae4df0ced4d820a2d28445"
+          },
+          "AnalyzedBy": "dpkg"
+        },
+        {
+          "ID": "libstdc++6@14.2.0-4ubuntu2~24.04.1",
+          "Name": "libstdc++6",
+          "Identifier": {
+            "PURL": "pkg:deb/ubuntu/libstdc%2B%2B6@14.2.0-4ubuntu2~24.04.1?arch=arm64\u0026distro=ubuntu-24.04",
+            "UID": "90311f24cfc275fc"
+          },
+          "Version": "14.2.0",
+          "Release": "4ubuntu2~24.04.1",
+          "Arch": "arm64",
+          "SrcName": "gcc-14",
+          "SrcVersion": "14.2.0",
+          "SrcRelease": "4ubuntu2~24.04.1",
+          "Maintainer": "Ubuntu Core developers \u003cubuntu-devel-discuss@lists.ubuntu.com\u003e",
+          "Repository": {
+            "Class": "official"
+          },
+          "DependsOn": [
+            "gcc-14-base@14.2.0-4ubuntu2~24.04.1",
+            "libc6@2.39-0ubuntu8.12",
+            "libgcc-s1@14.2.0-4ubuntu2~24.04.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:e9488d3b65cc8f17a69d038399a373e16d520746169bbaca386380349f0ec953",
+            "DiffID": "sha256:694f5a4f7bf0b9ffc6237cb1d626ec1ffa38199506ae4df0ced4d820a2d28445"
+          },
+          "AnalyzedBy": "dpkg"
+        },
+        {
+          "ID": "openssl@3.0.13-0ubuntu3.16",
+          "Name": "openssl",
+          "Identifier": {
+            "PURL": "pkg:deb/ubuntu/openssl@3.0.13-0ubuntu3.16?arch=arm64\u0026distro=ubuntu-24.04",
+            "UID": "88a29827af2d6b52"
+          },
+          "Version": "3.0.13",
+          "Release": "0ubuntu3.16",
+          "Arch": "arm64",
+          "SrcName": "openssl",
+          "SrcVersion": "3.0.13",
+          "SrcRelease": "0ubuntu3.16",
+          "Maintainer": "Ubuntu Developers \u003cubuntu-devel-discuss@lists.ubuntu.com\u003e",
+          "Repository": {
+            "Class": "official"
+          },
+          "DependsOn": [
+            "libc6@2.39-0ubuntu8.12",
+            "libssl3t64@3.0.13-0ubuntu3.16"
+          ],
+          "Layer": {
+            "Digest": "sha256:e9488d3b65cc8f17a69d038399a373e16d520746169bbaca386380349f0ec953",
+            "DiffID": "sha256:694f5a4f7bf0b9ffc6237cb1d626ec1ffa38199506ae4df0ced4d820a2d28445"
+          },
+          "AnalyzedBy": "dpkg"
+        },
+        {
+          "ID": "tzdata@2026e-0ubuntu0.24.04.1",
+          "Name": "tzdata",
+          "Identifier": {
+            "PURL": "pkg:deb/ubuntu/tzdata@2026e-0ubuntu0.24.04.1?arch=all\u0026distro=ubuntu-24.04",
+            "UID": "a74e2709b0e13654"
+          },
+          "Version": "2026e",
+          "Release": "0ubuntu0.24.04.1",
+          "Arch": "all",
+          "SrcName": "tzdata",
+          "SrcVersion": "2026e",
+          "SrcRelease": "0ubuntu0.24.04.1",
+          "Licenses": [
+            "public-domain",
+            "ICU"
+          ],
+          "Maintainer": "Ubuntu Developers \u003cubuntu-devel-discuss@lists.ubuntu.com\u003e",
+          "Repository": {
+            "Class": "official"
+          },
+          "Layer": {
+            "Digest": "sha256:e9488d3b65cc8f17a69d038399a373e16d520746169bbaca386380349f0ec953",
+            "DiffID": "sha256:694f5a4f7bf0b9ffc6237cb1d626ec1ffa38199506ae4df0ced4d820a2d28445"
+          },
+          "AnalyzedBy": "dpkg"
+        },
+        {
+          "ID": "tzdata-legacy@2026e-0ubuntu0.24.04.1",
+          "Name": "tzdata-legacy",
+          "Identifier": {
+            "PURL": "pkg:deb/ubuntu/tzdata-legacy@2026e-0ubuntu0.24.04.1?arch=all\u0026distro=ubuntu-24.04",
+            "UID": "47b8aa0d8f4ce504"
+          },
+          "Version": "2026e",
+          "Release": "0ubuntu0.24.04.1",
+          "Arch": "all",
+          "SrcName": "tzdata",
+          "SrcVersion": "2026e",
+          "SrcRelease": "0ubuntu0.24.04.1",
+          "Licenses": [
+            "public-domain",
+            "ICU"
+          ],
+          "Maintainer": "Ubuntu Developers \u003cubuntu-devel-discuss@lists.ubuntu.com\u003e",
+          "Repository": {
+            "Class": "official"
+          },
+          "DependsOn": [
+            "tzdata@2026e-0ubuntu0.24.04.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:e9488d3b65cc8f17a69d038399a373e16d520746169bbaca386380349f0ec953",
+            "DiffID": "sha256:694f5a4f7bf0b9ffc6237cb1d626ec1ffa38199506ae4df0ced4d820a2d28445"
+          },
+          "AnalyzedBy": "dpkg"
+        }
+      ],
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2026-136270",
+          "PkgID": "libc6@2.39-0ubuntu8.12",
+          "PkgName": "libc6",
+          "PkgIdentifier": {
+            "PURL": "pkg:deb/ubuntu/libc6@2.39-0ubuntu8.12?arch=arm64\u0026distro=ubuntu-24.04",
+            "UID": "9ea238cb2bdf42b2"
+          },
+          "InstalledVersion": "2.39-0ubuntu8.12",
+          "FixedVersion": "2.39-0ubuntu8.13",
+          "Status": "fixed",
+          "Layer": {
+            "Digest": "sha256:e9488d3b65cc8f17a69d038399a373e16d520746169bbaca386380349f0ec953",
+            "DiffID": "sha256:694f5a4f7bf0b9ffc6237cb1d626ec1ffa38199506ae4df0ced4d820a2d28445"
+          },
+          "SeveritySource": "ubuntu",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-136270",
+          "DataSource": {
+            "ID": "ubuntu",
+            "Name": "Ubuntu CVE Tracker",
+            "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+          },
+          "Fingerprint": "sha256:5656c6d1c636a9149c6a20e1183f2c4ffe9623e3c9f9ab64ec13e311909a3012",
+          "Title": "glibc: Privilege escalation in AT_SECURE programs using OUTPUT_CHARSET environment variable",
+          "Description": "The OUTPUT_CHARSET environment variable is not sanitized and is passed to AT_SECURE programs in the GNU C Library versions from 2.2 to 2.44, which may allow an attacker to pass a crafted value for the environment variable, resulting in a privilege escalation.\n\nThe attacker must have access to influence the environment on the target system to exploit this, and must also have access to execute standard setuid programs on that system.",
+          "Severity": "HIGH",
+          "CweIDs": [
+            "CWE-184",
+            "CWE-270"
+          ],
+          "VendorSeverity": {
+            "alma": 3,
+            "amazon": 3,
+            "oracle-oval": 3,
+            "redhat": 3,
+            "rocky": 3,
+            "ubuntu": 3
+          },
+          "CVSS": {
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+              "V3Score": 7.8
+            }
+          },
+          "References": [
+            "https://access.redhat.com/errata/RHSA-2026:110775",
+            "https://access.redhat.com/errata/RHSA-2026:110819",
+            "https://access.redhat.com/security/cve/CVE-2026-136270",
+            "https://bugzilla.redhat.com/2564231",
+            "https://bugzilla.redhat.com/2584374",
+            "https://bugzilla.redhat.com/show_bug.cgi?id=2564231",
+            "https://bugzilla.redhat.com/show_bug.cgi?id=2584374",
+            "https://creativecommons.org/licenses/by/4.0/",
+            "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2026-136270",
+            "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2026-84243",
+            "https://errata.almalinux.org/10/ALSA-2026-110775.html",
+            "https://errata.rockylinux.org/RLSA-2026:110819",
+            "https://inbox.sourceware.org/libc-announce/14206363-8258-4547-8671-2bba7a6f0067@gotplt.org/T/#u",
+            "https://linux.oracle.com/cve/CVE-2026-136270.html",
+            "https://linux.oracle.com/errata/ELSA-2026-110775.html",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-136270",
+            "https://sourceware.org/git/?p=glibc.git;a=blob_plain;f=advisories/GLIBC-SA-2026-0033;hb=HEAD",
+            "https://sourceware.org/git/?p=glibc.git;a=commitdiff;h=360590d3b2339f1418e82806c334a3dffc7313e7",
+            "https://ubuntu.com/security/notices/USN-9730-1",
+            "https://www.cve.org/CVERecord?id=CVE-2026-136270"
+          ],
+          "PublishedDate": "2026-12-08T18:22:36.737Z",
+          "LastModifiedDate": "2026-12-11T18:23:09.797Z"
+        }
+      ]
+    },
+    {
+      "Target": "app/TicketMasala.Web.deps.json",
+      "Class": "lang-pkgs",
+      "Type": "dotnet-core",
+      "Packages": [
+        {
+          "ID": "TicketMasala.Web/1.0.0",
+          "Name": "TicketMasala.Web",
+          "Identifier": {
+            "PURL": "pkg:nuget/TicketMasala.Web@1.0.0",
+            "UID": "2638f65d233eb16a"
+          },
+          "Version": "1.0.0",
+          "Relationship": "root",
+          "DependsOn": [
+            "Asp.Versioning.Mvc.ApiExplorer/8.1.1",
+            "Asp.Versioning.Mvc/8.1.1",
+            "CsvHelper/30.0.1",
+            "DotNetEnv/3.1.1",
+            "ExcelDataReader.DataSet/3.8.0",
+            "ExcelDataReader/3.8.0",
+            "LigerShark.WebOptimizer.Core/3.0.477",
+            "MailKit/4.16.0",
+            "Microsoft.AspNetCore.Identity.EntityFrameworkCore/10.0.16",
+            "Microsoft.AspNetCore.Identity.UI/10.0.16",
+            "Microsoft.EntityFrameworkCore.InMemory/10.0.16",
+            "Microsoft.EntityFrameworkCore.SqlServer/10.0.16",
+            "Microsoft.EntityFrameworkCore/10.0.16",
+            "Microsoft.Extensions.Http.Polly/10.0.16",
+            "Microsoft.Extensions.ML/2.0.0",
+            "Microsoft.ML.Recommender/0.23.0",
+            "Microsoft.ML.TimeSeries/5.0.0",
+            "Microsoft.ML/5.0.0",
+            "OpenAI/2.8.0",
+            "OpenTelemetry.Exporter.OpenTelemetryProtocol/1.15.3",
+            "OpenTelemetry.Extensions.Hosting/1.15.3",
+            "OpenTelemetry.Instrumentation.AspNetCore/1.15.0",
+            "OpenTelemetry.Instrumentation.Http/1.15.0",
+            "RabbitMQ.Client/7.2.1",
+            "RabbitMqConnector/1.0.0",
+            "TicketMasala.Domain/1.0.0",
+            "YamlDotNet/16.3.0",
+            "prometheus-net.AspNetCore/8.2.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1350,
+              "EndLine": 1354
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "RabbitMqConnector/1.0.0",
+          "Name": "RabbitMqConnector",
+          "Identifier": {
+            "PURL": "pkg:nuget/RabbitMqConnector@1.0.0",
+            "UID": "9ca126fe1c231894"
+          },
+          "Version": "1.0.0",
+          "Relationship": "workspace",
+          "DependsOn": [
+            "RabbitMQ.Client/7.2.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1936,
+              "EndLine": 1940
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "TicketMasala.Domain/1.0.0",
+          "Name": "TicketMasala.Domain",
+          "Identifier": {
+            "PURL": "pkg:nuget/TicketMasala.Domain@1.0.0",
+            "UID": "9db1ff2f099c8c36"
+          },
+          "Version": "1.0.0",
+          "Relationship": "workspace",
+          "DependsOn": [
+            "HtmlSanitizer/9.0.967",
+            "Microsoft.AspNetCore.Identity.EntityFrameworkCore/10.0.16",
+            "Microsoft.EntityFrameworkCore.Relational/10.0.16",
+            "Microsoft.EntityFrameworkCore.SqlServer/10.0.16",
+            "Microsoft.EntityFrameworkCore/10.0.16",
+            "YamlDotNet/16.3.0"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1941,
+              "EndLine": 1945
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Asp.Versioning.Mvc/8.1.1",
+          "Name": "Asp.Versioning.Mvc",
+          "Identifier": {
+            "PURL": "pkg:nuget/Asp.Versioning.Mvc@8.1.1",
+            "UID": "f5eb569fcb414768"
+          },
+          "Version": "8.1.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "Asp.Versioning.Http/8.1.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1383,
+              "EndLine": 1389
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Asp.Versioning.Mvc.ApiExplorer/8.1.1",
+          "Name": "Asp.Versioning.Mvc.ApiExplorer",
+          "Identifier": {
+            "PURL": "pkg:nuget/Asp.Versioning.Mvc.ApiExplorer@8.1.1",
+            "UID": "32237c21a4a1c933"
+          },
+          "Version": "8.1.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "Asp.Versioning.Mvc/8.1.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1390,
+              "EndLine": 1396
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "CsvHelper/30.0.1",
+          "Name": "CsvHelper",
+          "Identifier": {
+            "PURL": "pkg:nuget/CsvHelper@30.0.1",
+            "UID": "e9936d41ac192df5"
+          },
+          "Version": "30.0.1",
+          "Relationship": "direct",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1418,
+              "EndLine": 1424
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "DotNetEnv/3.1.1",
+          "Name": "DotNetEnv",
+          "Identifier": {
+            "PURL": "pkg:nuget/DotNetEnv@3.1.1",
+            "UID": "7307b36f74871ada"
+          },
+          "Version": "3.1.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "Sprache/2.3.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1425,
+              "EndLine": 1431
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "ExcelDataReader/3.8.0",
+          "Name": "ExcelDataReader",
+          "Identifier": {
+            "PURL": "pkg:nuget/ExcelDataReader@3.8.0",
+            "UID": "9aa316d43517dcf3"
+          },
+          "Version": "3.8.0",
+          "Relationship": "direct",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1432,
+              "EndLine": 1438
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "ExcelDataReader.DataSet/3.8.0",
+          "Name": "ExcelDataReader.DataSet",
+          "Identifier": {
+            "PURL": "pkg:nuget/ExcelDataReader.DataSet@3.8.0",
+            "UID": "f4c18bbd4dcd84f7"
+          },
+          "Version": "3.8.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "ExcelDataReader/3.8.0"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1439,
+              "EndLine": 1445
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "LigerShark.WebOptimizer.Core/3.0.477",
+          "Name": "LigerShark.WebOptimizer.Core",
+          "Identifier": {
+            "PURL": "pkg:nuget/LigerShark.WebOptimizer.Core@3.0.477",
+            "UID": "48f05e4506c9153b"
+          },
+          "Version": "3.0.477",
+          "Relationship": "direct",
+          "DependsOn": [
+            "NUglify/1.21.15"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1453,
+              "EndLine": 1459
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "MailKit/4.16.0",
+          "Name": "MailKit",
+          "Identifier": {
+            "PURL": "pkg:nuget/MailKit@4.16.0",
+            "UID": "8774f377085225eb"
+          },
+          "Version": "4.16.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "MimeKit/4.16.0"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1460,
+              "EndLine": 1466
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.AspNetCore.Identity.EntityFrameworkCore/10.0.16",
+          "Name": "Microsoft.AspNetCore.Identity.EntityFrameworkCore",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.AspNetCore.Identity.EntityFrameworkCore@10.0.16",
+            "UID": "5cbb7ae2c1ab2f1f"
+          },
+          "Version": "10.0.16",
+          "Relationship": "direct",
+          "DependsOn": [
+            "Microsoft.EntityFrameworkCore.Relational/10.0.16"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1467,
+              "EndLine": 1473
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.AspNetCore.Identity.UI/10.0.16",
+          "Name": "Microsoft.AspNetCore.Identity.UI",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.AspNetCore.Identity.UI@10.0.16",
+            "UID": "f2d79f38711c8bf3"
+          },
+          "Version": "10.0.16",
+          "Relationship": "direct",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1474,
+              "EndLine": 1480
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.EntityFrameworkCore/10.0.16",
+          "Name": "Microsoft.EntityFrameworkCore",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.EntityFrameworkCore@10.0.16",
+            "UID": "51451933a0a70fff"
+          },
+          "Version": "10.0.16",
+          "Relationship": "direct",
+          "DependsOn": [
+            "Microsoft.EntityFrameworkCore.Abstractions/10.0.16"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1509,
+              "EndLine": 1515
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.EntityFrameworkCore.InMemory/10.0.16",
+          "Name": "Microsoft.EntityFrameworkCore.InMemory",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.EntityFrameworkCore.InMemory@10.0.16",
+            "UID": "bf6ff5219c3aff8b"
+          },
+          "Version": "10.0.16",
+          "Relationship": "direct",
+          "DependsOn": [
+            "Microsoft.EntityFrameworkCore/10.0.16"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1523,
+              "EndLine": 1529
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.EntityFrameworkCore.SqlServer/10.0.16",
+          "Name": "Microsoft.EntityFrameworkCore.SqlServer",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.EntityFrameworkCore.SqlServer@10.0.16",
+            "UID": "f2123b595035758"
+          },
+          "Version": "10.0.16",
+          "Relationship": "direct",
+          "DependsOn": [
+            "Microsoft.Data.SqlClient/6.1.8",
+            "Microsoft.EntityFrameworkCore.Relational/10.0.16"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1551,
+              "EndLine": 1557
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.Extensions.Http.Polly/10.0.16",
+          "Name": "Microsoft.Extensions.Http.Polly",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.Extensions.Http.Polly@10.0.16",
+            "UID": "de234278f1b9d143"
+          },
+          "Version": "10.0.16",
+          "Relationship": "direct",
+          "DependsOn": [
+            "Polly.Extensions.Http/3.0.0",
+            "Polly/7.2.4"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1565,
+              "EndLine": 1571
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.Extensions.ML/2.0.0",
+          "Name": "Microsoft.Extensions.ML",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.Extensions.ML@2.0.0",
+            "UID": "7ccc72924655721e"
+          },
+          "Version": "2.0.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "Microsoft.ML/5.0.0"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1572,
+              "EndLine": 1578
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.ML/5.0.0",
+          "Name": "Microsoft.ML",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.ML@5.0.0",
+            "UID": "60830a3937532e4d"
+          },
+          "Version": "5.0.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "Microsoft.Bcl.AsyncInterfaces/9.0.4",
+            "Microsoft.ML.CpuMath/5.0.0",
+            "Microsoft.ML.DataView/5.0.0",
+            "Newtonsoft.Json/13.0.4",
+            "System.CodeDom/9.0.4",
+            "System.Numerics.Tensors/9.0.4"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1649,
+              "EndLine": 1655
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.ML.Recommender/0.23.0",
+          "Name": "Microsoft.ML.Recommender",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.ML.Recommender@0.23.0",
+            "UID": "bff09b0bcb3a92dc"
+          },
+          "Version": "0.23.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "Microsoft.Bcl.AsyncInterfaces/9.0.4",
+            "Microsoft.ML/5.0.0",
+            "Newtonsoft.Json/13.0.4",
+            "System.CodeDom/9.0.4",
+            "System.Numerics.Tensors/9.0.4"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1677,
+              "EndLine": 1683
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.ML.TimeSeries/5.0.0",
+          "Name": "Microsoft.ML.TimeSeries",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.ML.TimeSeries@5.0.0",
+            "UID": "7636c8e31495f73a"
+          },
+          "Version": "5.0.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "Microsoft.Bcl.AsyncInterfaces/9.0.4",
+            "Microsoft.ML.Mkl.Redist/5.0.0",
+            "Microsoft.ML/5.0.0",
+            "Newtonsoft.Json/13.0.4",
+            "System.CodeDom/9.0.4",
+            "System.Numerics.Tensors/9.0.4"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1684,
+              "EndLine": 1690
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "OpenAI/2.8.0",
+          "Name": "OpenAI",
+          "Identifier": {
+            "PURL": "pkg:nuget/OpenAI@2.8.0",
+            "UID": "a1a57ed66267eaa9"
+          },
+          "Version": "2.8.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "System.ClientModel/1.8.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1726,
+              "EndLine": 1732
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "OpenTelemetry.Exporter.OpenTelemetryProtocol/1.15.3",
+          "Name": "OpenTelemetry.Exporter.OpenTelemetryProtocol",
+          "Identifier": {
+            "PURL": "pkg:nuget/OpenTelemetry.Exporter.OpenTelemetryProtocol@1.15.3",
+            "UID": "fa8bb3fc0d94a1ed"
+          },
+          "Version": "1.15.3",
+          "Relationship": "direct",
+          "DependsOn": [
+            "OpenTelemetry/1.15.3"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1754,
+              "EndLine": 1760
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "OpenTelemetry.Extensions.Hosting/1.15.3",
+          "Name": "OpenTelemetry.Extensions.Hosting",
+          "Identifier": {
+            "PURL": "pkg:nuget/OpenTelemetry.Extensions.Hosting@1.15.3",
+            "UID": "fa73689327185fcb"
+          },
+          "Version": "1.15.3",
+          "Relationship": "direct",
+          "DependsOn": [
+            "OpenTelemetry/1.15.3"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1761,
+              "EndLine": 1767
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "OpenTelemetry.Instrumentation.AspNetCore/1.15.0",
+          "Name": "OpenTelemetry.Instrumentation.AspNetCore",
+          "Identifier": {
+            "PURL": "pkg:nuget/OpenTelemetry.Instrumentation.AspNetCore@1.15.0",
+            "UID": "cd6f24b8f2d7e538"
+          },
+          "Version": "1.15.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "OpenTelemetry.Api.ProviderBuilderExtensions/1.15.3"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1768,
+              "EndLine": 1774
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "OpenTelemetry.Instrumentation.Http/1.15.0",
+          "Name": "OpenTelemetry.Instrumentation.Http",
+          "Identifier": {
+            "PURL": "pkg:nuget/OpenTelemetry.Instrumentation.Http@1.15.0",
+            "UID": "c247a90e274a5db1"
+          },
+          "Version": "1.15.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "OpenTelemetry.Api.ProviderBuilderExtensions/1.15.3"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1775,
+              "EndLine": 1781
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "RabbitMQ.Client/7.2.1",
+          "Name": "RabbitMQ.Client",
+          "Identifier": {
+            "PURL": "pkg:nuget/RabbitMQ.Client@7.2.1",
+            "UID": "9b6f00ba845e87e7"
+          },
+          "Version": "7.2.1",
+          "Relationship": "direct",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1810,
+              "EndLine": 1816
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "YamlDotNet/16.3.0",
+          "Name": "YamlDotNet",
+          "Identifier": {
+            "PURL": "pkg:nuget/YamlDotNet@16.3.0",
+            "UID": "1963118e27009f83"
+          },
+          "Version": "16.3.0",
+          "Relationship": "direct",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1929,
+              "EndLine": 1935
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "prometheus-net.AspNetCore/8.2.1",
+          "Name": "prometheus-net.AspNetCore",
+          "Identifier": {
+            "PURL": "pkg:nuget/prometheus-net.AspNetCore@8.2.1",
+            "UID": "c5a263d6a5c4764"
+          },
+          "Version": "8.2.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "prometheus-net/8.2.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1803,
+              "EndLine": 1809
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "AngleSharp/0.17.1",
+          "Name": "AngleSharp",
+          "Identifier": {
+            "PURL": "pkg:nuget/AngleSharp@0.17.1",
+            "UID": "3330cbe53b6e8f44"
+          },
+          "Version": "0.17.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1355,
+              "EndLine": 1361
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "AngleSharp.Css/0.17.0",
+          "Name": "AngleSharp.Css",
+          "Identifier": {
+            "PURL": "pkg:nuget/AngleSharp.Css@0.17.0",
+            "UID": "2ec6a25323f57d04"
+          },
+          "Version": "0.17.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "AngleSharp/0.17.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1362,
+              "EndLine": 1368
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Asp.Versioning.Abstractions/8.1.0",
+          "Name": "Asp.Versioning.Abstractions",
+          "Identifier": {
+            "PURL": "pkg:nuget/Asp.Versioning.Abstractions@8.1.0",
+            "UID": "b8a88abc684e737b"
+          },
+          "Version": "8.1.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1369,
+              "EndLine": 1375
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Asp.Versioning.Http/8.1.1",
+          "Name": "Asp.Versioning.Http",
+          "Identifier": {
+            "PURL": "pkg:nuget/Asp.Versioning.Http@8.1.1",
+            "UID": "7964783431de8dc7"
+          },
+          "Version": "8.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "Asp.Versioning.Abstractions/8.1.0"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1376,
+              "EndLine": 1382
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Azure.Core/1.50.0",
+          "Name": "Azure.Core",
+          "Identifier": {
+            "PURL": "pkg:nuget/Azure.Core@1.50.0",
+            "UID": "a11dc2d490f8add4"
+          },
+          "Version": "1.50.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "Microsoft.Bcl.AsyncInterfaces/9.0.4",
+            "System.ClientModel/1.8.1",
+            "System.Memory.Data/8.0.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1397,
+              "EndLine": 1403
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Azure.Identity/1.17.1",
+          "Name": "Azure.Identity",
+          "Identifier": {
+            "PURL": "pkg:nuget/Azure.Identity@1.17.1",
+            "UID": "fd9a52370c99422a"
+          },
+          "Version": "1.17.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "Azure.Core/1.50.0",
+            "Microsoft.Identity.Client.Extensions.Msal/4.78.0",
+            "Microsoft.Identity.Client/4.84.2"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1404,
+              "EndLine": 1410
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "BouncyCastle.Cryptography/2.6.2",
+          "Name": "BouncyCastle.Cryptography",
+          "Identifier": {
+            "PURL": "pkg:nuget/BouncyCastle.Cryptography@2.6.2",
+            "UID": "c91056e99efb954d"
+          },
+          "Version": "2.6.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1411,
+              "EndLine": 1417
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "HtmlSanitizer/9.0.967",
+          "Name": "HtmlSanitizer",
+          "Identifier": {
+            "PURL": "pkg:nuget/HtmlSanitizer@9.0.967",
+            "UID": "ab8cc12f017cf60b"
+          },
+          "Version": "9.0.967",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "AngleSharp.Css/0.17.0",
+            "AngleSharp/0.17.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1446,
+              "EndLine": 1452
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.Bcl.AsyncInterfaces/9.0.4",
+          "Name": "Microsoft.Bcl.AsyncInterfaces",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.Bcl.AsyncInterfaces@9.0.4",
+            "UID": "fec9265973b61a0e"
+          },
+          "Version": "9.0.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1481,
+              "EndLine": 1487
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.Data.SqlClient/6.1.8",
+          "Name": "Microsoft.Data.SqlClient",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.Data.SqlClient@6.1.8",
+            "UID": "2301b2f883214a23"
+          },
+          "Version": "6.1.8",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "Azure.Core/1.50.0",
+            "Azure.Identity/1.17.1",
+            "Microsoft.Data.SqlClient.SNI.runtime/6.0.3",
+            "Microsoft.Identity.Client.Broker/4.84.2",
+            "Microsoft.Identity.Client/4.84.2",
+            "Microsoft.IdentityModel.JsonWebTokens/7.7.1",
+            "Microsoft.IdentityModel.Protocols.OpenIdConnect/7.7.1",
+            "Microsoft.SqlServer.Server/1.0.0",
+            "System.Configuration.ConfigurationManager/9.0.21",
+            "System.IdentityModel.Tokens.Jwt/7.7.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1488,
+              "EndLine": 1494
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.Data.SqlClient.SNI.runtime/6.0.3",
+          "Name": "Microsoft.Data.SqlClient.SNI.runtime",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.Data.SqlClient.SNI.runtime@6.0.3",
+            "UID": "df1828bf6f80b5e5"
+          },
+          "Version": "6.0.3",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1495,
+              "EndLine": 1501
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.Data.Sqlite.Core/10.0.16",
+          "Name": "Microsoft.Data.Sqlite.Core",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.Data.Sqlite.Core@10.0.16",
+            "UID": "1606e0b2deae6314"
+          },
+          "Version": "10.0.16",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "SQLitePCLRaw.core/2.1.14"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1502,
+              "EndLine": 1508
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.EntityFrameworkCore.Abstractions/10.0.16",
+          "Name": "Microsoft.EntityFrameworkCore.Abstractions",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.EntityFrameworkCore.Abstractions@10.0.16",
+            "UID": "3e0e6422276f56e"
+          },
+          "Version": "10.0.16",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1516,
+              "EndLine": 1522
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.EntityFrameworkCore.Relational/10.0.16",
+          "Name": "Microsoft.EntityFrameworkCore.Relational",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.EntityFrameworkCore.Relational@10.0.16",
+            "UID": "8db1f4a1a5673ed6"
+          },
+          "Version": "10.0.16",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "Microsoft.EntityFrameworkCore/10.0.16"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1530,
+              "EndLine": 1536
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.EntityFrameworkCore.Sqlite.Core/10.0.16",
+          "Name": "Microsoft.EntityFrameworkCore.Sqlite.Core",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.EntityFrameworkCore.Sqlite.Core@10.0.16",
+            "UID": "218fef905604cec4"
+          },
+          "Version": "10.0.16",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "Microsoft.Data.Sqlite.Core/10.0.16",
+            "Microsoft.EntityFrameworkCore.Relational/10.0.16",
+            "Microsoft.Extensions.DependencyModel/10.0.16",
+            "SQLitePCLRaw.core/2.1.14"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1544,
+              "EndLine": 1550
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.Extensions.DependencyModel/10.0.16",
+          "Name": "Microsoft.Extensions.DependencyModel",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.Extensions.DependencyModel@10.0.16",
+            "UID": "ac925820b98f75fd"
+          },
+          "Version": "10.0.16",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1558,
+              "EndLine": 1564
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.Identity.Client/4.84.2",
+          "Name": "Microsoft.Identity.Client",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.Identity.Client@4.84.2",
+            "UID": "d4152eb056becab6"
+          },
+          "Version": "4.84.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "Microsoft.IdentityModel.Abstractions/8.14.0"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1579,
+              "EndLine": 1585
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.Identity.Client.Broker/4.84.2",
+          "Name": "Microsoft.Identity.Client.Broker",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.Identity.Client.Broker@4.84.2",
+            "UID": "771eac00d7c807dc"
+          },
+          "Version": "4.84.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "Microsoft.Identity.Client.NativeInterop/0.20.6",
+            "Microsoft.Identity.Client/4.84.2"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1586,
+              "EndLine": 1592
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.Identity.Client.Extensions.Msal/4.78.0",
+          "Name": "Microsoft.Identity.Client.Extensions.Msal",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.Identity.Client.Extensions.Msal@4.78.0",
+            "UID": "c10476c94a511bdc"
+          },
+          "Version": "4.78.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "Microsoft.Identity.Client/4.84.2",
+            "System.Security.Cryptography.ProtectedData/9.0.21"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1593,
+              "EndLine": 1599
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.Identity.Client.NativeInterop/0.20.6",
+          "Name": "Microsoft.Identity.Client.NativeInterop",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.Identity.Client.NativeInterop@0.20.6",
+            "UID": "3bbca93167b341c0"
+          },
+          "Version": "0.20.6",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1600,
+              "EndLine": 1606
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.IdentityModel.Abstractions/8.14.0",
+          "Name": "Microsoft.IdentityModel.Abstractions",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.IdentityModel.Abstractions@8.14.0",
+            "UID": "c3f91436e8228c43"
+          },
+          "Version": "8.14.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1607,
+              "EndLine": 1613
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.IdentityModel.JsonWebTokens/7.7.1",
+          "Name": "Microsoft.IdentityModel.JsonWebTokens",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.IdentityModel.JsonWebTokens@7.7.1",
+            "UID": "da5e2695d9f7b345"
+          },
+          "Version": "7.7.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "Microsoft.IdentityModel.Tokens/7.7.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1614,
+              "EndLine": 1620
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.IdentityModel.Logging/7.7.1",
+          "Name": "Microsoft.IdentityModel.Logging",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.IdentityModel.Logging@7.7.1",
+            "UID": "96e74c54dcc804f8"
+          },
+          "Version": "7.7.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "Microsoft.IdentityModel.Abstractions/8.14.0"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1621,
+              "EndLine": 1627
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.IdentityModel.Protocols/7.7.1",
+          "Name": "Microsoft.IdentityModel.Protocols",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.IdentityModel.Protocols@7.7.1",
+            "UID": "23a2d0a137975190"
+          },
+          "Version": "7.7.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "Microsoft.IdentityModel.Tokens/7.7.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1628,
+              "EndLine": 1634
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.IdentityModel.Protocols.OpenIdConnect/7.7.1",
+          "Name": "Microsoft.IdentityModel.Protocols.OpenIdConnect",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.IdentityModel.Protocols.OpenIdConnect@7.7.1",
+            "UID": "d5035485332c3453"
+          },
+          "Version": "7.7.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "Microsoft.IdentityModel.Protocols/7.7.1",
+            "System.IdentityModel.Tokens.Jwt/7.7.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1635,
+              "EndLine": 1641
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.IdentityModel.Tokens/7.7.1",
+          "Name": "Microsoft.IdentityModel.Tokens",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.IdentityModel.Tokens@7.7.1",
+            "UID": "7cf5ac0f6f192df0"
+          },
+          "Version": "7.7.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "Microsoft.IdentityModel.Logging/7.7.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1642,
+              "EndLine": 1648
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.ML.CpuMath/5.0.0",
+          "Name": "Microsoft.ML.CpuMath",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.ML.CpuMath@5.0.0",
+            "UID": "49fb1378f56ec15a"
+          },
+          "Version": "5.0.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "System.Numerics.Tensors/9.0.4"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1656,
+              "EndLine": 1662
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.ML.DataView/5.0.0",
+          "Name": "Microsoft.ML.DataView",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.ML.DataView@5.0.0",
+            "UID": "811743a5fea27eeb"
+          },
+          "Version": "5.0.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1663,
+              "EndLine": 1669
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.ML.Mkl.Redist/5.0.0",
+          "Name": "Microsoft.ML.Mkl.Redist",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.ML.Mkl.Redist@5.0.0",
+            "UID": "579d6fe1af122afe"
+          },
+          "Version": "5.0.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1670,
+              "EndLine": 1676
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.OpenApi/1.6.14",
+          "Name": "Microsoft.OpenApi",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.OpenApi@1.6.14",
+            "UID": "2a57b00b95eda812"
+          },
+          "Version": "1.6.14",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1691,
+              "EndLine": 1697
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.SqlServer.Server/1.0.0",
+          "Name": "Microsoft.SqlServer.Server",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.SqlServer.Server@1.0.0",
+            "UID": "10b53a6082aaec66"
+          },
+          "Version": "1.0.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1698,
+              "EndLine": 1704
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "MimeKit/4.16.0",
+          "Name": "MimeKit",
+          "Identifier": {
+            "PURL": "pkg:nuget/MimeKit@4.16.0",
+            "UID": "74db9d1f44869c12"
+          },
+          "Version": "4.16.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "BouncyCastle.Cryptography/2.6.2"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1705,
+              "EndLine": 1711
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "NUglify/1.21.15",
+          "Name": "NUglify",
+          "Identifier": {
+            "PURL": "pkg:nuget/NUglify@1.21.15",
+            "UID": "f61a48ebb626cf23"
+          },
+          "Version": "1.21.15",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1719,
+              "EndLine": 1725
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Newtonsoft.Json/13.0.4",
+          "Name": "Newtonsoft.Json",
+          "Identifier": {
+            "PURL": "pkg:nuget/Newtonsoft.Json@13.0.4",
+            "UID": "fb0fd64211d261ee"
+          },
+          "Version": "13.0.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1712,
+              "EndLine": 1718
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "OpenTelemetry/1.15.3",
+          "Name": "OpenTelemetry",
+          "Identifier": {
+            "PURL": "pkg:nuget/OpenTelemetry@1.15.3",
+            "UID": "64dcc4c9681d5a11"
+          },
+          "Version": "1.15.3",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "OpenTelemetry.Api.ProviderBuilderExtensions/1.15.3"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1733,
+              "EndLine": 1739
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "OpenTelemetry.Api/1.15.3",
+          "Name": "OpenTelemetry.Api",
+          "Identifier": {
+            "PURL": "pkg:nuget/OpenTelemetry.Api@1.15.3",
+            "UID": "f21e6a406cd97c19"
+          },
+          "Version": "1.15.3",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1740,
+              "EndLine": 1746
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "OpenTelemetry.Api.ProviderBuilderExtensions/1.15.3",
+          "Name": "OpenTelemetry.Api.ProviderBuilderExtensions",
+          "Identifier": {
+            "PURL": "pkg:nuget/OpenTelemetry.Api.ProviderBuilderExtensions@1.15.3",
+            "UID": "2da74def034ebac7"
+          },
+          "Version": "1.15.3",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "OpenTelemetry.Api/1.15.3"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1747,
+              "EndLine": 1753
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Polly/7.2.4",
+          "Name": "Polly",
+          "Identifier": {
+            "PURL": "pkg:nuget/Polly@7.2.4",
+            "UID": "1560bbc8b17455de"
+          },
+          "Version": "7.2.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1782,
+              "EndLine": 1788
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Polly.Extensions.Http/3.0.0",
+          "Name": "Polly.Extensions.Http",
+          "Identifier": {
+            "PURL": "pkg:nuget/Polly.Extensions.Http@3.0.0",
+            "UID": "d5523dc4486e42b4"
+          },
+          "Version": "3.0.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "Polly/7.2.4"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1789,
+              "EndLine": 1795
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "SQLitePCLRaw.bundle_e_sqlite3/2.1.14",
+          "Name": "SQLitePCLRaw.bundle_e_sqlite3",
+          "Identifier": {
+            "PURL": "pkg:nuget/SQLitePCLRaw.bundle_e_sqlite3@2.1.14",
+            "UID": "723a187793c0e77"
+          },
+          "Version": "2.1.14",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "SQLitePCLRaw.lib.e_sqlite3/2.1.14",
+            "SQLitePCLRaw.provider.e_sqlite3/2.1.14"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1824,
+              "EndLine": 1830
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "SQLitePCLRaw.core/2.1.14",
+          "Name": "SQLitePCLRaw.core",
+          "Identifier": {
+            "PURL": "pkg:nuget/SQLitePCLRaw.core@2.1.14",
+            "UID": "36ce3481da9e4b01"
+          },
+          "Version": "2.1.14",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1831,
+              "EndLine": 1837
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "SQLitePCLRaw.lib.e_sqlite3/2.1.14",
+          "Name": "SQLitePCLRaw.lib.e_sqlite3",
+          "Identifier": {
+            "PURL": "pkg:nuget/SQLitePCLRaw.lib.e_sqlite3@2.1.14",
+            "UID": "d4d52bdb9f0b674e"
+          },
+          "Version": "2.1.14",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1838,
+              "EndLine": 1844
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "SQLitePCLRaw.provider.e_sqlite3/2.1.14",
+          "Name": "SQLitePCLRaw.provider.e_sqlite3",
+          "Identifier": {
+            "PURL": "pkg:nuget/SQLitePCLRaw.provider.e_sqlite3@2.1.14",
+            "UID": "ed23f5da05c6d41c"
+          },
+          "Version": "2.1.14",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "SQLitePCLRaw.core/2.1.14"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1845,
+              "EndLine": 1851
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Sprache/2.3.1",
+          "Name": "Sprache",
+          "Identifier": {
+            "PURL": "pkg:nuget/Sprache@2.3.1",
+            "UID": "bd8a10814efe1bca"
+          },
+          "Version": "2.3.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1817,
+              "EndLine": 1823
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Swashbuckle.AspNetCore.Swagger/6.6.2",
+          "Name": "Swashbuckle.AspNetCore.Swagger",
+          "Identifier": {
+            "PURL": "pkg:nuget/Swashbuckle.AspNetCore.Swagger@6.6.2",
+            "UID": "3a79e23f876040c3"
+          },
+          "Version": "6.6.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "Microsoft.OpenApi/1.6.14"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1859,
+              "EndLine": 1865
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Swashbuckle.AspNetCore.SwaggerGen/6.6.2",
+          "Name": "Swashbuckle.AspNetCore.SwaggerGen",
+          "Identifier": {
+            "PURL": "pkg:nuget/Swashbuckle.AspNetCore.SwaggerGen@6.6.2",
+            "UID": "5028729faba63e49"
+          },
+          "Version": "6.6.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "Swashbuckle.AspNetCore.Swagger/6.6.2"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1866,
+              "EndLine": 1872
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Swashbuckle.AspNetCore.SwaggerUI/6.6.2",
+          "Name": "Swashbuckle.AspNetCore.SwaggerUI",
+          "Identifier": {
+            "PURL": "pkg:nuget/Swashbuckle.AspNetCore.SwaggerUI@6.6.2",
+            "UID": "7023f177d1b8afe4"
+          },
+          "Version": "6.6.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1873,
+              "EndLine": 1879
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "System.ClientModel/1.8.1",
+          "Name": "System.ClientModel",
+          "Identifier": {
+            "PURL": "pkg:nuget/System.ClientModel@1.8.1",
+            "UID": "fd87a9274b7cf045"
+          },
+          "Version": "1.8.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "System.Memory.Data/8.0.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1880,
+              "EndLine": 1886
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "System.CodeDom/9.0.4",
+          "Name": "System.CodeDom",
+          "Identifier": {
+            "PURL": "pkg:nuget/System.CodeDom@9.0.4",
+            "UID": "171406e2113dcb02"
+          },
+          "Version": "9.0.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1887,
+              "EndLine": 1893
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "System.Configuration.ConfigurationManager/9.0.21",
+          "Name": "System.Configuration.ConfigurationManager",
+          "Identifier": {
+            "PURL": "pkg:nuget/System.Configuration.ConfigurationManager@9.0.21",
+            "UID": "eaa84cc61d3a52d9"
+          },
+          "Version": "9.0.21",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "System.Security.Cryptography.ProtectedData/9.0.21"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1894,
+              "EndLine": 1900
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "System.IdentityModel.Tokens.Jwt/7.7.1",
+          "Name": "System.IdentityModel.Tokens.Jwt",
+          "Identifier": {
+            "PURL": "pkg:nuget/System.IdentityModel.Tokens.Jwt@7.7.1",
+            "UID": "b415c9d661168ca7"
+          },
+          "Version": "7.7.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "Microsoft.IdentityModel.JsonWebTokens/7.7.1",
+            "Microsoft.IdentityModel.Tokens/7.7.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1901,
+              "EndLine": 1907
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "System.Memory.Data/8.0.1",
+          "Name": "System.Memory.Data",
+          "Identifier": {
+            "PURL": "pkg:nuget/System.Memory.Data@8.0.1",
+            "UID": "f7807af4b7170e2d"
+          },
+          "Version": "8.0.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1908,
+              "EndLine": 1914
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "System.Numerics.Tensors/9.0.4",
+          "Name": "System.Numerics.Tensors",
+          "Identifier": {
+            "PURL": "pkg:nuget/System.Numerics.Tensors@9.0.4",
+            "UID": "96d4caedfb3430ab"
+          },
+          "Version": "9.0.4",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1915,
+              "EndLine": 1921
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "System.Security.Cryptography.ProtectedData/9.0.21",
+          "Name": "System.Security.Cryptography.ProtectedData",
+          "Identifier": {
+            "PURL": "pkg:nuget/System.Security.Cryptography.ProtectedData@9.0.21",
+            "UID": "a6207a1033437b7c"
+          },
+          "Version": "9.0.21",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1922,
+              "EndLine": 1928
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "prometheus-net/8.2.1",
+          "Name": "prometheus-net",
+          "Identifier": {
+            "PURL": "pkg:nuget/prometheus-net@8.2.1",
+            "UID": "27ca18f8a563c7f7"
+          },
+          "Version": "8.2.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 1796,
+              "EndLine": 1802
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        }
+      ]
+    },
+    {
+      "Target": "app/healthcheck/healthcheck.deps.json",
+      "Class": "lang-pkgs",
+      "Type": "dotnet-core",
+      "Packages": [
+        {
+          "ID": "healthcheck/1.0.0",
+          "Name": "healthcheck",
+          "Identifier": {
+            "PURL": "pkg:nuget/healthcheck@1.0.0",
+            "UID": "5b53a4d4c03da62"
+          },
+          "Version": "1.0.0",
+          "Relationship": "root",
+          "Layer": {
+            "Digest": "sha256:5e74e119558d5062f258236f5d78c0877b17143676bb71de13b81657743af77d",
+            "DiffID": "sha256:679d1fcf27c5cbc76c2d22d06628b0067136567add5778a4eb3cefed27df477a"
+          },
+          "Locations": [
+            {
+              "StartLine": 17,
+              "EndLine": 21
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        }
+      ]
+    },
+    {
+      "Target": "usr/share/dotnet/shared/Microsoft.AspNetCore.App/10.0.16/Microsoft.AspNetCore.App.deps.json",
+      "Class": "lang-pkgs",
+      "Type": "dotnet-core",
+      "Packages": [
+        {
+          "ID": "Microsoft.AspNetCore.App.Runtime.linux-arm64/10.0.16",
+          "Name": "Microsoft.AspNetCore.App.Runtime.linux-arm64",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.AspNetCore.App.Runtime.linux-arm64@10.0.16",
+            "UID": "35d772365ca24faf"
+          },
+          "Version": "10.0.16",
+          "Layer": {
+            "Digest": "sha256:9a986bbfefb648f3f4eae5cde85cd0e4779f39e365e457f71f96b8d40760ae2f",
+            "DiffID": "sha256:24a4cefc63d636ff4e36d0af5c3e0cf98e677a3958c98b9e1db045dee6e679d4"
+          },
+          "Locations": [
+            {
+              "StartLine": 581,
+              "EndLine": 586
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        }
+      ]
+    },
+    {
+      "Target": "usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/Microsoft.NETCore.App.deps.json",
+      "Class": "lang-pkgs",
+      "Type": "dotnet-core",
+      "Packages": [
+        {
+          "ID": "Microsoft.NETCore.App.Runtime.linux-arm64/10.0.16",
+          "Name": "Microsoft.NETCore.App.Runtime.linux-arm64",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.NETCore.App.Runtime.linux-arm64@10.0.16",
+            "UID": "aa82cbf3aca91388"
+          },
+          "Version": "10.0.16",
+          "Layer": {
+            "Digest": "sha256:52f7281474857ba8e59c833b61867d67351c24b835962adb2d8e4079ab94a1a4",
+            "DiffID": "sha256:ed1d711d80fefd70bf41ae0b229e8f6c026b12958653e70c254c428e27ef31ec"
+          },
+          "Locations": [
+            {
+              "StartLine": 749,
+              "EndLine": 754
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        }
+      ]
+    }
+  ]
+}

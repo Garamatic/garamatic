@@ -1,0 +1,3 @@
+# Intermediate build output: the HTML embeds every figure as base64 (~1.5 MB).
+# report.pdf and the sources are tracked; this file is rebuilt by build.sh.
+report.html

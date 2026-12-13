@@ -1,0 +1,109 @@
+Response header + gateway-status measurement against the live stack
+===================================================================
+Host:    macOS aarch64, Docker via colima
+Date:    2026-12-13T11:40-11:52Z
+Stack:   docker compose -f demo/docker-compose.yml --env-file .env
+Commit:  73e94c0 (meta-repo), working tree with the fixes described below
+
+This closes the two gaps left after the previous DAST wave:
+  * "ticket-masala response headers were never measured"
+  * DAST-06 "an unreachable upstream is reported as 500"
+
+Before the fixes
+----------------
+  ticket-masala:  Server: Kestrel                       (product banner)
+  portal:         Server: nginx/1.27.5                  (product + version)
+  agentic /tickets with an unknown id: 502 for every upstream error,
+      including an upstream 400 — i.e. "your id is malformed" was disguised
+      as "the gateway is broken".
+
+1. ticket-masala (:8085) response headers, after `AddServerHeader = false`
+-----------------------------------------------------------------------
+$ curl -sS -D - -o /dev/null http://127.0.0.1:8085/
+
+HTTP/1.1 302 Found
+Content-Length: 0
+Date: Sun, 13 Dec 2026 11:40:33 GMT
+Location: /Identity/Account/Login
+X-Correlation-Id: bdb2847e-5aa4-443e-9a36-81bb3fc1f17b
+Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'
+  'unsafe-eval' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com
+  https://unpkg.com https://code.jquery.com; style-src 'self' 'unsafe-inline'
+  https://cdn.jsdelivr.net https://fonts.googleapis.com https://cdnjs.cloudflare.com;
+  font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com;
+  img-src 'self' data: https:; connect-src 'self' http://localhost:3001;
+  frame-ancestors 'self'; form-action 'self'; base-uri 'self';
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+X-XSS-Protection: 1; mode=block
+Referrer-Policy: strict-origin-when-cross-origin
+Permissions-Policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(),
+  magnetometer=(), microphone=(), payment=(), usb=()
+
+Result: no Server header at all (was `Server: Kestrel`).
+Residue recorded, not hidden: this CSP allows 'unsafe-inline' and 'unsafe-eval'
+because the Razor views and the bundled JS depend on them. That is threat T-38
+in the register, and this measurement is its corroboration — not a new finding.
+
+2. portal (:8093) response headers, after `server_tokens off`
+-----------------------------------------------------------
+$ curl -sS -D - -o /dev/null http://127.0.0.1:8093/
+
+HTTP/1.1 200 OK
+Server: nginx
+Date: Sun, 13 Dec 2026 11:40:34 GMT
+Content-Type: text/html
+Content-Length: 1291
+X-Frame-Options: SAMEORIGIN
+X-Content-Type-Options: nosniff
+Referrer-Policy: strict-origin-when-cross-origin
+Content-Security-Policy: default-src 'self'; script-src 'self';
+  style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
+  font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:;
+  connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self';
+Permissions-Policy: camera=(), microphone=(), geolocation=()
+Strict-Transport-Security: max-age=31536000; includeSubDomains
+
+Result: `Server: nginx` (version removed). All five security headers present.
+
+3. Gateway status mapping (DAST-06), measured end to end
+-------------------------------------------------------
+agentic-service (:3001) -> ticket-masala (:8085), valid Bearer key.
+
+  request                                    upstream   agentic   expected
+  GET /tickets/T-DOES-NOT-EXIST              400        400       400
+  GET /tickets/00000000-...-000000000001     404        404       404
+  GET /tickets/<existing id>                 200        200       200
+  GET /tickets  (ticket-masala stopped)      —          503       503
+
+  and by unit test (5xx cannot be induced live without breaking the upstream):
+
+  upstream 500  -> 502   upstream 401 -> 502   generic internal error -> 500
+
+Interpretation: a 4xx produced by the caller's own input is no longer
+disguised as a gateway fault, an unreachable dependency answers "try later"
+(503) rather than "you sent a bad request", and a genuine bug in our own code
+still reports 500. ZAP alert 90022 keyed on the 500 status line; that status is
+now reserved for real internal errors.
+
+4. Commands to reproduce
+-----------------------
+  docker compose -f demo/docker-compose.yml --env-file .env up -d portal \
+      agentic-service ticket-masala
+  KEY=$(grep -E '^AGENTIC_API_KEY=' .env | cut -d= -f2)
+  curl -sS -D - -o /dev/null http://127.0.0.1:8085/
+  curl -sS -D - -o /dev/null http://127.0.0.1:8093/
+  curl -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $KEY" \
+      http://127.0.0.1:3001/tickets/T-DOES-NOT-EXIST
+  docker stop garamatic_demo_ticket_masala
+  curl -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $KEY" \
+      http://127.0.0.1:3001/tickets        # 503
+  docker start garamatic_demo_ticket_masala
+
+Unit tests pinning the same contract:
+  agentic-service/tests/test_api.py::TestErrorHandling
+    test_upstream_error_status_returns_502
+    test_upstream_bad_request_stays_400
+    test_upstream_unauthorized_is_a_gateway_fault
+    test_unreachable_upstream_returns_503
+    test_undeclared_upstream_failure_still_500

@@ -1,0 +1,49 @@
+# ZAP Automation Framework — ACTIVE scan of the *authenticated staff surface*.
+#
+# This is the scan the baseline and the unauthenticated active pass could not do.
+# ZAP's own authentication failed twice against ticket-masala (a `replacer` job only
+# replaces a header that is already present, and the form job needs the antiforgery
+# field substituted from the login page), so the session is injected on the wire by
+# ../dast/auth-proxy.py instead: ZAP scans `dast-authproxy`, the proxy adds the
+# `Cookie` header to every upstream request. Nothing about ZAP's auth machinery is
+# trusted here, and the cookie never reaches the scan output.
+#
+# Report paths stay relative to /zap/wrk: the scripts prefix that directory
+# themselves, so an absolute path becomes /zap/wrk/zap/wrk/... and the report job
+# fails with NoSuchFileException.
+env:
+  contexts:
+    - name: staff
+      urls:
+        - "http://dast-authproxy:8080"
+      includePaths:
+        - "http://dast-authproxy:8080.*"
+  parameters:
+    failOnError: false
+    progressToStdout: true
+jobs:
+  - type: spider
+    parameters:
+      context: staff
+      url: "http://dast-authproxy:8080"
+      maxDuration: 4
+      maxDepth: 6
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+  - type: activeScan
+    parameters:
+      context: staff
+      maxRuleDurationInMins: 2
+      maxScanDurationInMins: 12
+      delayInMs: 50
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: /zap/wrk
+      reportFile: zap-staff-active
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/wrk
+      reportFile: zap-staff-active

@@ -1,0 +1,50 @@
+# OWASP ZAP Automation Framework plan — agentic-service REST API (DAST).
+# Target: local throwaway agentic-service on 127.0.0.1 (see run-dast.sh).
+# Variables substituted by ZAP: TARGET, OUT_DIR.
+#
+# Pass 2 — authenticated active scan. run-dast.sh sets ZAP_AUTH_HEADER_VALUE
+# ("Bearer <key>") and ZAP_AUTH_HEADER_SITE, which makes ZAP add the header to
+# every request to the target. run-dast.sh then measures the share of non-401
+# responses to prove the scan really got past authentication.
+env:
+  contexts:
+    - name: agentic-api
+      urls:
+        - ${TARGET}
+      includePaths:
+        - ${TARGET}.*
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    progressToStdout: true
+
+jobs:
+  - type: openapi
+    parameters:
+      apiUrl: ${TARGET}/openapi.json
+      targetUrl: ${TARGET}
+      context: agentic-api
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 2
+  - type: activeScan
+    parameters:
+      context: agentic-api
+      maxRuleDurationInMins: 1
+      maxScanDurationInMins: 10
+      threadPerHost: 4
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 2
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: ${OUT_DIR}
+      reportFile: zap-report.html
+      reportTitle: agentic-service DAST — OWASP ZAP 2.17.1 (authenticated)
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: ${OUT_DIR}
+      reportFile: zap-report.json
+      reportTitle: agentic-service DAST — OWASP ZAP 2.17.1 (authenticated)

@@ -1,0 +1,46 @@
+# ZAP Automation Framework — ACTIVE (attack) scan.
+#
+# Why this file exists: `zap-full-scan.py` exited at its `pre_exit` hook without
+# writing reports on this host (no summary line, no files), reproducibly, while
+# `zap-baseline.py` wrote them fine. The automation framework lets us state the
+# active-scan job explicitly and generate the report as a job, which works.
+#
+# Report paths are relative to /zap/wrk on purpose: the scripts prefix that
+# directory themselves, so an absolute path becomes /zap/wrk/zap/wrk/... and the
+# report job fails with NoSuchFileException.
+env:
+  contexts:
+    - name: target
+      urls:
+        - "http://portal:8080"
+      includePaths:
+        - "http://portal:8080.*"
+  parameters:
+    failOnError: false
+    progressToStdout: true
+jobs:
+  - type: spider
+    parameters:
+      context: target
+      url: "http://portal:8080"
+      maxDuration: 2
+      maxDepth: 8
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+  - type: activeScan
+    parameters:
+      context: target
+      maxRuleDurationInMins: 2
+      maxScanDurationInMins: 14
+      delayInMs: 30
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: /zap/wrk
+      reportFile: zap-active
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/wrk
+      reportFile: zap-active

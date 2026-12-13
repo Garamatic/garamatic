@@ -1,0 +1,19 @@
+DAST targeted checks against http://127.0.0.1:3001
+
+PASS  D-01  all 15 protected operations reject a missing key (401)                      all 401
+PASS  D-02  all protected operations reject a wrong key (401)                           all 401
+PASS  D-03  valid key passes auth (non-401; 5xx = backend intentionally unreachable)    500
+INFO  D-04  routes reachable without a key                                              /health=200, /metrics=200, /docs=200, /openapi.json=200
+FAIL  D-05  Prometheus /metrics is not public (should be scrape-network only)           /metrics=200 without a key
+FAIL  D-06  API docs/schema not public in production                                    /docs and /openapi.json served without a key
+PASS  D-07  foreign origin is not granted CORS access                                   Access-Control-Allow-Origin=None
+FAIL  D-08  baseline security headers present on API responses                          missing: x-content-type-options, x-frame-options, content-security-policy, cache-control
+FAIL  D-09  Server header does not disclose implementation                              Server='uvicorn'
+PASS  D-10  non-allowlisted model override is rejected (AI-07)                          400 {"detail":{"error":"Model override is not allowed","request_id":"ea55441735bc4ec
+PASS  D-11  oversized chat message rejected (max 2000)                                  422
+PASS  D-12  stream errors do not leak internals (AI-09)                                 200; body: 'event: error\ndata: {"error": "Agent failed", "request_id": "8a9f2e958d0c4741b5bf662914e25a'
+PASS  D-13  REST errors do not leak internals                                           500; body: '{"detail":{"error":"Failed to process request","request_id":"a5f58bf9d7a94397b3ec988aac6c0'
+FAIL  D-14  client X-Request-ID is validated before being echoed / logged               echoed='<script>alert(1)</script>'
+INFO  D-15  approver identity comes from a client header (spoofable by any key holder)  404; X-Approver-Id accepted as-is when the id exists
+
+pass=8 fail=5 info=2

@@ -1,0 +1,6 @@
+ZAP 2.17.1 — 1 alert types
+
+RISK (CONFIDENCE)          PLUGIN  CWE     N  ALERT
+Low (Medium)               10021   693     3  X-Content-Type-Options Header Missing
+
+by risk: high=0, medium=0, low=1, info=0

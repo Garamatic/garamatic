@@ -1,0 +1,111 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.77.0"
+  },
+  "ReportID": "01a26f61-e32f-73b5-8609-3cc0d8594db6",
+  "CreatedAt": "2026-12-13T13:30:15.855245+01:00",
+  "ArtifactID": "sha256:ad301b5f654640427eb8a879b5030781885877794d4d597636195c4ef7df45ce",
+  "ArtifactName": "/Users/juanbenjumea/projects/EHB/archive/garamatic",
+  "ArtifactType": "repository",
+  "Metadata": {
+    "RepoURL": "git@github.com:Garamatic/garamatic.git",
+    "Branch": "main",
+    "Commit": "73e94c0eacd5215fb56d6aaeb45b804339a0d9ed",
+    "CommitMsg": "chore: add coding conventions section",
+    "Author": "Juan Benjumea \u003cbenjumeamoreno@gmail.com\u003e",
+    "Committer": "Juan Benjumea \u003cbenjumeamoreno@gmail.com\u003e"
+  },
+  "Results": [
+    {
+      "Target": "agentic-service/Dockerfile",
+      "Class": "config",
+      "Type": "dockerfile",
+      "MisconfSummary": {
+        "Successes": 24,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "demo/seeding/Dockerfile",
+      "Class": "config",
+      "Type": "dockerfile",
+      "MisconfSummary": {
+        "Successes": 24,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "garamatic-web/Dockerfile",
+      "Class": "config",
+      "Type": "dockerfile",
+      "MisconfSummary": {
+        "Successes": 24,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "integration-tests/docker/test-runner.Dockerfile",
+      "Class": "config",
+      "Type": "dockerfile",
+      "MisconfSummary": {
+        "Successes": 24,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "mailing-service/Dockerfile",
+      "Class": "config",
+      "Type": "dockerfile",
+      "MisconfSummary": {
+        "Successes": 24,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "masala-web/Dockerfile",
+      "Class": "config",
+      "Type": "dockerfile",
+      "MisconfSummary": {
+        "Successes": 24,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "odoo-integration/Dockerfile",
+      "Class": "config",
+      "Type": "dockerfile",
+      "MisconfSummary": {
+        "Successes": 24,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "portal/Dockerfile",
+      "Class": "config",
+      "Type": "dockerfile",
+      "MisconfSummary": {
+        "Successes": 24,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "ticket-masala/Dockerfile",
+      "Class": "config",
+      "Type": "dockerfile",
+      "MisconfSummary": {
+        "Successes": 24,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "ticket-masala/src/GatekeeperApi/Dockerfile",
+      "Class": "config",
+      "Type": "dockerfile",
+      "MisconfSummary": {
+        "Successes": 24,
+        "Failures": 0
+      }
+    }
+  ]
+}

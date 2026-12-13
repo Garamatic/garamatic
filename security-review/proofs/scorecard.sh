@@ -1,0 +1,732 @@
+#!/usr/bin/env bash
+# Security scorecard for the Garamatic stack.
+#
+# One row per finding in ../findings-register.md. Each row runs a deterministic
+# check against the working tree and reports OPEN (the vulnerability is present)
+# or CLOSED (it is not), together with the evidence it used.
+#
+# Semantics are deliberately inverted from a test suite: a "passing" run is one
+# where findings are OPEN, because that is the measured baseline. After
+# remediation the same script should report CLOSED. This is the before/after
+# instrument for the report.
+#
+# Usage:
+#   ./security-review/proofs/scorecard.sh            # report only, exit 0
+#   ./security-review/proofs/scorecard.sh --strict   # exit 1 if anything is OPEN
+#
+# Network-dependent rows (VULN-09, VULN-10) are skipped when offline.
+set -uo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+STRICT=0
+[ "${1:-}" = "--strict" ] && STRICT=1
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+OPEN=0; CLOSED=0; SKIP=0
+declare -a OPEN_IDS=()
+
+open()   { OPEN=$((OPEN+1)); OPEN_IDS+=("$1"); printf '%-8s %-8s OPEN    %s\n' "$1" "$2" "$3"; }
+closed() { CLOSED=$((CLOSED+1)); printf '%-8s %-8s CLOSED  %s\n' "$1" "$2" "$3"; }
+skip()   { SKIP=$((SKIP+1)); printf '%-8s %-8s SKIP    %s\n' "$1" "$2" "$3"; }
+
+have() { command -v "$1" >/dev/null 2>&1; }
+# Source greps. Build output and dependency trees are excluded: `dotnet build`
+# leaves copies of framework assemblies under bin/ and obj/, and a framework DLL
+# containing "AllowAnyOrigin" is not evidence that our CORS policy is open.
+g() {
+  grep -rqE "$1" "${@:2}" 2>/dev/null \
+    --exclude-dir=bin --exclude-dir=obj --exclude-dir=node_modules --exclude-dir=dist
+}
+
+printf '== Garamatic security scorecard ==\n'
+printf 'repo:  %s\n' "$REPO"
+printf 'date:  %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+printf 'commit:%s\n\n' "$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+printf '%-8s %-8s %-7s %s\n' ID SEVERITY STATE EVIDENCE
+# ── VULN-21: generated demo credentials fail the app's own password policy ───
+# `openssl rand -hex 16` is [0-9a-f]: no uppercase, no symbol. Identity rejects
+# it, the seeder logs one failure per user, and the demo ends up with zero
+# accounts while the seeder still reports success. Check the *generator*, not the
+# .env, so a fresh clone cannot reintroduce it.
+if [ -x "$REPO/scripts/seeded-password.sh" ]; then
+  pw="$("$REPO/scripts/seeded-password.sh" 2>/dev/null)"
+  if printf '%s' "$pw" | grep -qE '[A-Z]' \
+     && printf '%s' "$pw" | grep -qE '[a-z]' \
+     && printf '%s' "$pw" | grep -qE '[0-9]' \
+     && printf '%s' "$pw" | grep -qE '[^A-Za-z0-9]' \
+     && [ "${#pw}" -ge 8 ] \
+     && g 'created == 0 && rejected\.Count > 0' "$REPO/ticket-masala/src/TicketMasala.Web/Data/Seeding/UserSeedStrategy.cs"; then
+    closed VULN-21 Medium "seeded passwords satisfy the Identity policy; seeding fails loudly when none is created"
+  else
+    open VULN-21 Medium "seeded passwords would be rejected by the Identity policy, or seeding still fails silently"
+  fi
+else
+  open VULN-21 Medium "scripts/seeded-password.sh missing"
+fi
+
+# ── VULN-22: culture cookie set without HttpOnly / SameSite ─────────────────
+# ZAP 10010/10054 against the live stack. The value is never read by script.
+if g 'HttpOnly = true' "$REPO/ticket-masala/src/TicketMasala.Web/Controllers/CultureController.cs" \
+   && g 'SameSite = SameSiteMode.Lax' "$REPO/ticket-masala/src/TicketMasala.Web/Controllers/CultureController.cs"; then
+  closed VULN-22 Low "culture cookie sets HttpOnly + SameSite and allowlists the culture value"
+else
+  open VULN-22 Low "CultureController sets a cookie without HttpOnly/SameSite"
+fi
+
+# ── VULN-23: static assets inherit no security headers from nginx ───────────
+# nginx does not merge add_header: a location with its own add_header drops every
+# inherited one. Verified live — /assets/*.js shipped with no nosniff and no CSP.
+if g 'X-Content-Type-Options "nosniff" always;' "$REPO/portal/nginx.conf" \
+   && [ "$(grep -c 'add_header X-Content-Type-Options' "$REPO/portal/nginx.conf")" -ge 2 ]; then
+  closed VULN-23 Medium "asset location repeats the security headers (nginx does not merge add_header)"
+else
+  open VULN-23 Medium "asset location overrides add_header, so JS/CSS ship without nosniff or CSP"
+fi
+
+# ── VULN-24: CDN scripts loaded without Subresource Integrity ──────────────
+# 7 CDN assets across the layout and the validation partial; all must carry SRI.
+# The tags live inside Html.Raw strings, so the quote is backslash-escaped in
+# source. Match both forms rather than assuming.
+sri=$(grep -rhoE 'integrity=\\+?"sha384-' "$REPO/ticket-masala/src/TicketMasala.Web/Views" 2>/dev/null | wc -l | tr -d ' ')
+cdn=$(grep -rhoE 'https://(cdn\.jsdelivr|cdnjs\.cloudflare|code\.jquery|unpkg)' "$REPO/ticket-masala/src/TicketMasala.Web/Views" 2>/dev/null | wc -l | tr -d ' ')
+if [ "${sri:-0}" -ge 7 ]; then
+  closed VULN-24 Medium "$sri CDN assets carry SRI (was: 1 of 7)"
+else
+  open VULN-24 Medium "only ${sri:-0} of ${cdn:-0} CDN references carry Subresource Integrity"
+fi
+
+
+# ── VULN-25: base images take the distro's security updates at build time ────
+# Trivy found 218 CRITICAL/HIGH advisories across seven images, every one with a
+# published fix: the base simply never took them. The runtime gate is `just
+# sca-images` (needs docker + network), so this check asserts the structural
+# cause is gone — each image that ships a package manager upgrades at build time.
+missing_patch=""
+for df in "$REPO/portal/Dockerfile" "$REPO/masala-web/Dockerfile"; do
+  g 'apk upgrade --no-cache' "$df" || missing_patch="$missing_patch $(basename "$(dirname "$df")")"
+done
+g 'apt-get upgrade' "$REPO/agentic-service/Dockerfile" || missing_patch="$missing_patch agentic-service"
+if [ -z "$missing_patch" ]; then
+  accepted_n=$(grep -vc '^#' "$REPO/security-review/sca/accepted.tsv" 2>/dev/null || echo 0)
+  closed VULN-25 High "images patch their base at build time; $accepted_n unfixable-in-repo finding(s) recorded with a reason"
+else
+  open VULN-25 High "no build-time base upgrade in:$missing_patch"
+fi
+
+
+printf '%s\n' "----------------------------------------------------------------------------"
+
+# ── VULN-01: API key in ticket-masala history ────────────────────────────────
+if have gitleaks; then
+  ( cd "$REPO/ticket-masala" && gitleaks git --redact --no-banner -f json \
+      -r "$TMP/v01.json" . >/dev/null 2>&1 )
+  n=$(jq '[.[] | select(.RuleID=="openai-api-key")] | length' "$TMP/v01.json" 2>/dev/null || echo 0)
+  if [ "${n:-0}" -gt 0 ]; then
+    open VULN-01 Critical "$n openai-api-key hit(s) in history; file removed from HEAD but not from git"
+  else
+    closed VULN-01 Critical "no openai-api-key in full history"
+  fi
+else
+  skip VULN-01 Critical "gitleaks not installed"
+fi
+
+# ── VULN-02 / VULN-06: agent auth bypass and fail-open ───────────────────────
+if have uv && [ -d "$REPO/agentic-service/.venv" ]; then
+  # OTEL_SDK_DISABLED keeps the tracer from shouting about a missing 'tempo' host
+  # and polluting the pytest summary line this check parses.
+  out=$( cd "$REPO" && OTEL_SDK_DISABLED=true uv run --project agentic-service --extra dev \
+          pytest security-review/proofs/test_vuln_02_06_auth.py -q -p no:cacheprovider 2>&1 \
+          | grep -E "^[0-9]+ (passed|failed)|^[0-9]+ failed" | tail -1 )
+  # Since 2026-12-12 the file holds *regression* tests (they assert the fix).
+  # CLOSED only when every test passes; any failure means the fix regressed.
+  case "$out" in
+    "")         skip VULN-02\,06 Critical/High "could not parse pytest output" ;;
+    *failed*)   open VULN-02\,06 Critical/High "regression tests fail (fix not in place): $out" ;;
+    *passed*)   closed VULN-02\,06 Critical/High "regression tests pass (auth required, fails closed): $out" ;;
+    *)          skip VULN-02\,06 Critical/High "unexpected pytest summary: $out" ;;
+  esac
+else
+  skip VULN-02\,06 Critical/High "agentic-service venv missing (uv sync needed)"
+fi
+
+# ── VULN-03: secret inlined into the browser bundle ─────────────────────────
+# Two conditions: the SPA must not read a VITE_-prefixed secret, and it must not
+# send the credential header itself. The header is only acceptable in the proxy
+# config, where the browser cannot read it.
+if g 'VITE_PORTAL_SECRET|VITE_[A-Z_]*SECRET|VITE_[A-Z_]*KEY' "$REPO/portal/src"; then
+  open VULN-03 Critical "portal/src reads a VITE_-prefixed secret (inlined into dist/)"
+elif g 'X-Portal-Secret|X-Api-Key' "$REPO/portal/src"; then
+  open VULN-03 Critical "portal/src sends a credential header the browser must hold"
+elif ! g 'X-Portal-Secret' "$REPO/portal/nginx.conf"; then
+  open VULN-03 Critical "no proxy-side injection in portal/nginx.conf (secret would have to come from the client)"
+else
+  closed VULN-03 Critical "no secret in the SPA; the proxy injects X-Portal-Secret server-side"
+fi
+
+# ── VULN-04: the server trusts a client-asserted identity ───────────────────
+# The client-side half (an email in sessionStorage) is only one symptom. The
+# finding closes when the *server* stops returning tickets for an email the
+# caller merely typed. Until a verified session exists, the endpoint keeps the
+# exposure, so the check reads the controller, not the SPA.
+# Four conditions, because a front-end change alone must not turn this green:
+# the controller must issue a signed token, verify it, read the session from a
+# cookie (not a parameter), and the SPA must not mint its own identity.
+PORTALS="$REPO/ticket-masala/src/TicketMasala.Web/Controllers/PortalsApiController.cs"
+SESSION_SVC="$REPO/ticket-masala/src/TicketMasala.Web/Security/PortalSessionService.cs"
+v04=""
+grep -qE '\[FromQuery\] string email' "$PORTALS" 2>/dev/null \
+  && v04="tickets still accept a caller-supplied email"
+grep -q 'Request.Cookies\[SessionCookieName\]' "$PORTALS" 2>/dev/null \
+  || v04="${v04:+$v04; }tickets do not read the session cookie"
+grep -q 'TryValidateSessionToken' "$SESSION_SVC" 2>/dev/null \
+  || v04="${v04:+$v04; }no session-token validation service"
+g 'sessionStorage\.setItem\(.portalEmail' "$REPO/portal/src" \
+  && v04="${v04:+$v04; }SPA still stores its own identity"
+if [ -n "$v04" ]; then
+  open VULN-04 High "$v04"
+else
+  closed VULN-04 High "identity comes from a signed HttpOnly session issued after mailbox proof"
+fi
+
+# ── VULN-05: static API key baked into nginx config ─────────────────────────
+if g 'X-Api-Key[[:space:]]+"demo-api-key"' "$REPO/portal" \
+   || g "X-Api-Key: demo-api-key" "$REPO/demo"; then
+  open VULN-05 High "portal/nginx.conf (and seeding scripts) hardcode demo-api-key"
+else
+  closed VULN-05 High "no hardcoded API key in image config"
+fi
+
+# ── VULN-07: default credentials on management planes ───────────────────────
+# A third condition was added after 2026-12-13: removing guest:guest left two AMQP
+# consumers authenticating as a user that no longer existed, while this check still
+# reported CLOSED. Any service that talks to the broker must carry credentials.
+# Two independent conditions, because either one alone leaves the exposure:
+#   (a) a literal password in a compose file, or a `:-fallback` that yields a
+#       known value when the variable is missing;
+#   (b) a management/admin port published on a non-loopback interface.
+# `Admin123!` and friends are ticket-masala's seeding fallbacks (UserSeedStrategy):
+# the compose stack must supply them from the environment, never seed them.
+creds=$(grep -rhoE \
+  'guest:guest|admin:admin|PASSWORD=myodoo|PASSWORD=odoo\b|Odoo__Password=admin|GRAFANA_ADMIN_PASSWORD:-admin|-sk-llama|Admin123!|Employee123!|Customer123!' \
+  "$REPO/demo" "$REPO/integration-tests" 2>/dev/null | sort -u | tr '\n' ' ')
+amqp_missing=$(python3 "$REPO/security-review/proofs/amqp-credential-check.py" \
+                 "$REPO/demo/docker-compose.yml" 2>/dev/null || true)
+if [ -n "$amqp_missing" ]; then
+  creds="${creds}amqp-without-credentials[$amqp_missing] "
+fi
+# Management/admin planes by port: these must never be reachable off-host.
+MGMT_PORTS="5672 15672 8069 3000 8025 1025 9090 3100 3200 4317 4318 8094 11434"
+admins=""
+for port in $MGMT_PORTS; do
+  hit=$(grep -nE "^\s+- \"${port}:${port}\"" "$REPO/demo/docker-compose.yml" 2>/dev/null || true)
+  [ -n "$hit" ] && admins="${admins}${hit}"$'\n'
+done
+admins=$(printf '%s' "$admins" | sed '/^$/d')
+if [ -n "$creds" ] || [ -n "$admins" ]; then
+  detail=""
+  [ -n "$creds" ] && detail="literal/fallback credentials: {$creds} "
+  [ -n "$admins" ] && detail="${detail}management ports published off-host: $(printf '%s\n' "$admins" | wc -l | tr -d ' ')"
+  open VULN-07 High "$detail"
+else
+  closed VULN-07 High "no literal credentials; application ports are the only non-loopback publishes"
+fi
+
+# ── VULN-08: CORS wildcard ─────────────────────────────────────────────────
+if g 'AllowAnyOrigin' "$REPO/ticket-masala/src"; then
+  open VULN-08 High "ticket-masala registers AllowAnyOrigin/AllowAnyMethod/AllowAnyHeader"
+else
+  closed VULN-08 High "CORS is restricted"
+fi
+
+# ── VULN-09: vulnerable JS dependencies (needs registry) ────────────────────
+# npm audit exits nonzero when it *finds* vulnerabilities, so judge by the JSON.
+( cd "$REPO/masala-web" && timeout 60 npm audit --json >"$TMP/v09.json" 2>/dev/null )
+if jq -e '.vulnerabilities' "$TMP/v09.json" >/dev/null 2>&1; then
+  c=$(jq '[.vulnerabilities[] | select(.severity=="critical")] | length' "$TMP/v09.json")
+  h=$(jq '[.vulnerabilities[] | select(.severity=="high")] | length' "$TMP/v09.json")
+  if [ "${c:-0}" -gt 0 ] || [ "${h:-0}" -gt 0 ]; then
+    open VULN-09 High "masala-web: $c critical / $h high (portal: run npm audit)"
+  else
+    closed VULN-09 High "no critical/high advisories in masala-web"
+  fi
+else
+  skip VULN-09 High "npm audit unavailable (offline?)"
+fi
+
+# ── VULN-10: HtmlSanitizer advisory (needs network) ────────────────────────
+if have python3 && timeout 90 python3 "$REPO/bin/osv-dotnet.py" >"$TMP/v10.tsv" 2>/dev/null; then
+  closed VULN-10 Medium "no NuGet advisories reported"
+else
+  if [ -s "$TMP/v10.tsv" ]; then
+    open VULN-10 Medium "$(head -1 "$TMP/v10.tsv" | cut -f1,2,3)"
+  else
+    skip VULN-10 Medium "OSV query failed (offline?)"
+  fi
+fi
+
+# ── VULN-11: destructive anonymous seed endpoints ──────────────────────────
+if g 'public async Task<IActionResult> (DeleteAllUsers|ResetDatabase)' \
+      "$REPO/ticket-masala/src/TicketMasala.Web/Controllers/SeedController.cs"; then
+  open VULN-11 Medium "SeedController exposes DeleteAllUsers/ResetDatabase as anonymous GETs"
+else
+  closed VULN-11 Medium "seed endpoints removed or authorised"
+fi
+
+# ── VULN-12: path traversal in model persistence ───────────────────────────
+if g 'Path\.Combine\([^)]*domainId' "$REPO/ticket-masala/src"; then
+  open VULN-12 Medium "ModelPersistenceService combines an unsanitised domainId into a path"
+else
+  closed VULN-12 Medium "no unsanitised Path.Combine"
+fi
+
+# ── VULN-13: committed IDE artifacts ───────────────────────────────────────
+n=$(git -C "$REPO/ticket-masala" ls-files 2>/dev/null | grep -c '^\.vs/')
+if [ "${n:-0}" -gt 0 ]; then
+  open VULN-13 Medium "$n .vs/ artifacts tracked (incl. CopilotIndices, applicationhost sessionKeys)"
+else
+  closed VULN-13 Medium ".vs/ not tracked"
+fi
+
+# ── VULN-14: flat network / unsegmented ingress ────────────────────────────
+# Passes only when the stack declares separate edge/app/data networks AND no
+# data-tier store is reachable from the edge, AND the internet-facing tunnel
+# does not join the data tier.
+nets=$(grep -cE '^  garamatic_(edge|app|data):$' "$REPO/demo/docker-compose.yml" 2>/dev/null | head -1)
+nets=${nets:-0}
+odoo_db_on_edge=$(awk '/^  odoo-db:/{f=1} f&&/- garamatic_edge/{print "edge"; exit} f&&/^  [a-z0-9_-]+:/&&!/^  odoo-db:/{exit}' \
+  "$REPO/demo/docker-compose.yml" 2>/dev/null)
+tunnel_data=$(grep -c 'garamatic_data' "$REPO/docker-compose.tunnel.yml" 2>/dev/null | head -1)
+tunnel_data=${tunnel_data:-0}
+if [ "${nets:-0}" -ge 3 ] && [ -z "$odoo_db_on_edge" ] && [ "${tunnel_data:-0}" -eq 0 ]; then
+  closed VULN-14 Medium "$nets tiers (edge/app/data); data stores off the edge; tunnel not on data"
+else
+  open VULN-14 Medium "networks=$nets, odoo-db on edge=${odoo_db_on_edge:-no}, tunnel references data=$tunnel_data"
+fi
+
+# ── VULN-15: missing CSP ───────────────────────────────────────────────────
+if g 'Content-Security-Policy' "$REPO/portal/nginx.conf"; then
+  closed VULN-15 Low "CSP present"
+else
+  open VULN-15 Low "portal/nginx.conf has no Content-Security-Policy"
+fi
+
+# ── VULN-16: email confirmation not required ───────────────────────────────
+if g 'RequireConfirmedEmail\s*=\s*false' "$REPO/ticket-masala/src"; then
+  open VULN-16 Low "options.SignIn.RequireConfirmedEmail = false"
+else
+  closed VULN-16 Low "email confirmation required"
+fi
+
+# ── VULN-17: mutable tags ──────────────────────────────────────────────────
+n=$(grep -rhoE ':latest' "$REPO/demo" "$REPO/docker-compose.tunnel.yml" 2>/dev/null | wc -l | tr -d ' ')
+if [ "${n:-0}" -gt 0 ]; then
+  open VULN-17 Low "$n ':latest' image reference(s); no digest pinning"
+else
+  closed VULN-17 Low "images are version- or digest-pinned"
+fi
+
+# ── VULN-18: non-constant-time key comparison ──────────────────────────────
+if g 'token != expected' "$REPO/agentic-service/src"; then
+  open VULN-18 Low "API key compared with != instead of hmac.compare_digest"
+else
+  closed VULN-18 Low "constant-time comparison in use"
+fi
+
+# ── VULN-19: build inputs do not match build requirements ──────────────────
+# Two conditions, both invisible to source analysis and both fatal only when the
+# image is built or started:
+#   (a) a pinned RuntimeIdentifier, so the binary targets the build host's idea of
+#       the platform rather than the platform it runs on;
+#   (b) a Node major too old for the bundler, so `npm run build` fails in-image
+#       while passing on a developer laptop with a newer Node.
+rid=$(grep -rn -e '-r linux-x64' -e '-r linux-arm64' -e 'RuntimeIdentifier=linux-' \
+        "$REPO/ticket-masala/Dockerfile" \
+        "$REPO/ticket-masala/src/GatekeeperApi/Dockerfile" \
+        "$REPO/mailing-service/Dockerfile" \
+        "$REPO/odoo-integration/Dockerfile" 2>/dev/null \
+      | grep -v '^[^:]*:[0-9]*: *#' | head -1)
+nodebad=""
+for svc in masala-web portal; do
+  pkg="$REPO/$svc/package.json"
+  df="$REPO/$svc/Dockerfile"
+  [ -f "$pkg" ] && [ -f "$df" ] || continue
+  vite=$(python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(d.get('devDependencies',{}).get('vite') or d.get('dependencies',{}).get('vite') or '')" "$pkg" 2>/dev/null)
+  major=$(printf '%s' "$vite" | grep -oE '[0-9]+' | head -1)
+  [ -n "$major" ] && [ "$major" -ge 8 ] || continue
+  base=$(grep -m1 '^FROM node:' "$df" | sed -E 's/^FROM node:([0-9]+).*/\1/')
+  if [ -z "$base" ] || [ "$base" -lt 20 ]; then
+    nodebad="${nodebad}${svc}(vite $major on node:${base:-?}) "
+  fi
+done
+if [ -n "$rid" ] || [ -n "$nodebad" ]; then
+  detail=""
+  [ -n "$rid" ] && detail="pinned RuntimeIdentifier: $(printf '%s' "$rid" | cut -c1-60) "
+  [ -n "$nodebad" ] && detail="${detail}bundler needs a newer Node than the image: {$nodebad}"
+  open VULN-19 Medium "$detail"
+else
+  closed VULN-19 Medium "portable publish; image Node satisfies the declared bundler"
+fi
+
+# ── VULN-20: notification mail cannot be delivered ─────────────────────────
+# STARTTLS against a plain relay throws inside a try/catch: the API answers 202 and
+# no mail is sent, so the login link never arrives. Auto negotiates; StartTls cannot.
+if g 'SecureSocketOptions\.StartTls' "$REPO/ticket-masala/src/TicketMasala.Web/Engine/Core/EmailService.cs"; then
+  open VULN-20 High "EmailService forces STARTTLS; a plain relay silently drops every message"
+else
+  closed VULN-20 High "SMTP security mode negotiated (configurable, default Auto)"
+fi
+
+# ── VULN-26: the Python dependency graph is audited, and the pin is honest ──
+# 97 advisories sat behind an unread uv.lock. The live check is `just sca-python`
+# (needs network + pip-audit); this asserts the structural facts: the lock exists,
+# the mcp major bound the upgrade required is kept, and the gate is wired.
+if [ -f "$REPO/agentic-service/uv.lock" ] && g 'mcp>=1\.30,<2' "$REPO/agentic-service/pyproject.toml"; then
+  if [ -x "$REPO/bin/python-audit.sh" ] && grep -q 'sca-python' "$REPO/justfile"; then
+    closed VULN-26 High "uv.lock audited by bin/python-audit.sh (just sca-python); mcp major bounded"
+  else
+    open VULN-26 High "no wired Python audit gate"
+  fi
+else
+  open VULN-26 High "Python lock missing or mcp major unpinned"
+fi
+
+# ── VULN-27: no image runs as root, no floating tag ─────────────────────────
+# Six Dockerfiles declared no USER and one floated on :latest. The live check is
+# `just sca-iac` (trivy config); this asserts the same property offline.
+rootless=1
+for df in "$REPO"/portal/Dockerfile "$REPO"/masala-web/Dockerfile \
+          "$REPO"/agentic-service/Dockerfile "$REPO"/ticket-masala/Dockerfile \
+          "$REPO"/ticket-masala/src/GatekeeperApi/Dockerfile \
+          "$REPO"/mailing-service/Dockerfile "$REPO"/odoo-integration/Dockerfile \
+          "$REPO"/demo/seeding/Dockerfile \
+          "$REPO"/integration-tests/docker/test-runner.Dockerfile; do
+  [ -f "$df" ] || continue
+  grep -qE '^USER [^r]' "$df" || rootless=0
+done
+floating=$(grep -rhoE '^FROM [^ ]+:latest( |$)' "$REPO"/*/Dockerfile "$REPO"/*/*/Dockerfile 2>/dev/null | wc -l | tr -d ' ')
+if [ "$rootless" -eq 1 ] && [ "${floating:-0}" -eq 0 ]; then
+  closed VULN-27 Medium "every Dockerfile declares a non-root USER; no ':latest' base"
+else
+  open VULN-27 Medium "root user or floating tag remains (rootless=$rootless latest=$floating)"
+fi
+
+# ── VULN-28: Odoo master password + database listing ────────────────────────
+# Two conditions, both required. The compose guard stops a missing value from
+# reaching the container; the init script is what actually overrides the image
+# default, so a grep of compose alone would pass while the ERP stayed dumpable.
+odo_env=0; odo_init=0
+grep -qE 'ODOO_MASTER_PASSWORD=\$\{ODOO_MASTER_PASSWORD:\?' "$REPO/demo/docker-compose.yml" && odo_env=1
+if grep -qE 'admin_passwd = \$\{ODOO_MASTER_PASSWORD\}' "$REPO/scripts/odoo-init.sh" \
+   && grep -qE ': "\$\{ODOO_MASTER_PASSWORD:\?' "$REPO/scripts/odoo-init.sh" \
+   && grep -q 'list_db = False' "$REPO/scripts/odoo-init.sh"; then odo_init=1; fi
+if [ "$odo_env" -eq 1 ] && [ "$odo_init" -eq 1 ]; then
+  closed VULN-28 Critical "compose requires ODOO_MASTER_PASSWORD; init pins admin_passwd and list_db=False"
+else
+  open VULN-28 Critical "Odoo master password or database listing not pinned (env=$odo_env init=$odo_init)"
+fi
+
+# ── VULN-29: /metrics reachable without a credential ───────────────────────
+# This row was green while the running stack answered /metrics with 200 and no
+# token, because it only grepped for the variable name. It now requires both
+# halves of the fix: every guarded service is wired to the token, and every
+# service's source actually enforces it. Runtime behaviour is recorded
+# separately in proofs/RUNTIME.md, since this script stays offline.
+metrics_wired=$(grep -c 'METRICS_TOKEN=' "$REPO/demo/docker-compose.yml" 2>/dev/null || echo 0)
+# Python reads the value as `settings.metrics_token` (pydantic maps the field to
+# the METRICS_TOKEN env var), so match both spellings — requiring only the
+# upper-case literal reported a fix as missing. Checked per tree: a total count
+# can stay satisfied while one service silently stops enforcing.
+metrics_missing=""
+for tree in ticket-masala mailing-service odoo-integration agentic-service; do
+  grep -rqE 'METRICS_TOKEN|metrics_token' "$REPO/$tree/src" 2>/dev/null \
+    || metrics_missing="$metrics_missing $tree"
+done
+if [ "${metrics_wired:-0}" -ge 5 ] && [ -z "$metrics_missing" ]; then
+  closed VULN-29 Medium "/metrics requires a scrape token (5 services wired, all 4 source trees enforce)"
+else
+  open VULN-29 Medium "/metrics token incomplete: wired=${metrics_wired:-0}, not enforcing:${metrics_missing:- none}"
+fi
+
+# ── VULN-30: the documented setup path must actually produce credentials ───
+# `make secrets` broke twice without any other check noticing (a '#' inside a
+# continued recipe, and an all-or-nothing guard that never repaired a partial
+# .env). Both are only visible by running it, so the check runs it.
+if have python3 && [ -f "$REPO/bin/setup-check.py" ]; then
+  if out=$(python3 "$REPO/bin/setup-check.py" 2>&1); then
+    closed VULN-30 Medium "make secrets completes on a clean and a partial .env; all 15 required values produced"
+  else
+    open VULN-30 Medium "$(printf '%s' "$out" | head -1)"
+  fi
+else
+  skip VULN-30 Medium "bin/setup-check.py missing"
+fi
+
+# ── VULN-31: anonymous CRUD on the project API ──────────────────────────────
+# Two properties, because either one alone prevented it: the controller states its
+# own role requirement, and the global fallback is no longer gated on the
+# environment name (Development is the environment the demo runs in).
+WCC="$REPO/ticket-masala/src/TicketMasala.Web/Controllers/Api/V1/WorkContainersController.cs"
+WABE="$REPO/ticket-masala/src/TicketMasala.Web/Extensions/WebApplicationBuilderExtensions.cs"
+v31_authorize=0; v31_fallback=0
+g '^\[Authorize\(Roles' "$WCC" && v31_authorize=1
+# The fallback must be assigned with no IsDevelopment()/IsEnvironment() guard in the
+# text immediately before it — that guard is exactly what removed it in the demo.
+v31_fallback=$(python3 -c "import sys;s=open(sys.argv[1]).read();i=s.find('options.FallbackPolicy');w=s[max(0,i-300):i];print(1 if i>0 and 'IsDevelopment' not in w and 'IsEnvironment' not in w else 0)" "$WABE" 2>/dev/null || echo 0)
+if [ "${v31_authorize:-0}" -eq 1 ] && [ "${v31_fallback:-0}" -eq 1 ]; then
+  closed VULN-31 Critical "controller declares a role requirement; fallback policy unconditional"
+else
+  open VULN-31 Critical "authorize_attr=$v31_authorize unconditional_fallback=$v31_fallback (both must be 1)"
+fi
+
+# ── VULN-32: stack traces on the exposure path ─────────────────────────────
+# grep cannot see this: the fix is that the environment became overridable *and*
+# that the tunnel refuses a Development stack. Both halves are checked.
+PRE="$REPO/scripts/tunnel-preflight.sh"
+v32_env=0; v32_gate=0
+g 'ASPNETCORE_ENVIRONMENT=\$\{ASPNETCORE_ENVIRONMENT:-Development\}' "$REPO/demo/docker-compose.yml" && v32_env=1
+if [ -x "$PRE" ] && g 'tunnel-preflight\.sh' "$REPO/Makefile"; then v32_gate=1; fi
+if [ "$v32_env" -eq 1 ] && [ "$v32_gate" -eq 1 ]; then
+  closed VULN-32 Medium "environment overridable; make tunnel-up refuses a Development stack"
+else
+  open VULN-32 Medium "overridable_env=$v32_env preflight_wired=$v32_gate (both must be 1)"
+fi
+
+# ── VULN-33: a test that can actually fail ─────────────────────────────────
+# The anonymous suite must exist AND must not register the IAuthenticationService stub
+# that makes authorization inert — the reason the older suite could not catch VULN-31.
+TF="$REPO/ticket-masala/src/TicketMasala.Tests/Functional/WorkContainersApiFunctionalTests.cs"
+if [ -f "$TF" ]; then
+  anon_class=$(awk '/class WorkContainersApiAnonymousAccessTests/,0' "$TF")
+  if printf '%s' "$anon_class" | grep -q 'Anonymous_Read_Is_Refused' \
+     && ! printf '%s' "$anon_class" | grep -q 'IAuthenticationService'; then
+    closed VULN-33 Low "anonymous-access test exists and uses the real authentication pipeline"
+  else
+    open VULN-33 Low "anonymous test missing, or it re-registers IAuthenticationService (authz becomes inert)"
+  fi
+else
+  open VULN-33 Low "WorkContainersApiFunctionalTests.cs missing"
+fi
+
+
+# --- VULN-34: the agentic sidecars cannot write their approval store --------
+# tmpfs mounts are root-owned by default. After the images moved to USER app
+# (VULN-27) the mcp and consumer containers crash-looped on
+# "sqlite3.OperationalError: unable to open database file". Only the API
+# container carried uid/gid options, so the property under test is "every
+# agentic container's data mount is owned by the user the image runs as".
+v34_owned=$(grep -c -- '- /app/data:uid=10001,gid=10001,mode=0700' "$REPO/demo/docker-compose.yml" 2>/dev/null)
+v34_agentic=$(grep -c -- 'AGENT_DB_PATH=/app/data/approvals.db' "$REPO/demo/docker-compose.yml" 2>/dev/null)
+if [ "${v34_owned:-0}" -ge 3 ] && [ "${v34_agentic:-0}" -ge 3 ]; then
+  closed VULN-34 Medium "all ${v34_agentic} agentic data mounts owned by uid 10001"
+else
+  open VULN-34 Medium "owned_mounts=${v34_owned} agentic_containers=${v34_agentic} (each needs its own)"
+fi
+
+# --- VULN-35: consumers left without broker credentials after guest removal --
+# VULN-07 deleted the guest account but only told some consumers. The agentic
+# trio and the seeding orchestrator still authenticated as the deleted account:
+# ACCESS_REFUSED in three containers, a 401 readiness probe that aborted the
+# seed, and an empty demo. Check the binding in every container that talks to
+# the broker through the app config or the management API.
+# Delegated to the structural checker: a global count cannot tell whether the
+# credentials reached *each* consumer, and the three credential styles in this
+# file (.NET config keys, pydantic settings, management-API probe) are exactly
+# what a single grep missed the first time.
+v35_out=$(python3 "$REPO/security-review/proofs/amqp-credential-check.py" "$REPO/demo/docker-compose.yml" 2>&1)
+v35_rc=$?
+if [ "$v35_rc" -eq 0 ]; then
+  closed VULN-35 Medium "every broker consumer carries credentials (amqp-credential-check.py)"
+else
+  open VULN-35 Medium "missing broker credentials: ${v35_out:-checker failed}"
+fi
+
+# --- VULN-36: the seed script wrote into a directory it does not own --------
+# `mkdir -p /app/data` in seed-odoo-integration.sh ran as the seeder's non-root
+# user, failed with EACCES under `set -e`, and turned a healthy seed into
+# "Failed: 1" and exit 1. The LiteDB dir belongs to the odoo-integration
+# container, so the property is "the seeder never creates it".
+if [ -f "$REPO/demo/seeding/scripts/seed-odoo-integration.sh" ] \
+   && ! grep -qE 'mkdir -p /app' "$REPO/demo/seeding/scripts/seed-odoo-integration.sh"; then
+  closed VULN-36 Low "seed script leaves the LiteDB directory to its owning container"
+else
+  open VULN-36 Low "seed-odoo-integration.sh still creates /app/data itself"
+fi
+
+# --- VULN-37: the scrape guard was shadowed by the authorization challenge --
+# Making the fallback policy unconditional (VULN-31) puts an auth challenge in
+# front of /metrics: a valid scrape token gets 302 to the login page and
+# Prometheus cannot scrape at all. The endpoint must opt out so that its own
+# token guard decides. Measured on ticket-masala (port 8085) with the opt-out
+# removed: `none=302 token=302`, both redirecting to /Identity/Account/Login;
+# with it: `none=401 token=200 wrong=401`.
+#
+# Every service that sets a fallback policy is checked, derived from the
+# project's own sources, so a second one cannot reintroduce the hazard.
+# The check is derived per project, not from one grep: `FallbackPolicy` is set in
+# the builder extensions, never in Program.cs, so the first version of this row
+# iterated over an empty list and reported CLOSED no matter what the code said.
+# A row that cannot see the code it measures is worse than no row: it is a green
+# light over a live defect.
+v37_bad=""
+v37_checked=0
+while IFS= read -r prog; do
+  [ -n "$prog" ] || continue
+  projdir="$(dirname "$prog")"
+  # A metrics endpoint can only be shadowed where a fallback policy exists.
+  grep -rq 'FallbackPolicy' "$projdir" \
+    --exclude-dir=bin --exclude-dir=obj 2>/dev/null || continue
+  v37_checked=$((v37_checked + 1))
+  grep -qE 'MapMetrics\(\)[[:space:]]*\.[[:space:]]*AllowAnonymous\(\)' "$prog" \
+    || v37_bad="$v37_bad $(basename "$projdir")"
+done < <(grep -rl 'MapMetrics()' "$REPO"/*/src 2>/dev/null \
+           --exclude-dir=bin --exclude-dir=obj | grep 'Program\.cs$')
+if [ "$v37_checked" -eq 0 ]; then
+  open VULN-37 Medium "check inspected no metrics endpoint under a fallback policy — the row is vacuous"
+elif [ -z "$v37_bad" ]; then
+  closed VULN-37 Medium "${v37_checked} metrics endpoint(s) under a fallback policy opt out of authorization"
+else
+  open VULN-37 Medium "auth challenge shadows the metrics guard in:${v37_bad}"
+fi
+
+# --- VULN-38: a make target printed a secret to the terminal ----------------
+# Two spellings reach the terminal and only one of them is obvious:
+#   @echo "admin / $(ODOO_ADMIN_PASSWORD)"    make expands: prints the value
+#   @echo "admin / $$ODOO_ADMIN_PASSWORD"     shell expands: prints the value
+# while naming the variable without expanding it prints only the name. Because
+# the Makefile `include`s and `export`s .env, any make expansion of a credential
+# prints the real secret. Grepping for `$$` was the wrong test, and a dry-run is
+# the wrong instrument (make -n does not perform shell expansion at all). So:
+# run every echo recipe line through make itself, with a canary in each
+# credential variable and `-e` so the environment wins over .env, and fail if
+# the canary is ever printed. Echo lines only — no target is ever executed.
+# `-k` matters: one bad line (a bare `$(or ...)`) aborts make, and a target that
+# never runs cannot leak — which would report CLOSED for the wrong reason.
+v38_canary="CANARY-value-that-must-never-be-printed-7f3a"
+v38_probe="$TMP/v38-probe.mk"
+{
+  printf 'include %s/Makefile\n' "$REPO"
+  v38_i=0
+  while IFS= read -r v38_line; do
+    v38_i=$((v38_i + 1))
+    printf 'v38-probe-%d:\n\t%s\n' "$v38_i" "$v38_line"
+  done < <(grep -E '^[[:space:]]*@?echo ' "$REPO/Makefile" | sed 's/^[[:space:]]*//')
+} > "$v38_probe"
+v38_targets=$(grep -oE '^v38-probe-[0-9]+:' "$v38_probe" | tr -d ':' | tr '\n' ' ')
+v38_ran=$(printf '%s\n' $v38_targets | grep -c 'v38-probe' || true)
+# shellcheck disable=SC2086  # the target list is word-split on purpose
+v38_out=$(env \
+  GRAFANA_ADMIN_PASSWORD="$v38_canary" ODOO_ADMIN_PASSWORD="$v38_canary" \
+  ODOO_MASTER_PASSWORD="$v38_canary" POSTGRES_PASSWORD="$v38_canary" \
+  RABBITMQ_PASSWORD="$v38_canary" METRICS_TOKEN="$v38_canary" \
+  PORTAL_SECRET="$v38_canary" GATEKEEPER_API_KEY="$v38_canary" \
+  PORTAL_SESSION_KEY="$v38_canary" AGENTIC_API_KEY="$v38_canary" \
+  LLAMA_API_KEY="$v38_canary" MASALA_SEEDED_ADMIN_PASSWORD="$v38_canary" \
+  MASALA_SEEDED_EMPLOYEE_PASSWORD="$v38_canary" \
+  MASALA_SEEDED_CUSTOMER_PASSWORD="$v38_canary" \
+  make -k -e -C "$TMP" -f v38-probe.mk $v38_targets 2>&1 || true)
+if [ "$v38_ran" -lt 20 ]; then
+  open VULN-38 Low "only ${v38_ran} echo recipe line(s) exercised — the check inspected almost nothing"
+elif printf '%s' "$v38_out" | grep -qF "$v38_canary"; then
+  open VULN-38 Low "a make echo prints a credential value (canary printed)"
+else
+  closed VULN-38 Low "${v38_ran} echo recipe lines executed with a canary in every credential: never printed"
+fi
+# --- VULN-39: the service the citizen chose was discarded at ingestion ------
+# The portal posts WorkItemType ("VOIRIE", "NUISANCE", …), the view model binds
+# it, and Submit ignored it: the ticket was created with no type code,
+# GetTickets falls back to "DEMANDE", and both the citizen's list and the back
+# office showed "Demande générale" whatever had been selected. The type drives
+# routing and the displayed SLA, so this is intake integrity, not cosmetics.
+# Found by submitting the form in a browser — no test did.
+# Both halves matter: the action must read the posted type *and* put it on the
+# ticket. An earlier draft of this row looked for one literal expression that the
+# implementation did not happen to use, and reported OPEN against correct code —
+# a check is only as good as its distance from the thing it names.
+v39_ctrl="$REPO/ticket-masala/src/TicketMasala.Web/Controllers/PortalsApiController.cs"
+if grep -q 'model.WorkItemType' "$v39_ctrl" 2>/dev/null \
+   && grep -q 'SetWorkItemTypeCode(' "$v39_ctrl" 2>/dev/null; then
+  closed VULN-39 Medium "portal submission reads model.WorkItemType and persists it on the ticket"
+else
+  open VULN-39 Medium "PortalsApiController.Submit drops WorkItemType"
+fi
+
+# --- VULN-40: the login copy claimed single-use tokens ----------------------
+# The email body and the login page both said the link "ne fonctionne qu'une
+# seule fois". It does not: the same token verified three times in a row
+# (302, 302, 302). The 15-minute expiry and the purpose binding are real;
+# single use needs a consumption store, which does not exist. Copy is a
+# security control only while it is true, so the claim stays out until the
+# store is in — and this row must be relaxed when it is.
+if grep -rq 'une seule fois' "$REPO/portal/src" 2>/dev/null \
+   || grep -q 'une seule fois' "$REPO/ticket-masala/src/TicketMasala.Web/Controllers/PortalsApiController.cs" 2>/dev/null; then
+  open VULN-40 Low "citizen-facing copy claims single-use login links; the token is reusable"
+else
+  closed VULN-40 Low "login copy claims only what the token does: 15-minute expiry"
+fi
+
+# --- VULN-41: the staff chat page must not talk to the agent itself --------
+# It used to: `fetch('http://localhost:3001/agent/...')` with no credential, which
+# broke once the agent required a key and could only be "fixed" by pasting that
+# key into the page. The property is: the page is same-origin, the proxy exists
+# and is role-gated, the layout publishes no agent origin, and the key is not in
+# any view.
+v41_bad=""
+grep -rqE 'localhost:3001|__AGENTIC_URL__' "$REPO/ticket-masala/src/TicketMasala.Web/Views" 2>/dev/null \
+  && v41_bad="$v41_bad views-expose-agent-origin"
+grep -q "api/agent" "$REPO/ticket-masala/src/TicketMasala.Web/Views/Home/AgentChat.cshtml" 2>/dev/null \
+  || v41_bad="$v41_bad chat-page-does-not-use-proxy"
+grep -q 'Authorize(Roles' "$REPO/ticket-masala/src/TicketMasala.Web/Controllers/AgentProxyController.cs" 2>/dev/null \
+  || v41_bad="$v41_bad proxy-not-role-gated"
+grep -q 'Agentic:ApiKey' "$REPO/ticket-masala/src/TicketMasala.Web/Controllers/AgentProxyController.cs" 2>/dev/null \
+  || v41_bad="$v41_bad proxy-missing-key"
+if [ -z "$v41_bad" ]; then
+  closed VULN-41 Medium "chat page is same-origin; the role-gated proxy adds the key server-side"
+else
+  open VULN-41 Medium "agent chat wiring regressed:${v41_bad}"
+fi
+
+# --- VULN-42: the agent must accept the model the page sends ----------------
+# The page always sends `model`, and the agent answers 400 "Model override is not
+# allowed" unless it is allowlisted — empty by default, so every message failed.
+# The property: the allowlist is configured, and the agent still refuses anything
+# outside it (the control exists and is now usable).
+v42_bad=""
+grep -q 'ALLOWED_LLM_MODELS=' "$REPO/demo/docker-compose.yml" 2>/dev/null \
+  || v42_bad="$v42_bad no-allowlist-in-compose"
+grep -q 'Model override is not allowed' "$REPO/agentic-service/src/agentic_service/api.py" 2>/dev/null \
+  || v42_bad="$v42_bad allowlist-guard-removed"
+if [ -z "$v42_bad" ]; then
+  closed VULN-42 Medium "agent allowlist configured for the shipped model; overrides outside it still refused"
+else
+  open VULN-42 Medium "chat model override wiring:${v42_bad}"
+fi
+
+# --- VULN-43: a citizen submission must not set its own priority -----------
+# `Submit` bound `model.PriorityScore` into the ticket, so a crafted POST could
+# file a demande at any priority it chose while the form never sent one. The
+# property: the view model binds no priority and the controller uses a fixed
+# value, so the request body cannot influence it.
+v43_bad=""
+grep -q 'PriorityScore' "$REPO/ticket-masala/src/TicketMasala.Web/ViewModels/Portal/PortalSubmissionViewModel.cs" 2>/dev/null \
+  && v43_bad="$v43_bad view-model-still-binds-priority"
+grep -q 'priorityScore: DefaultPortalPriorityScore' "$REPO/ticket-masala/src/TicketMasala.Web/Controllers/PortalsApiController.cs" 2>/dev/null \
+  || v43_bad="$v43_bad controller-does-not-fix-the-value"
+grep -q 'model\.PriorityScore' "$REPO/ticket-masala/src/TicketMasala.Web/Controllers/PortalsApiController.cs" 2>/dev/null \
+  && v43_bad="$v43_bad controller-still-reads-client-priority"
+if [ -z "$v43_bad" ]; then
+  closed VULN-43 Medium "portal submissions file at a fixed server-side priority; the request body cannot set one"
+else
+  open VULN-43 Medium "portal priority is client-influenced:${v43_bad}"
+fi
+
+printf '%s\n' "----------------------------------------------------------------------------"
+printf 'open=%d closed=%d skipped=%d\n' "$OPEN" "$CLOSED" "$SKIP"
+[ "$OPEN" -gt 0 ] && printf 'open ids: %s\n' "${OPEN_IDS[*]}"
+
+# --strict is the CI gate: exit 1 while anything is open, so a new finding (or a
+# regression in a fix) fails the build instead of printing a line nobody reads.
+if [ "$STRICT" -eq 1 ] && [ "$OPEN" -gt 0 ]; then
+  exit 1
+fi
+exit 0

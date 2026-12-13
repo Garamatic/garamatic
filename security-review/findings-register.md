@@ -1,0 +1,1632 @@
+# Findings Register — Garamatic
+
+Pass 1: static analysis + config review. Method and coverage gaps: see `README.md`.
+
+**AI / agentic findings live in a separate chapter:** `ai-agentic-findings.md`
+(AI-01…AI-09, measured by `proofs/ai_scorecard.sh`, baseline 9 of 9 open). They
+are kept out of this table so VULN ids stay stable, and they deliberately
+outrank several rows below — AI-02 (agent can approve its own spend) and AI-03
+(no caller identity in any tool) are the stack's worst paths to money and data,
+and neither is expressible as a single-line VULN.
+Scores are CVSS v3.1 estimates from static evidence; each carries its vector.
+
+Every row below has a deterministic check in `proofs/scorecard.sh`, and the
+three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
+proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
+Re-measure with `just sec`; gate on it with `just sec-strict`.
+
+Current state (2026-12-13): **1 open, 41 closed**. VULN-01 is the last one: it
+needs the key revoked in the provider console and the git history rewritten, both
+of which are the repository owner's call.
+
+**VULN-19 and VULN-20 were found by running the stack, not by reading it.** On
+2026-12-13 `docker compose up` was executed end to end for the first time; both
+defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
+
+| ID | Sev | Score | Finding | Module | Scorecard |
+|---|---|---|---|---|
+| VULN-01 | Critical | 9.1 | OpenAI API key committed in `ticket-masala` git history | 5 | **open** |
+| VULN-02 | Critical | 9.1 | LLM agent endpoints exempt from authentication | 3, 4 | CLOSED |
+| VULN-03 | Critical | 9.0 | Secret compiled into the public browser bundle | 4 | CLOSED |
+| VULN-04 | High | 8.2 | "Login" is an unverified email; ticket access keyed on it | 4 | CLOSED |
+| VULN-05 | High | 8.1 | Static shared API key baked into the nginx image | 4, 5 | CLOSED |
+| VULN-06 | High | 7.5 | Auth and secrets fail **open** when unset | 3, 4 | CLOSED |
+| VULN-07 | High | 8.6 | Default admin credentials on internet-reachable management planes | 1 | CLOSED |
+| VULN-08 | High | 7.1 | CORS allows any origin, method, header | 4 | CLOSED |
+| VULN-09 | High | 8.1 | 2 critical + 17 high known-vulnerable JS dependencies | 5 | CLOSED |
+| VULN-10 | Medium | 6.5 | `HtmlSanitizer` 9.0.892 CSS-removal DoS (unauthenticated) | 5 | CLOSED |
+| VULN-11 | Medium | 6.8 | Anonymous destructive endpoints guarded only by environment name | 2, 4 | CLOSED |
+| VULN-12 | Medium | 5.9 | Path traversal via `domainId` in model persistence | 2 | CLOSED |
+| VULN-13 | Medium | 6.3 | Committed `.vs/` IDE artifacts incl. Copilot code index + session keys | 5 | CLOSED |
+| VULN-14 | Medium | 5.4 | Flat network, single ingress tunnel, no segmentation | 1 | CLOSED |
+| VULN-15 | Low | 3.7 | Missing CSP / HSTS / Permissions-Policy on portal | 1, 4 | CLOSED |
+| VULN-16 | Low | 3.1 | Email confirmation not required | 4 | CLOSED |
+| VULN-17 | Low | 3.5 | Mutable image tags, no digest pinning, branch-tracking submodule | 5 | CLOSED (versions pinned; digests + submodule SHA open) |
+| VULN-18 | Low | 2.6 | Non-constant-time API key comparison | 2, 4 | CLOSED |
+| VULN-19 | Medium | 5.3 | Build inputs do not match build requirements: pinned RID (arm64) and an in-image Node older than the bundler | 1, 5 | CLOSED |
+| VULN-20 | High | 7.4 | Login mail never delivered: SMTP forced STARTTLS against a plain relay | 4 | CLOSED |
+| VULN-21 | Medium | 6.5 | Generated demo credentials rejected by the app's own password policy (zero accounts, silent success) | 4 | CLOSED |
+| VULN-22 | Low | 3.1 | Culture cookie without HttpOnly/SameSite, value taken from the query string | 4 | CLOSED |
+| VULN-23 | Medium | 5.4 | Static assets served with no nosniff/CSP (nginx `add_header` does not merge) | 1, 4 | CLOSED |
+| VULN-24 | Medium | 4.8 | Seven CDN scripts loaded without Subresource Integrity | 5 | CLOSED |
+| VULN-25 | High | 7.4 | Container base images shipped 218 CRITICAL/HIGH advisories with published fixes never taken | 1, 5 | CLOSED (fixable 0; upstream lag + unfixable recorded) |
+| VULN-26 | High | 7.5 | Python lockfile carried 97 advisories across 23 packages and was never audited | 5 | CLOSED (0 advisories) |
+| VULN-27 | Medium | 5.3 | Six Dockerfiles ran as root and one floated on `:latest` | 1, 5 | CLOSED (accepted-list empty) |
+| VULN-28 | Critical | 9.3 | Odoo master password left at the image default: any password posted to `/web/database/backup` took over the check and returned a full dump | 1, 2 | CLOSED |
+| VULN-29 | Medium | 5.3 | Prometheus `/metrics` unauthenticated on all five back-end services, published on `0.0.0.0` | 2 | CLOSED |
+| VULN-30 | Medium | 5.0 | The documented setup path could not generate credentials, so a fresh clone could not start | 1, 5 | CLOSED |
+| VULN-31 | Critical | 9.1 | `/api/v1/work-containers` served full CRUD with no credentials: no `[Authorize]`, and the fallback policy was skipped in Development, which is the environment the demo runs | 1, 2, 4 | CLOSED |
+| VULN-32 | Medium | 5.3 | Unfiltered exceptions returned stack traces (types, methods, file paths) to unauthenticated callers, on a stack the tunnel publishes | 1, 4 | CLOSED (exposure gated; demo default documented) |
+| VULN-33 | Low | 3.1 | The functional test suite mocks `IAuthenticationService` in a way that makes authorization inert, so it could never have detected VULN-31 | 2, 4 | CLOSED (new tests avoid the mock) |
+| VULN-34 | Medium | 5.9 | The agentic sidecars crash-looped on their approval store: `USER app` (VULN-27) with root-owned tmpfs mounts, so the MCP server and consumer could not open the SQLite file | 1, 4 | CLOSED |
+| VULN-35 | Medium | 5.9 | Removing `guest` (VULN-07) left the agentic trio and the seeder authenticating as the deleted account: `ACCESS_REFUSED` and an aborted seed | 1, 4 | CLOSED |
+| VULN-36 | Low | 3.3 | The seeder created `/app/data` as a non-root user, failed with EACCES under `set -e`, and reported a healthy seed as failed | 1, 4 | CLOSED |
+| VULN-37 | Medium | 5.3 | Making the fallback policy unconditional (VULN-31) put an auth challenge in front of `/metrics`: a valid scrape token got a 302 to the login page and Prometheus lost the target. And the row that measured it was vacuous | 2, 4 | CLOSED (both) |
+| VULN-38 | Low | 3.3 | A make target printed a credential value to the terminal, and so into any captured log | 4 | CLOSED |
+| VULN-39 | Medium | 5.3 | The portal form's `WorkItemType` was bound and then discarded: every citoyen demande reached the back office as `DEMANDE` / “Demande générale”, whatever service was chosen | 1, 4 | CLOSED |
+| VULN-40 | Low | 3.1 | The login page and the emailed link claimed the token "ne fonctionne qu'une seule fois"; the same token verified three times in a row | 4 | CLOSED (copy corrected; single-use still unimplemented and recorded as a gap) |
+| VULN-41 | Medium | 5.3 | Requiring the agent key broke the staff chat page: it called the agent from the browser with no credential, and the only alternative was putting the key in the page | 3, 4 | CLOSED (server-side proxy) |
+| VULN-42 | Medium | 6.5 | Every agent chat message returned 400 “Model override is not allowed”: the page always sends the selected model and the allowlist was empty | 3 | CLOSED |
+| VULN-43 | Medium | 5.3 | A citizen submission could set its own priority: `Submit` bound `model.PriorityScore` and filed the ticket with it, so a crafted POST produced a demande at any priority it chose | 1, 4 | CLOSED |
+
+---
+
+## VULN-01 — OpenAI API key committed in git history
+
+**Status — open, and blocked on the owner.** Two things are in place that were
+not before, and neither of them closes it:
+
+- A **pre-commit secret scan** (`scripts/pre-commit-secret-scan.sh`, wired into
+  `.pre-commit-config.yaml`, failing the commit on a hit) so this cannot recur.
+  Re-verified 2026-12-13 with probes that gitleaks actually matches — a 36-char
+  `ghp_…` (`github-pat`), a `glpat-…` (`gitlab-pat`) and a `sk_live_…`
+  (`stripe-access-token`) each make the hook exit 1; the clean tree exits 0.
+- A **narrow allowlist** (`.gitleaks.toml`) for literals that cannot be secrets:
+  the generated `.env`, the untracked `.vs/` tree, two fixed test signing keys,
+  the `guest:guest` verification command we now expect to *fail*, and the
+  `RABBITMQ_PASSWORD` variable *reference*. Before it, the tree produced 18 hits
+  and none were real; a gate that cries wolf is one people learn to skip. After
+  it, 0 hits on a clean tree and 3/3 on planted ones.
+
+  Two probe mistakes are worth keeping, because each made the gate look healthy
+  when it was not. `AKIAIOSFODNN7EXAMPLE` is allowlisted by gitleaks, and my
+  first `ghp_` string was 33 characters where the rule needs 36 — both "passed"
+  without exercising a single rule. A synthetic value is only a test if you have
+  first watched it fail on its own.
+- A **non-destructive rehearsal** (`proofs/vuln_01_rewrite_plan.sh`): clones
+  `ticket-masala`, runs `git filter-repo` on the clone, and proves the result —
+  1 key before, 0 after, 695 commits re-hashed, 996 files still in `HEAD`. The
+  real repository is untouched and no ref is pushed.
+
+What remains is not technical: **revoke the key**, then run the printed commands
+and force-push, then have every collaborator re-clone.
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N` → **9.1**
+
+**Evidence** `ticket-masala`, file `IT-Project2526/LocalCache.cs:6`, introduced in
+commit `308e528` ("Kickoff AI integration", 2025-12-07), re-added in `24a213e`.
+gitleaks rule `openai-api-key`. The file is **absent from HEAD** — the key was
+removed from the working tree but never from history, so it remains readable by
+anyone with clone access (`git log -p -- IT-Project2526/LocalCache.cs`).
+
+**Impact** A billed third-party credential. Anyone who has ever cloned the repo can
+extract it; if the key is still live, it is an attacker-funded LLM budget and a
+possible data path into whatever the key's account can reach.
+
+**Fix**
+1. Revoke the key now — rotation is the only real remediation; history rewriting
+   does not un-leak it. (Do this before the report is graded.)
+2. Purge history with `git filter-repo --path IT-Project2526/LocalCache.cs --invert-paths`
+   or BFG, then force-push and tell every member to re-clone.
+3. Add `gitleaks git` to the pre-commit/CI gate so the next one fails the build.
+
+**Verify** `gitleaks git --redact ticket-masala` returns 0 `openai-api-key` hits.
+
+---
+
+## VULN-02 — LLM agent endpoints exempt from authentication
+
+**Status — closed.** The `/agent/` exemption is gone from `api.py`; every non-public route requires the Bearer key, and the check is constant-time. Regression tests: `security-review/proofs/test_vuln_02_06_auth.py` (parametrised over `GET /agent/threads`, `POST /agent/chat`, `POST /agent/chat/stream`, `DELETE /agent/threads/{id}`).
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:H` → **9.1**
+
+**Evidence** `agentic-service/src/agentic_service/api.py:244` short-circuits auth for
+`request.url.path.startswith("/agent/")`, which covers `POST /agent/chat` (:559),
+`POST /agent/chat/stream` (:632), `GET /agent/threads` (:701),
+`GET|DELETE /agent/threads/{thread_id}` (:716, :732). The CRUD routes
+(`/tickets`, `/invoices`, `/emails`) *are* protected — the exemption is
+deliberate, not an oversight.
+
+**Impact** Unauthenticated LLM invocation: cost abuse against `OPENROUTER_API_KEY`,
+prompt-injection into an agent that holds ticket/invoice/email tools, and read of
+every conversation thread, which contains citizen ticket content (GDPR-relevant).
+
+**Fix** Remove the `/agent/` prefix exemption; require the same Bearer key. If the
+portal must call it from a browser, issue a per-session token server-side — never a
+static key (see VULN-03/VULN-05).
+
+**Verify** `curl -s -o /dev/null -w '%{http_code}' -X POST localhost:3001/agent/chat -d '{}'` → `401`.
+
+---
+
+## VULN-03 — Secret compiled into the public browser bundle
+
+**Status — closed.** `DashboardPage.tsx` no longer reads a `VITE_`-prefixed secret
+or sends a credential header; `portal/nginx.conf` injects `X-Portal-Secret` for
+`/api/portal/` from `${PORTAL_SECRET}` at request time. On the server side
+`ValidatePortalSecret` no longer returns `true` when `Portal:Secret` is unset, and
+compares with `CryptographicOperations.FixedTimeEquals`. Verified by building the
+portal with a canary `VITE_PORTAL_SECRET` and finding it absent from `dist/`
+(`proofs/vuln_03_bundle_secret.sh`), and by `grep -c Portal-Secret dist/assets/*.js`
+returning 0.
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N` → **9.0**
+
+**Evidence** `portal/src/pages/DashboardPage.tsx:93`
+(`const PORTAL_SECRET = import.meta.env.VITE_PORTAL_SECRET ?? ''`) and `:198`
+(sent as `X-Portal-Secret`). Vite inlines every `VITE_`-prefixed variable into the
+client bundle at build time, so the value is readable by any visitor:
+
+```bash
+cd portal && npm run build && grep -r "X-Portal-Secret" dist/assets/
+```
+
+**Impact** The header is the only thing separating "anyone on the internet" from the
+ticket-listing API. The secret is also a single shared value, so it cannot be
+revoked per user and grants the same access to everyone who views source.
+
+**Fix** Delete the variable and the header. Authenticate the portal with an
+`HttpOnly; Secure; SameSite=Strict` session cookie set by the backend after a real
+credential check, and authorize by the session's subject (see VULN-04).
+
+**Verify** `grep -r PORTAL_SECRET portal/dist` → no match; dashboard call still works
+with only a cookie.
+
+---
+
+## VULN-04 — "Login" is an unverified email; ticket access keyed on it
+
+**Status — closed.** Identity now comes from a value the server signed. A
+15-minute HMAC-SHA256 login token is mailed to the address the citizen typed
+(`POST /api/portal/session/request`, rate-limited, constant answer so it cannot
+enumerate citizens); `GET /api/portal/session/verify` exchanges it for an
+`HttpOnly`/`SameSite=Lax`/`Secure` cookie; `GET /api/portal/tickets` takes **no
+identity parameter** and reads that cookie. The SPA no longer stores an email at
+all. `PortalSessionServiceTests` (15 tests) covers expiry, purpose confusion, a
+tampered payload and a foreign signing key; the solution builds with 0 errors and
+449 tests pass. The scorecard check asserts four properties across the controller,
+the service and the SPA, so no single front-end edit can turn it green.
+**Residual:** tokens are single-purpose and short-lived but not single-use — that
+needs a token table and a migration (`report/report.md` §5.5).
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N` → **8.2** (rises to 9.x combined with VULN-03)
+
+**Evidence** `portal/src/pages/LoginPage.tsx:28` stores whatever email is typed into
+`sessionStorage`; `Header.tsx:15` and `DashboardPage.tsx:167` read it back and query
+tickets for that address. No password, no token, no server-side session, no proof of
+mailbox control. `demo/docs/ADMIN-PASSWORDS.md` states this explicitly: *"The portal
+is not a real login … There is no real authentication."*
+
+**Impact** Anyone who knows or guesses a resident's email can enumerate that
+resident's tickets — citizenship service requests, which contain names, addresses,
+and descriptions of personal circumstances.
+
+**Fix** Send a single-use, short-TTL magic link to the submitted address (or use
+itsme/eID, the Belgian standard for municipal portals). Bind the session to the
+verified address server-side; never trust a client-provided email.
+
+**Verify** Two browsers, one session: submitting another user's email must not return
+their tickets without a completed email round-trip.
+
+---
+
+## VULN-05 — Static shared API key baked into the nginx image
+
+**Status — closed.** `portal/nginx.conf` is a runtime template (`${GATEKEEPER_API_KEY}`) copied to `/etc/nginx/templates/` with `NGINX_ENVSUBST_FILTER` scoped to that one variable; compose requires `${GATEKEEPER_API_KEY:?…}`; the hardcoded fallbacks in the seeding scripts, `verify.sh` and the showcase page were removed.
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:N` → **8.1**
+
+**Evidence** `portal/nginx.conf` injects `proxy_set_header X-Api-Key "demo-api-key"`
+on every `/api/` request, so the literal ships inside the image and in the repo.
+Same literal as a fallback in `demo/seeding/scripts/seed-gatekeeper.js:12` and
+`seed-ticket-masala.js:12`, and in `demo/docs/ADMIN-PASSWORDS.md`.
+
+**Impact** The key is the only gate on the gatekeeper API for every caller (it also
+bypasses the "key never leaves the server" intent of the proxy). Anyone with
+`docker pull`/repo access gets full API access, and rotation requires a rebuild.
+
+**Fix** Load the key from a runtime-injected secret (`envsubst` template, Docker
+secret, or a config file mounted at deploy) and give each client its own credential.
+Never bake credentials into an image layer — layers are extractable.
+
+**Verify** `docker history --no-trunc portal-image | grep -i api-key` → nothing.
+
+---
+
+## VULN-06 — Auth and secrets fail open when unset
+
+**Status — closed.** Both middlewares refuse to start when `API_KEY` is empty instead of allowing every request, and the compose fallbacks (`:-sk-llama`, `:-garamatic-agentic-secret-key`) are now `:?` requirements. Covered by `test_vuln_06_api_fails_closed_without_key` and `test_vuln_06_and_18_mcp_middleware_fails_closed_constant_time`.
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:N` → **7.5**
+
+**Evidence**
+- `agentic-service/src/agentic_service/server.py:128-130` and `api.py:248-250`:
+  `if not expected: return await call_next(request)` — an empty `API_KEY` disables
+  authentication entirely instead of failing closed.
+- `demo/docker-compose.yml:50,52,189,199,232-233`: `OPENAI_API_KEY=${LLAMA_API_KEY:-sk-llama}`,
+  `API_KEY=${AGENTIC_API_KEY:-garamatic-agentic-secret-key}` — a missing env var
+  yields a *known public* default rather than a startup failure.
+- `agentic-service/src/agentic_service/config.py:17-19`: API keys default to `""`.
+
+**Impact** The most common real-world cause of breach here is exactly this: a deploy
+forgets one variable and the system silently becomes open, with no error to notice.
+It also means the "secure" configuration is untested — CI never exercises the
+auth-enabled path.
+
+**Fix** Fail closed: `if not expected: raise RuntimeError("API_KEY is required")` at
+startup, and remove the `:-` defaults in compose (use `${VAR:?VAR is required}`).
+Add a CI smoke test asserting `401` without a key.
+
+**Verify** `docker compose up` with `AGENTIC_API_KEY` unset must abort, not start open.
+
+---
+
+## VULN-07 — Default admin credentials on reachable management planes
+
+**Status — closed.** Every literal and `:-` fallback removed from `demo/docker-compose.yml`, `docker-compose.tunnel.yml` and `integration-tests/docker/docker-compose.test.yml`; `make secrets` generates random values into the gitignored `.env`; RabbitMQ runs with `RABBITMQ_DEFAULT_USER/PASS` so no `guest` account exists; Odoo rotates its built-in `admin` password on first boot; management and observability ports (5672, 15672, 8069, 3000, 8025, 1025, 9090, 3100, 3200, 4317, 4318, 8094) are bound to `127.0.0.1`; `ADMIN-PASSWORDS.md` no longer lists credentials.
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H` → **8.6** (9.8 if published beyond localhost)
+
+**Evidence** Ports are published on all host interfaces by `demo/docker-compose.yml`:
+
+| Service | Port(s) | Credential | Source |
+|---|---|---|---|
+| RabbitMQ mgmt | 5672, 15672 | `guest` / `guest` | `ADMIN-PASSWORDS.md`, `docker-compose.yml:20-23` |
+| Odoo 17 | 8069 | `admin` / `admin`; DB `PASSWORD=myodoo` | `docker-compose.yml:310-311`, `integration-tests/docker/docker-compose.test.yml:112-135` |
+| Grafana | 3000 | `admin` / `admin` | `ADMIN-PASSWORDS.md` |
+| Mailhog | 8025 (web), 1025 (SMTP) | none — open mail capture | `docker-compose.yml:336-341` |
+| llama.cpp server | 11434 | none | `docker-compose.yml:151-155` |
+| Agentic MCP | 227 | none in demo | `docker-compose.yml:222-233` |
+
+`demo/docs/ADMIN-PASSWORDS.md` publishes the full set in the repo. `grafana` and
+`odoo` mount persistent volumes, so a weak password is not reset by `down -v`.
+
+**Impact** This is the lecture's cold-chain and water-utility root-cause set verbatim:
+default passwords + unpatched services + internet exposure without segmentation. Here
+it is a demo stack, but `demo/docker-compose.prod.yml` reuses the same images and the
+same credentials for the "production" profile, so the demo posture *is* the deploy
+posture. Odoo `admin:admin` on 8069 is an ERP takeover: invoices, customers, and
+business records.
+
+**Fix** Per-service generated passwords in `.env` (never committed), bind
+management ports to `127.0.0.1:` only, force RabbitMQ to disallow `guest` remotely
+(`loopback_users`), pin Odoo/Grafana admin creation to an env secret, delete
+`ADMIN-PASSWORDS.md` from the repo (keep a local, gitignored copy).
+
+**Verify** `nmap -p 15672,8069,3000 <host>` from another machine → filtered;
+`curl -u guest:guest localhost:15672/api/overview` → 401 from off-host.
+
+---
+
+## VULN-08 — CORS allows any origin, method, header
+
+**Status — closed.** The `AllowAll` policy is now an origin allowlist read from `Cors:AllowedOrigins` (localhost defaults for development), with explicit methods and headers.
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:L/A:N` → **7.1**
+
+**Evidence** `ticket-masala/src/TicketMasala.Web/Extensions/WebApplicationBuilderExtensions.cs:178-181`
+registers policy `AllowAll` = `AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader()`.
+
+**Impact** Any website can script the API from a victim's browser. Cookie-based
+.Identity sessions are not sent cross-origin with `AllowAnyOrigin` (ASP.NET Core
+suppresses credentials), which caps the severity — but token/API-key callers and any
+future credentialed mode are fully exposed, and responses can be read by any origin.
+
+**Fix** Replace with an allowlist of the real front-end origins
+(`https://portal.garamatic.tech`, plus localhost in dev), methods to the verbs actually
+used, and headers to `Content-Type, Authorization, X-Portal-Secret` only.
+
+**Verify** `curl -H 'Origin: https://evil.example' -I https://host/api/tickets` → no
+`Access-Control-Allow-Origin: https://evil.example`.
+
+---
+
+## VULN-09 — Known-vulnerable JavaScript dependencies
+
+**Status — closed, with one residual.** `npm audit fix` in both trees plus a `vite` 5 → 8 upgrade in `masala-web` (the last high, and the handlebars plugin already declares `vite ^8` as a peer). Both report zero advisories; `masala-web` still builds and its 4 tests pass, `portal` builds and lints. On the .NET side the whole EF Core family moved to 10.0.16 (all 21 references — moving only the Identity package caused `NU1605` package downgrades in four projects, which the compiler caught and reading had not), and `HtmlSanitizer` → 9.0.967. `dotnet list package --vulnerable --include-transitive` now reports one transitive advisory: **AngleSharp 0.17.1** (moderate, mXSS, GHSA-pgww-w46g-26qg), pulled in by `HtmlSanitizer`. The fix requires AngleSharp 1.5.0, a major jump the sanitizer's current release does not accept, so it is recorded as an accepted residual rather than silently ignored.
+
+**CVSS** per-advisory; worst `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H` → **8.1**
+
+**Evidence** `npm audit` against committed lockfiles, scanned twice. The counts
+grew between the scans for packages we had not changed, because advisories were
+published in between — the argument for scanning continuously.
+
+| Package set | Scanned | Critical | High | Moderate | Notable |
+|---|---|---|---|---|---|
+| `masala-web` | 2026-11-23 | **2** | 9 | 4 | `handlebars 3.0.0–4.7.9` (critical — template-injection class), `vitest 2.1.0-beta.1–4.1.10` (critical), `ws`, `vite`, `js-yaml`, `fast-uri`, `postcss`, `nanoid`, `brace-expansion`, `browserslist`, `source-map-js` |
+| `portal` | 2026-11-23 | 0 | **8** | 11 | `react-router 6.0.0–7.18.1`, `vite 8.0.0–8.1.5`, `zod <4.6.6`, `postcss`, `nanoid`, `brace-expansion`, `browserslist`, `source-map-js` |
+| `masala-web` | 2026-12-12 | **3** | 9 | 9 | adds `cross-spawn` (critical), which was not vulnerable in the November audit |
+| `portal` | 2026-12-12 | **1** | 8 | 11 | `cross-spawn` (critical) |
+| `integration-tests` | — | — | — | — | no lockfile committed → unreproducible installs |
+
+The report's §7 quotes the 2026-12-12 scan; the earlier numbers are kept here so
+the change is visible rather than silently overwritten.
+
+Every entry reports a fix available, i.e. `npm audit fix` resolves them. `handlebars`
+matters most: `masala-web` renders `.hbs` templates, so a template-injection CVE is on
+the request path, not a dev-only tool.
+
+**Impact** Depends on the advisory, but the `handlebars` and `react-router` classes
+reach production request paths. Note the two critical `vitest`/`vite` entries are
+build/dev-time — report them accurately rather than inflating the count.
+
+**Fix** `npm audit fix` in both packages, commit the updated lockfiles, and add
+`npm audit --audit-level=high` to CI so this table cannot silently regress. Commit a
+lockfile for `integration-tests`.
+
+**Verify** `npm audit --audit-level=high` exits 0 for `portal` and `masala-web`.
+
+---
+
+## VULN-10 — `HtmlSanitizer` 9.0.892 CSS-removal DoS
+
+**Status — closed.** `HtmlSanitizer` 9.0.892 → 9.0.967 and `Microsoft.AspNetCore.Identity.EntityFrameworkCore` 10.0.7 → 10.0.16 (`GHSA-47j5-f64q-w7xc`). `bin/osv-dotnet.py` reports zero advisories for the 59 NuGet packages.
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H` → **6.5**
+
+**Evidence** OSV `GHSA-464h-4j8h-q5mf` (query `HtmlSanitizer` / `9.0.892` from
+`ticket-masala` `*.csproj`): "An unauthenticated request can occupy one synchronous
+application worker for seconds … sustaining denial of service without user
+interaction." Patched in 9.0.967 / 9.1.968-beta.
+
+**Impact** The sanitizer runs on user-submitted ticket content, which is anonymous by
+design, so the DoS path is exactly the intended input path.
+
+**Fix** Bump to ≥ 9.0.967, and cap submitted HTML size before sanitizing. Until then,
+the upstream workaround is to disallow the `style` attribute.
+
+**Verify** OSV query for `HtmlSanitizer` returns no hits for the shipped version.
+
+---
+
+## VULN-11 — Anonymous destructive endpoints guarded only by environment name
+
+**Status — closed.** `[Authorize(Roles = "Admin")]` on the controller; `DeleteAllUsers` and `ResetDatabase` deleted outright; `RunSeed` is now `[HttpPost]` + `[ValidateAntiForgeryToken]` and no longer echoes exception text or stack traces. Applied without a compile — see the caveat in `report/report.md` §5.3.
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:H/A:H` → **6.8**
+
+**Evidence** `ticket-masala/src/TicketMasala.Web/Controllers/SeedController.cs`
+— no `[Authorize]`; actions `RunSeed` (:34), `DeleteAllUsers` (:55),
+`ResetDatabase` (:82), `Debug` (:116), `Index` (:138) are all `[HttpGet]` and each
+guarded *only* by `if (!_env.IsDevelopment()) return NotFound();`.
+`demo/docker-compose.prod.yml` does not set `ASPNETCORE_ENVIRONMENT`, so correctness
+depends on the Dockerfile/base-image default staying `Production`.
+
+**Impact** `GET /Seed/DeleteAllUsers` and `GET /Seed/ResetDatabase` destroy data, and
+they are `GET`s, so a prefetch, a crawler, or an `<img src>` can trigger them once the
+environment guard is wrong. One mis-set variable turns a demo helper into remote data
+destruction — and the guard is a *name*, not a capability check.
+
+**Fix** Delete `DeleteAllUsers`/`ResetDatabase` from the deployed image (move seeding
+to a CLI/migration), require `[Authorize(Roles="Admin")]`, and use `POST` with an
+anti-forgery token if they must stay. Add a startup assertion that
+`ASPNETCORE_ENVIRONMENT=Production` in the prod compose profile.
+
+**Verify** With `ASPNETCORE_ENVIRONMENT=Development`, an unauthenticated
+`GET /Seed/DeleteAllUsers` still returns 401/403 after the fix.
+
+---
+
+## VULN-12 — Path traversal via `domainId` in model persistence
+
+**Status — closed.** `ModelPersistenceService` validates `domainId` and `modelName` against `^[a-zA-Z0-9_-]+$` and asserts the resolved path stays under the models root. Applied without a compile — see `report/report.md` §5.3.
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:H/A:N` → **5.9**
+
+**Evidence** `ticket-masala/src/TicketMasala.Web/Engine/GERDA/Persistence/ModelPersistenceService.cs:100`
+and `:140` — semgrep `unsafe-path-combine`: `domainId` reaches `Path.Combine` without
+validation, so `../` sequences traverse out of the models directory. Reachability
+depends on whether a controller passes user input as `domainId` (worth confirming in
+the review; current callers appear tenant-scoped).
+
+**Impact** Write-outside-intended-directory (config or model poisoning) and potential
+read of adjacent files, if a tenant/domain identifier is attacker-controlled.
+
+**Fix** Validate `domainId` against `^[A-Za-z0-9_-]{1,64}$`, resolve the final path,
+and assert `Path.GetFullPath(result).StartsWith(allowedRoot + Path.DirectorySeparatorChar)`.
+
+**Verify** A request with `domainId=..%2f..%2fetc` returns 400 and writes nothing.
+
+---
+
+## VULN-13 — Committed `.vs/` IDE artifacts
+
+**Status — closed (index).** `git rm -r --cached .vs` untracks all 19 artefacts; `.gitignore` already excluded `.vs`. The blobs remain in earlier commits until history is rewritten.
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N` → **6.3**
+
+**Evidence** 19 tracked files under `ticket-masala/.vs/`, including
+`.vs/IT-Project2526/CopilotIndices/18.5.39194.52559/CodeChunks.db` (embedded source
+chunks and Copilot context), `config/applicationhost.config` (two `sessionKey`
+values flagged by gitleaks at HEAD, lines 127-128), `v18/.suo`,
+`FileContentIndex/*.vsidx`, and `DocumentLayout.json`. `.gitignore` does not exclude
+`.vs/`.
+
+**Impact** A local-only ASP.NET session key and an index of source content are
+published; the code index also drags IDE-derived content into the repo where nobody
+reviews it. Session keys can matter if reused across environments.
+
+**Fix** `git rm -r --cached .vs && echo '.vs/' >> .gitignore`, rotate anything in
+`applicationhost.config`, and add a `git check-ignore`-based pre-commit guard for
+IDE/temp artifacts.
+
+**Verify** `git ls-tree -r HEAD --name-only | grep -c '^\.vs/'` → 0.
+
+---
+
+## VULN-14 — Flat network, single ingress, no segmentation
+
+**Status — closed.** Three networks replace the single bridge: `garamatic_edge` (published front ends), `garamatic_app` (services and broker), `garamatic_data` (`odoo`, `odoo-db`). The tunnel joins edge + app and never data. Verified structurally by `security-review/proofs/scorecard.sh` and `docker compose config`.
+
+**CVSS** `CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:C/C:H/I:L/A:L` → **5.4**
+
+**Evidence** `demo/docker-compose.yml` attaches every service to one default network;
+`docker-compose.tunnel.yml` publishes the whole stack through a single Cloudflare
+tunnel with `--no-autoupdate`, and no per-service ingress policy is committed.
+There is no IDMZ equivalent between the citizen-facing edge (`portal`, `nginx`) and
+the back office (`ticket-masala`, Odoo, RabbitMQ, Grafana).
+
+**Impact** The lecture's convergence argument in miniature: one foothold in the edge
+container reaches RabbitMQ, the ERP, and the LLM agent over an unsegmented bridge.
+Combined with VULN-07 (default creds), a single portal compromise is a full-stack
+compromise.
+
+**Fix** Define three compose networks — `edge` (portal↔gatekeeper only),
+`app` (services↔RabbitMQ), `data` (DB/ERP, no published ports). Publish only the
+portal; restrict tunnel ingress to explicit hostnames with per-route auth. That is
+the Purdue/IDMZ pattern expressed in compose.
+
+**Verify** `docker network inspect` shows the portal container on `edge` only;
+`docker exec portal wget -qO- ticket-masala:8080` fails.
+
+---
+
+## VULN-15 — Missing CSP / HSTS / Permissions-Policy
+
+**Status — closed.** `portal/nginx.conf` now sends `Content-Security-Policy` (allowing only `self`, the Google Fonts stylesheet/host actually used by `index.html`, and `data:`/`blob:` images), `Permissions-Policy` and `Strict-Transport-Security`.
+
+**CVSS** `CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:L/A:N` → **3.7**
+
+**Evidence** `portal/nginx.conf` sets `X-Frame-Options`, `X-Content-Type-Options`,
+`Referrer-Policy`, but no `Content-Security-Policy`, no
+`Strict-Transport-Security`, no `Permissions-Policy`. TLS terminates at the
+Cloudflare tunnel, so HSTS must be set at the edge *and* can be set here harmlessly
+for direct access.
+
+**Impact** No defence-in-depth against script injection or clickjacking chains beyond
+XFO; a citizen portal handling personal data benefits from a nonce-based CSP.
+
+**Fix** Add
+`Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-<per-request>'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`
+(vite build supports SRI/nonce wiring), plus `Strict-Transport-Security: max-age=31536000; includeSubDomains`
+and `Permissions-Policy: geolocation=(), camera=(), microphone=()`.
+
+**Verify** `curl -sI https://portal-host/ | grep -i content-security-policy`.
+
+---
+
+## VULN-16 — Email confirmation not required
+
+**Status — closed.** `options.SignIn.RequireConfirmedEmail = true`. Applied without a compile — see `report/report.md` §5.3. The seeder must therefore mark seeded accounts confirmed, which the follow-up list records.
+
+**CVSS** `CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N` → **3.1**
+
+**Evidence** `ticket-masala/src/TicketMasala.Web/Extensions/WebApplicationBuilderExtensions.cs:69`
+sets `options.SignIn.RequireConfirmedEmail = false` while
+`options.User.RequireUniqueEmail = true`.
+
+**Impact** An account can be created on an address the registrant does not control;
+combined with notification mail (SendGrid) this is an impersonation and mail-relay
+vector inside the municipal domain.
+
+**Fix** Set `RequireConfirmedEmail = true` for any non-demo environment; keep the
+demo relaxation behind the same environment switch as `SeedController`.
+
+**Verify** Registering an account yields a "confirm your address" state before any
+ticket access.
+
+---
+
+## VULN-17 — Mutable image tags and branch-tracking submodule
+
+**Status — closed for the tags, open for digests.** The four `:latest` references are pinned (`mailhog:v1.0.1`, `prometheus:v3.2.1`, `tempo:2.7.2`, `cloudflared:2025.2.1`). Digest pinning and the branch-tracking submodule are unchanged, which is why threat T-13 stays *Partial*.
+
+**CVSS** `CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:H/A:L` → **3.5**
+
+**Evidence** `demo/docker-compose.yml` uses `mailhog/mailhog:latest`,
+`nginx:alpine`, `nginx:1.27-alpine`; `docker-compose.tunnel.yml` uses
+`cloudflare/cloudflared:latest` with `--no-autoupdate` (so the tag can move while the
+container never updates). Base images in `portal/Dockerfile` (`node:22-alpine`,
+`nginx:1.27-alpine`) are tag-pinned, not digest-pinned. `git submodule status` shows
+`agentic-service` on `heads/main` rather than a fixed SHA; `mailing-service` is
+detached at `41e4498`.
+
+**Impact** The same tag can resolve to different bytes on different days — builds are
+not reproducible, and a compromised upstream tag reaches production on the next
+rebuild with no review step. The `latest` + `--no-autoupdate` pair means nobody
+receives security patches either.
+
+**Fix** Digest-pin every image (`image@sha256:…`, `FROM node:22-alpine@sha256:…`),
+replace `latest` with a specific version, drop `--no-autoupdate` in favour of
+scheduled updates, and pin `agentic-service` to a commit SHA in `.gitmodules` usage.
+Generate an SBOM (`syft`) per build and diff it in CI.
+
+**Verify** `grep -rE ':latest|:alpine"' demo/ docker-compose.tunnel.yml` → no `latest`
+outside a commented example.
+
+---
+
+## VULN-18 — Non-constant-time API key comparison
+
+**Status — closed.** `hmac.compare_digest` in both middlewares, asserted by the MCP regression test.
+
+**CVSS** `CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N` → **2.6**
+
+**Evidence** `agentic-service/src/agentic_service/server.py:133` and `api.py:254` both
+compare with `if token != expected:` — early-exit string comparison.
+
+**Impact** Theoretical timing oracle on the shared secret. Low practical risk over a
+network for a 32-byte key, but it is a one-line fix and belongs in a code-review
+chapter rather than being ignored.
+
+**Fix** `hmac.compare_digest(token, expected)` in both places.
+
+**Verify** Static check: grep for `!= expected` returns nothing.
+
+---
+
+## Cross-cutting: what the codebase does well
+
+Keep these visible in the report so the review reads as balanced:
+
+- Parameterized FTS5 SQL (`EfCoreKnowledgeSnippetRepository.cs:49`).
+- Deliberate Identity password policy + lockout (`WebApplicationBuilderExtensions.cs:59-68`).
+- Non-root, chiseled runtime image (`ticket-masala/Dockerfile:91`).
+- Clean `portal/.env.production`, `X-Api-Key` never sent to the browser.
+- 25 `[Authorize]`-decorated controllers; `[AllowAnonymous]` confined to Identity pages.
+- Existing nginx security headers.
+- Zero leaked secrets in six of seven repositories' full histories.
+
+---
+
+## VULN-19 — Build inputs that contradict the image (found by running)
+
+**Status — closed.** Two conditions, both found only by building and running:
+
+1. portable publish (no RuntimeIdentifier) in all four .NET Dockerfiles;
+2. `masala-web`'s builder image moved from `node:18-alpine` to `node:22-alpine`,
+   because the bundler the SCA fix installed requires Node >= 20.
+
+**CVSS** `CVSS:3.1/AV:L/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H` → **5.3** (availability,
+local precondition). Not a confidentiality issue, which is exactly why no static
+tool flagged it: the code is correct, the *build* is wrong.
+
+**Evidence** `ticket-masala/Dockerfile`, `ticket-masala/src/GatekeeperApi/Dockerfile`,
+`mailing-service/Dockerfile` and `odoo-integration/Dockerfile` all hardcoded
+`dotnet publish … -r linux-x64` while their base images are multi-arch. On an
+arm64 host the container starts and dies immediately:
+
+```
+Unhandled exception. System.IO.FileLoadException: Could not load file or assembly
+'/app/TicketMasala.Web.dll'. The assembly architecture is not compatible with the
+current process architecture.
+```
+
+Reproduced on 2026-12-13 with `docker compose up`: `ticket-masala` went
+`unhealthy`, then `gatekeeper-api`, and the portal never started because its
+dependency never became healthy. The PE header of the shipped DLL was
+`machine=0x8664 (x86-64)` inside an arm64 image.
+
+**Second condition — the bundler outgrew the image.** Fixing VULN-09 raised
+`masala-web` to `vite 8`; its builder image was still `node:18-alpine`, and
+rolldown imports `styleText` from `node:util`, which Node 18 does not export:
+
+```
+> vite build && node scripts/postbuild.js
+file:///app/node_modules/rolldown/dist/shared/validator-o1ADNlww.mjs:1
+import { styleText as styleText1 } from "node:util";
+SyntaxError: The requested module 'node:util' does not provide an export named 'styleText'
+Node.js v18.20.8
+ERROR: process "/bin/sh -c npm run build" did not complete successfully: exit code: 1
+```
+
+`npm run build` passed on the development machine (Node 24) and failed in the
+image, which is the same class of defect as the pinned RID: the build input does
+not match the build requirement, and nothing in the source reveals it.
+
+**Impact** On Apple Silicon — the default machine for most of the team — the demo
+is unrunnable, so `make up`, the demo video and any runtime testing all fail. It
+also makes the image architecture depend on the build host rather than on the
+target, which is a supply-chain determinism problem in miniature (VULN-17).
+
+**Fix** Publish portable: `dotnet restore`/`dotnet publish` without `-r`. The
+assemblies become IL-only and run on any architecture. An `ARG TARGETARCH`
+substitution was tried first and did **not** work here: this builder does not set
+`TARGETARCH`, so the default re-created the same bug (verified: rebuilt image was
+still `machine=0x8664`).
+
+**Verify** `docker compose up -d ticket-masala` reaches `healthy`; the DLL is
+portable rather than x64-only; `docker compose build masala-web` succeeds. The
+scorecard asserts both conditions and was mutation-tested by reverting each one.
+
+---
+
+## VULN-20 — Portal login mail never delivered (SMTP forced STARTTLS)
+
+**Status — closed.** `Email:SmtpSecurity` is now configurable, default `Auto`.
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H` → **7.4** for the
+affected function: the login flow cannot complete for any user.
+
+**Evidence** `ticket-masala/src/TicketMasala.Web/Engine/Core/EmailService.cs:76`
+called `client.ConnectAsync(smtpHost, smtpPort, SecureSocketOptions.StartTls, …)`.
+The compose stack points SMTP at Mailhog (`Email__SmtpHost=mailhog`,
+`Email__SmtpPort=1025`), which speaks plain SMTP:
+
+```
+Failed to send email to e2e.citizen@example.be
+System.NotSupportedException: The SMTP server does not support the STARTTLS extension.
+   at MailKit.Net.Smtp.SmtpClient.PostConnectAsync(...)
+   at TicketMasala.Web.Engine.Core.EmailService.SendEmailAsync(...)
+```
+
+The exception is caught and logged (`// Don't throw - email failures should not
+break the application flow`), so the endpoint still answers `202 Accepted`, the
+API looks healthy, and **no mail is ever sent**. Every notification message in the
+stack shares this path, not just the login link.
+
+**Impact** VULN-04's fix — a magic link — was non-functional in the demo
+environment: the user asks for a link, is told to check their inbox, and nothing
+arrives. The failure is silent by design, so neither the UI nor the health check
+notices. This is the classic "fix verified by unit test, broken in the stack"
+case, and it is why the runtime run mattered more than another review pass.
+
+**Fix** Read `Email:SmtpSecurity` and default to `SecureSocketOptions.Auto`, which
+negotiates STARTTLS when the server advertises it and falls back to plaintext
+otherwise. Production relays still get STARTTLS; Mailhog works.
+
+**Verify** Request a link, then read Mailhog at `:8025/api/v2/messages` — the
+message must be present (confirmed 2026-12-13).
+
+---
+
+## VULN-07 regression — broker credentials dropped with the default password
+
+Closed correctly in the static sense, then broken at runtime, then fixed. Recorded
+because the *instrument* was at fault, not the code:
+
+Removing `guest:guest` also removed the credentials the two .NET consumers were
+relying on. `RabbitMqPublisher` falls back to `guest` when
+`RabbitMQ:UserName`/`Password` are absent (`RabbitMqPublisher.cs:86-87`), so
+`ticket-masala` and `gatekeeper-api` authenticated with a user that no longer
+existed:
+
+```
+fail: RabbitMqConnector.RabbitMqPublisher[0]
+      Failed to initialize RabbitMQ publisher (host: rabbitmq:5672)
+      ---> RabbitMQ.Client.Exceptions.AuthenticationFailureException:
+           ACCESS_REFUSED - Login was refused using authentication mechanism PLAIN.
+```
+
+Outbox messages piled up with `RetryCount` incrementing on a 3-attempt schedule.
+The VULN-07 scorecard check only grepped for *literal* credentials, so it reported
+CLOSED while the messaging layer was dead. The check now also asserts that every
+service declaring `RabbitMQ__HostName` also declares `RabbitMQ__UserName` and
+`RabbitMQ__Password` — a structural property, not a string.
+
+---
+
+## VULN-21 — Generated demo credentials rejected by the application's own policy
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H` → **6.5**
+
+**Evidence** `make secrets` wrote `MASALA_SEEDED_*_PASSWORD=$(openssl rand -hex 16)`.
+A hex string is `[0-9a-f]`: no uppercase letter, no non-alphanumeric character. The
+Identity policy this project enforces (`WebApplicationBuilderExtensions.cs:59-63`)
+requires both, so `UserManager.CreateAsync` rejected **every** seeded user:
+
+```
+fail: TicketMasala.Web.Data.Seeding.UserSeedStrategy[0]
+      Failed to create Admin user gustave@desgoffe.gov: Passwords must have at
+      least one non alphanumeric character., Passwords must have at least one
+      uppercase ('A'-'Z').
+```
+
+while the seeder still logged `Users and employees seeded successfully`. The stack
+came up with **zero accounts** and answered "Invalid login attempt" to everything.
+Found by trying to log in — not by reading, and not by any of the six check classes
+that had already passed on this tree.
+
+**Impact** A demo that looks seeded and cannot be entered. Worse, the failure was
+silent: the informative line is logged per user, above a summary that contradicts
+it. It also means the seeded-role path (`RequireConfirmedEmail`, lockout, policy)
+was never exercised by anyone before submission.
+
+**Fix** `scripts/seeded-password.sh` generates against the enforced policy rather
+than a generic strength rule: 20 random base64url characters plus `A9!z`, so
+upper, lower, digit and symbol are guaranteed. `UserSeedStrategy` counts successes
+and throws when it created none while rejections exist, naming the policy.
+
+**Verify** `curl -s http://127.0.0.1:8100/... ` — on a fresh volume: 3 admins
+created, 0 failures, login returns **302**. Scorecard VULN-21 runs the generator
+and asserts all four classes, and greps for the fail-loud path.
+
+---
+
+## VULN-22 — Culture cookie without HttpOnly/SameSite
+
+**CVSS** `CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N` → **3.1**
+
+**Evidence** ZAP baseline against `ticket-masala:8080`: `10010 Cookie No HttpOnly
+Flag` and `10054 Cookie without SameSite Attribute`, both on
+`/Culture/SetCulture`. The action stored the `culture` query value verbatim with
+`new CookieOptions { Expires = … }` and nothing else.
+
+**Impact** A site-wide cookie readable from script, written from an
+attacker-supplied parameter: any XSS gains locale poisoning, and a crafted link can
+set a locale the app does not support.
+
+**Fix** `CultureController` allowlists `en`/`nl`/`fr` (accepting `fr-BE` style
+tags), ignores anything else, and sets `HttpOnly`, `SameSite=Lax` and `Secure` on
+HTTPS.
+
+**Verify** `curl -D- 'http://127.0.0.1:8085/Culture/SetCulture?culture=fr&returnUrl=%2F' | grep -i set-cookie`
+→ `httponly; samesite=lax`; `culture=zz` sets no cookie.
+
+---
+
+## VULN-23 — Static assets served without security headers
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:L/A:N` → **5.4**
+
+**Evidence** nginx does not merge `add_header`: a `location` that declares any of
+its own discards everything inherited from `server`. The portal's asset `location`
+declared `Cache-Control`, so:
+
+```
+$ curl -D- http://127.0.0.1:8093/assets/index-*.js | grep -iE 'nosniff|content-security|x-frame'
+Cache-Control: public, immutable      # …and nothing else
+```
+
+Every JS and CSS response shipped with no `X-Content-Type-Options`, no CSP and no
+`X-Frame-Options`. My earlier header sweep measured `/` only and reported the
+headers present — measuring the entry point is not measuring the surface.
+
+**Impact** MIME sniffing on a script response is the standard step in a
+content-type confusion attack, and a direct asset fetch bypasses the page CSP
+entirely.
+
+**Fix** The asset `location` repeats the full header set, with a comment naming the
+nginx rule so nobody "tidies" the duplication away.
+
+**Verify** `curl -D- http://127.0.0.1:8093/assets/<any>.js` → nosniff, CSP, XFO,
+COOP and CORP all present. Scorecard VULN-23 asserts both `add_header` blocks exist.
+
+---
+
+## VULN-24 — CDN scripts loaded without Subresource Integrity
+
+**CVSS** `CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:L/A:N` → **4.8**
+
+**Evidence** ZAP `90003 Sub Resource Integrity Attribute Missing` ×5 and
+`10017 Cross-Domain JavaScript Source File Inclusion` ×5. Seven resources from four
+origins (code.jquery.com, cdn.jsdelivr.net, cdnjs.cloudflare.com, unpkg.com); only
+the htmx tag carried `integrity`.
+
+**Impact** A hijacked CDN serves arbitrary JavaScript into a staff session — the
+supply-chain failure mode of this course, sitting on the ERP's request path rather
+than in a dependency file where SCA would see it.
+
+**Fix** SHA-384 for all seven, computed from byte-identical fetches and
+cross-checked against the vendors' published values (Bootstrap, jQuery). Verifying
+User-Agent invariance first is not optional: a hash from a different build than the
+browser receives blocks the asset with no visible error in the HTML.
+
+**The trap worth recording:** the attributes were correct in source and absent in
+the response. WebOptimizer's tag helpers rebuild `<link>`/`<script>` from a fixed
+attribute list, so `integrity` and `crossorigin` were silently dropped. The tags are
+now emitted through `Html.Raw`, with a comment explaining why they must stay that
+way. I proved it by `curl` on a page that uses `_Layout` — `/Home/Demo`, since the
+Identity login page sets `Layout = null` and my first check measured that page and
+reported 0.
+
+**Verify** `curl -s http://127.0.0.1:8085/Home/Demo | grep -c 'integrity="sha384-'` → 5.
+
+---
+
+## VULN-25 — Container base images carried fixable advisories
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N` → **7.4**
+
+**Evidence** `trivy image` (0.77, via `nixpkgs`) over the seven images in the demo
+stack, CRITICAL/HIGH only, 2026-12-13:
+
+| Image | Base | Findings |
+|---|---|---|
+| `portal` | alpine 3.21.3 | 80 |
+| `masala-web` | alpine 3.21.3 | 80 |
+| `agentic-service` | debian 13.8 slim | 56 |
+| four .NET services | ubuntu 24.04 chiselled | 1 each |
+
+**All 218 had a fixed version published.** Not one came from this repository's
+source: the portal's set was `libexpat` 13, `libxml2` 13, `libssl3` 9,
+`libcrypto3` 9, `libpng` 6, `curl` 5 — the base image simply never took the
+updates. Two of the three CRITICALs were `libssl3`/`libcrypto3`.
+
+**Why no earlier scan found it.** `npm audit` and the OSV query read *declared*
+dependencies. Distribution packages inside an image are invisible to both, and the
+earlier DAST passes looked at HTTP behaviour, not at what was installed. The tools
+were also absent from the analysis host; `nix run nixpkgs#trivy` removed that
+excuse.
+
+**Fix** `apk upgrade --no-cache` in the nginx stages of `portal` and `masala-web`,
+`apt-get update && apt-get upgrade` in the final stage of `agentic-service`. Both
+Alpine images go **80 → 0**; agentic goes 56 → 47, and those 47 are `util-linux`
+advisories for which Debian publishes **no fix** (measured: `bookworm` is worse at
+87). The four .NET images keep `CVE-2026-136270` in `libc6`, because their
+chiselled base has no package manager and the newest published base still ships the
+vulnerable version — recorded in `security-review/sca/accepted.tsv` with that
+reason, not silently ignored.
+
+**Verify** `just sca-images` → 0 fixable, with `accepted` and `unfixable` columns
+shown separately. The gate's classification was mutation-tested: deleting the
+accepted entry flips the exit code to 1 and names the finding.
+
+---
+
+## VULN-26 — Python lockfile carried 97 advisories and was never audited
+
+**CVSS** `CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N` → **7.5**
+
+**Evidence** `agentic-service/uv.lock` pinned the tree but nothing read it:
+`npm audit` covers Node, `bin/osv-dotnet.py` covers NuGet, `trivy image` covers
+what ends up in a layer — no gate looked at the Python dependency graph.
+`pip-audit -r` against the exported lock reported **97 advisories in 23 packages**,
+including `starlette`, `mcp`, `pyjwt`, `cryptography` and `python-multipart`. Every
+one had a published fix.
+
+**Impact** The service terminates HTTP, parses multipart uploads, verifies JWTs and
+performs cryptography. Advisories in those four areas are the request path, not
+tooling: this is the dependency class that `pip-audit` exists for, absent from the
+chain.
+
+**Fix** Lock upgraded. One instructive failure on the way: the newest `mcp` is a
+**major** bump that removed the `completion()` API the server calls, so the suite
+failed at collection. We took the newest **1.x** that carries the fixes instead of
+pinning a broken major. Result: 23 packages / 97 advisories → **0**, with 263 tests
+passing.
+
+**Verify** `just sca-python` exports the lock with `uv export` and audits that —
+from the lock, not a live venv, so CI needs no resolved environment. Mutation-tested:
+restoring the previous lockfile makes it exit 1 again.
+
+---
+
+## VULN-27 — Images ran as root and one tag floated
+
+**CVSS** `CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:U/C:L/I:L/A:L` → **5.3**
+
+**Evidence** `trivy config` over the ten Dockerfiles (via nixpkgs, `just sca-iac`):
+**DS-0002** on six of them — no `USER` instruction, so the container process is
+root — and **DS-0001** on one `:latest` reference. The portal and masala-web served
+the citizen UI; the test-runner executed the integration suite.
+
+**Impact** A root process in a container that is reached through a published port
+turns any code-execution bug into a container-level foothold rather than a
+single-service compromise, and `:latest` means two builds of the same commit can
+differ. Neither is visible from the application source, which is why six review
+passes missed them.
+
+**Fix** `nginx-unprivileged` bases with `USER 101` for the two front ends (the .NET
+images already used `USER 1654`), `USER node` plus `NODE_PATH` for the test-runner,
+and every tag pinned. The Makefile hands the runner's two writable bind mounts to
+its uid, because virtiofs/colima presents them root-owned.
+
+**One caveat stated rather than buried.** The runner's contract validator resolves
+`ajv` from `/integration-contracts`, which is why the script used to `npm install`
+into that checkout at run time — mutating a git submodule during a test run. With
+`NODE_PATH=/runner/node_modules` the dependencies come from the image, so the
+contracts mount is now **read-only**.
+
+**Verify** `just sca-iac` → exit 0, accepted-list empty. Mutation-tested both ways:
+deleting `USER node` returns `DS-0002 … OPEN` / exit 1, and floating a tag returns
+`DS-0001 … OPEN` / exit 1.
+
+---
+
+## VULN-28 — Odoo master password left at the image default (unauthenticated dump)
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N` → **9.3**
+(`AV:A` and the loopback-only port binding would take it to ~7.1; the binding is
+the only thing that lowers it today, and it lowers it for the *host*, not for any
+process already on it.)
+
+**Found by** nuclei (`odoo-unprotected-database`), then read out of Odoo's own
+source and reproduced end to end.
+
+**Evidence.** `demo/docker-compose.yml` sets `HOST`, `USER`, `PASSWORD` and
+`DATABASE` for the Odoo service but never `admin_passwd`, and the stock
+`odoo:17.0` config ships it commented:
+
+```
+$ docker exec garamatic_demo_odoo grep admin_passwd /etc/odoo/odoo.conf
+; admin_passwd = admin
+```
+
+With the master password still at that default, Odoo's unauthenticated database
+controllers
+(`odoo/addons/web/controllers/database.py`, routes `auth="none", csrf=False`)
+do this before checking anything:
+
+```python
+insecure = odoo.tools.config.verify_admin_password('admin')   # True while default
+if insecure and master_pwd:
+    dispatch_rpc('db', 'change_admin_password', ["admin", master_pwd])
+odoo.service.db.check_super(master_pwd)                        # now passes
+```
+
+The caller's value is **installed as the master password and then verified against
+itself**. So any non-empty password succeeds, once per instance — and the attacker
+picks the master password the operator is left with.
+
+Measured against a throwaway `odoo:17.0` on the demo network, first request only:
+
+```
+$ curl -X POST http://127.0.0.1:18070/web/database/backup \
+       -d 'master_pwd=arbitrary-9137&name=odoo&backup_format=zip'
+http=200 type=application/octet-stream size=1143604
+  RESULT: FULL DATABASE DUMP RETURNED
+  zip members: ['dump.sql', 'manifest.json'] | dump.sql bytes: 9579336
+```
+
+`/web/database/drop`, `/restore` and `/duplicate` sit behind the same check, so the
+same request authorises deleting the ERP database. `/web/database/list` also
+answered unauthenticated: `{"result": ["odoo"]}`.
+
+**Impact.** This is the lecture's Odoo database-manager case study
+(CVE-2026-25137) reproduced in our own stack: an ERP holding customer, invoice and
+payment records, dumpable and droppable by an unauthenticated POST, because a
+configuration default was never overridden. The port is bound to `127.0.0.1` (the
+VULN-07 fix), which keeps it off the LAN — but the demo's own documentation tells
+operators to reach it on that port, and `odoo-integration/docs/odoo-automation.md`
+recommends the literal `admin_passwd = admin`.
+
+**Fix.** `scripts/odoo-init.sh` now requires `ODOO_MASTER_PASSWORD` and writes it
+into `/etc/odoo/odoo.conf` before Odoo starts, appends `list_db = False` and
+`dbfilter = ^odoo$`; compose passes
+`ODOO_MASTER_PASSWORD=${ODOO_MASTER_PASSWORD:?…}` and `make secrets` generates it.
+Database dumps become an operator task (`pg_dump`), not a web endpoint.
+
+**Verify** (live, after the fix)
+
+```
+$ curl -X POST .../web/database/backup -d 'master_pwd=arbitrary-9137&name=odoo&backup_format=zip'
+  blocked                       # no ZIP; AccessDenied page
+$ curl .../web/database/list
+  {"error": {"name": "odoo.exceptions.AccessDenied"}}
+$ nix run nixpkgs#nuclei -- -u http://127.0.0.1:8069 -severity critical,high,medium
+  0 findings                    # was: CRITICAL odoo-unprotected-database
+```
+
+Regression guard: `scorecard.sh` VULN-28 asserts that compose passes
+`ODOO_MASTER_PASSWORD` **and** that `odoo-init.sh` pins `admin_passwd` and sets
+`list_db = False`. Mutation-tested by deleting each in turn.
+
+**Incident, stated plainly.** While probing this I sent
+`master_pwd=definitely-wrong` to the *running demo* container. Because of the
+behaviour above, that rotated the demo's master password to a guessable string
+(and rewrote `odoo.conf` at 13:48). It has been rotated to the generated
+`ODOO_MASTER_PASSWORD`; no data was read out or destroyed beyond the dumps used as
+evidence (synthetic demo data, deleted). The lesson is the finding: probing an
+unauthenticated endpoint that *changes state* is not read-only, and I should have
+proven it on the throwaway container first.
+
+---
+
+## VULN-29 — Prometheus `/metrics` unauthenticated on every back-end service
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N` → **5.3** — **fixed**
+
+**Evidence.** nuclei `prometheus-metrics` (Medium) matched five endpoints, all
+published on `0.0.0.0` by `demo/docker-compose.yml`:
+
+```
+localhost:3001  agentic-service
+localhost:8085  ticket-masala
+localhost:8086  gatekeeper-api
+localhost:8087  mailing-service
+localhost:8089  odoo-integration
+```
+
+Each returns counters, latency histograms, process memory, thread and connection
+counts, and internal service names. No ticket content, credentials or PII. The
+agentic-service check (DAST-01) already records the same class and the same
+weakness in my own mitigation: an RFC1918 peer test is meaningless behind Docker
+NAT, where every published-port request arrives from the bridge gateway.
+
+**Fixed.** `/metrics` now requires `Authorization: Bearer $METRICS_TOKEN` in all
+five services (constant-time compare), Prometheus carries the credential per job
+via `credentials_file: /etc/prometheus/metrics_token` (mounted read-only, written
+by `make secrets`), and the token never enters an image layer.
+
+Verified against the running stack rather than by reading the code:
+
+```
+port 3001/8085/8086/8087/8089   no-token=401   token=200   wrong=401
+prometheus /api/v1/targets      agentic, gatekeeper, mailing, odoo-integration,
+                                ticket-masala: up
+```
+
+That distinction matters here. The scorecard row for this finding was green while
+the wire was still open, because it only grepped compose for the variable name and
+the running images predated the gate. The row now requires both that every guarded
+service is wired to the token and that each of the four source trees enforces it,
+and the runtime behaviour is recorded in `proofs/RUNTIME.md`.
+
+---
+
+## VULN-30 — The documented setup path could not generate credentials
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H` → **5.0**
+
+**Evidence.** `make secrets` — the only documented way to produce `.env` — failed
+two ways, both invisible to review:
+
+1. Three `#` comment lines sat inside a `{ …; } >> .env` group. Make joins
+   continued recipe lines into one shell command, so the `#` commented out the
+   rest of the joined line, taking the closing `}` and `fi` with it:
+
+   ```
+   /bin/sh: -c: line 1: syntax error: unexpected end of file
+   make: *** [secrets] Error 2
+   ```
+
+2. Even once that parsed, the guard was all-or-nothing: `if .env has
+   RABBITMQ_PASSWORD, say "already holds generated credentials" and stop`. A
+   `.env` written before `METRICS_TOKEN` existed was therefore never repaired,
+   and `docker compose` refused to start on
+   `${METRICS_TOKEN:?METRICS_TOKEN must be set}` — while the target reported
+   success. This is the state the live demo stack was actually in.
+
+**Impact.** A fresh clone cannot be set up, and an existing checkout silently
+drifts out of sync with the variables compose requires. The pressure it creates —
+editing `.env` by hand — is how weak or reused credentials appear.
+
+**Fixed.** The logic moved out of the recipe into `scripts/ensure-secrets.sh`,
+which reconciles **per variable** (existing values are preserved, missing ones
+generated), and projects `.secrets/metrics_token` from `.env` so the scrape
+credential cannot go stale. `bin/setup-check.py` verifies both paths: a clean
+`.env` and a partially initialised one.
+
+**Verify**
+
+```bash
+python3 bin/setup-check.py   # clean + partial; mutation-tested both ways
+```
+
+Mutations proven to fail it: restoring the all-or-nothing guard (reports the 13
+missing variables), and pointing the recipe at a missing script.
+
+---
+
+## VULN-31 — Anonymous full CRUD on `/api/v1/work-containers`
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H` → **9.1**
+
+**Evidence** `ticket-masala/src/TicketMasala.Web/Controllers/Api/V1/WorkContainersController.cs`
+carried no `[Authorize]`. The only protection was the global fallback policy, and
+that policy was installed conditionally
+(`Extensions/WebApplicationBuilderExtensions.cs`, original lines 84–89):
+
+```csharp
+if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
+{
+    options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
+}
+```
+
+`demo/docker-compose.yml` sets `ASPNETCORE_ENVIRONMENT=Development`, so the fallback
+did not exist in the demo deployment and the endpoint had **no authorization at all**.
+Measured live, no cookie and no key:
+
+```
+1. anonymous GET        -> 200, 7 projects
+   harvested managerId=e00e0ac0… customerId=fb03d26c…
+2. anonymous POST       -> 201   (created using the harvested ids)
+3. anonymous PUT        -> 204
+4. anonymous DELETE     -> 204
+5. projects after       -> 7 (was 7); throwaway removed
+```
+
+The anonymous read hands over `managerId` and `customerId`, which are exactly the
+foreign keys create requires — so this is one chain, not four separate leaks.
+
+**Impact, measured a second way.** The authenticated active scan in §6.2 — which needs a
+session, and has one injected on the wire — *deleted all seven projects* simply by sending
+attack payloads through the reachable verbs. Before this finding was fixed, none of those
+verbs required a session at all, so the same destruction needed no credentials whatsoever.
+
+**Impact** Read *and modify* every project record anonymously: municipal project names,
+descriptions, customer identifiers, managers, notes and AI roadmaps. `PUT` rewrites and
+`DELETE` removes, so this is integrity and availability as well as confidentiality.
+A static scan that reads the controller alone concludes "protected by the global
+default"; the default was absent in the deployment that ships.
+
+**Fix** Two changes, either of which alone would have prevented it:
+
+1. the fallback policy is installed unconditionally, so secure-by-default no longer
+   depends on an environment *name*;
+2. `[Authorize(Roles = "Admin,Employee")]` on the controller, so it does not rely on a
+   global default.
+
+Endpoints that are genuinely public already said so (`PortalsApiController`,
+`CultureController` both carry `[AllowAnonymous]`), which is what makes an
+unconditional fallback safe.
+
+**Verify** Live, after the fix: staff cookie `200`, anonymous `401`, `/Employee` still
+`302`, `/Identity/Account/Login` still `200`, `/Culture/SetCulture` still `302`,
+`/api/portal/tickets` still `401`. Regression test
+`WorkContainersApiAnonymousAccessTests`, mutation-tested by reverting both halves
+(`200 / 404 / 500` and three failures). Evidence: `proofs/RUNTIME-2026-12-13-anonymous-crud.md`.
+
+**Lesson for the register.** The review had previously recorded T-42 ("missing role
+checks") as *Partial* and attributed the fallback to "disabled in Development" — the
+right cause, understated consequence. It was found by running the stack and asking
+whether an endpoint could be reached, not by re-reading the controller.
+
+---
+
+## VULN-32 — Stack traces returned to unauthenticated callers
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N` → **5.3**
+
+**Evidence** The same probe as VULN-31 returned, in Development:
+
+```json
+{"title":"System.ArgumentException","status":500,
+ "detail":"Invalid user ID (Parameter 'userId')",
+ "exception":{"details":"System.ArgumentException: Invalid user ID (Parameter 'userId')
+   at TicketMasala.Web.Engine.Projects.ProjectWorkflowService.CreateProjectAsync(NewProject viewModel, String userId)
+   at TicketMasala.Web.Controllers.Api.V1.WorkContainersController.Create(WorkContainerDto container)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ActionMethodExecutor…"}}
+```
+
+Internal type names, method names, call order and class layout, to a caller with no
+credentials. `App.UseDeveloperExceptionPage()` is added when `env.IsDevelopment()`
+(`Extensions/WebApplicationExtensions.cs:38`) — reasonable for local work, wrong for a
+deployment. `demo/docker-compose.tunnel.yml` publishes this stack at
+`tickets.$(CLOUDFLARE_DOMAIN)`, so the disclosure path is designed, not hypothetical.
+
+**Impact** Error-driven reconnaissance: which ORM, which service layer, which endpoint
+bodies exist. It also breaks the accuracy of the review's earlier claim that stack
+traces were contained (T-39, "developer page only in Development") — the mitigation is
+void in the configuration the demo ships.
+
+**Fixed** Two parts:
+
+1. `ASPNETCORE_ENVIRONMENT` is overridable
+   (`${ASPNETCORE_ENVIRONMENT:-Development}`) on the four .NET services, so running the
+   stack in `Staging` no longer requires editing compose;
+2. `scripts/tunnel-preflight.sh` refuses to publish a stack running in Development, and
+   `make tunnel-up` runs it first. Verified in three states: Development → exit 1,
+   Staging → exit 0, absent container → exit 2.
+
+Measured with the stack restarted in `Staging`, same failing request:
+
+```
+POST /api/v1/work-containers -> 400
+{"error":"VALIDATION_ERROR","message":"Invalid user ID (Parameter 'userId')",
+ "correlationId":"7eebc31a-…","details":null}
+leaks internals: no
+```
+
+Login (`302`), staff API (`200`), anonymous API (`401`), login page (`200`) and the
+portal gate (`401`) all still behave, so the environment change costs nothing evident.
+
+**Residual, recorded not hidden** The message still echoes the framework's parameter
+name. The demo's *default* environment remains Development (it is the local development
+convenience), so a locally-run stack still shows developer error pages; the gate is on
+the exposure path, which is where the risk is.
+
+**Verify** `./scripts/tunnel-preflight.sh` against the running stack (exit 1) and
+against a `Staging` container (exit 0).
+
+---
+
+## VULN-33 — The functional test suite could not detect an authorization regression
+
+**CVSS** `CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:N/I:H/A:N` → **3.1**
+
+**Evidence** `ticket-masala/src/TicketMasala.Tests/Functional/WorkContainersApiFunctionalTests.cs`
+replaces `IAuthenticationService` with a stub whose `AuthenticateAsync` returns success
+for *every* scheme and request. Under that harness, authorization is inert for the whole
+host. Proof: `/Employee` has carried `[Authorize(Roles = "Employee,Admin")]` for months,
+and through this harness a **Customer** principal receives `200`:
+
+```
+[InlineData("/Employee")]  ->  Expected: Forbidden  Actual: OK
+```
+
+Consequence: the suite that existed specifically to test this controller would have
+returned green on the unfixed code. It is the same failure mode as the other gates this
+review criticises — a test that cannot fail is not evidence.
+
+**Fixed** `WorkContainersApiAnonymousAccessTests` registers no authentication mock, so
+the real Identity pipeline runs; the anonymous case is asserted in the Development
+environment, which is where the defect lived.
+
+**Scope of the defect, corrected after checking.** The project already had the right
+pattern next door: `WorkItemsApiFunctionalTests.Create_WorkItem_Unauthenticated_User_Is_Unauthorized_Or_Redirected`
+uses a plain client with redirects disabled and asserts `401`/`302`. So this was not a
+project-wide absence of practice — it was one suite that only ever tested the
+authenticated path, on the one controller that had no `[Authorize]` of its own. The
+two facts are not a coincidence: the suite was written against the endpoint's happy
+path, so nothing in it ever asked what happens without a session. Mutation-tested: reverting the fix produces
+`200 / 404 / 500` and three failures.
+
+**Impact** Assurance, not runtime: an invitation for the next change to reintroduce the
+hole undetected. Recorded separately because the *fix* to VULN-31 is worth nothing if it
+cannot regress loudly.
+
+**Verify** `dotnet test --filter FullyQualifiedName~WorkContainersApi` → 6 passed;
+mutation test in `proofs/RUNTIME-2026-12-13-anonymous-crud.md` §3.
+
+
+## VULN-34 — The agentic sidecars could not open their approval store
+
+**CVSS** `CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H` → **5.9**
+
+**Evidence** Moving the three agentic images to `USER app` (VULN-27) left their
+`/app/data` tmpfs mounts owned by root. Only the API container carried
+`uid`/`gid` options; the MCP server and the consumer did not, so both
+restart-looped on the shared SQLite approval store while the API served:
+
+```
+sqlite3.OperationalError: unable to open database file
+```
+
+The processes that were down are the ones that execute tools and gate spending —
+the paths this review cares most about — and the container that stayed up made
+the stack look healthy from `docker ps | grep healthy`.
+
+**Fixed** every agentic data mount in `demo/docker-compose.yml` declares
+`uid=10001,gid=10001,mode=0700`, matching the image's user, and all three
+containers set `AGENT_DB_PATH=/app/data/approvals.db`. All three report healthy.
+
+**Verify** row VULN-34 counts owned mounts against agentic containers, so a
+fourth sidecar cannot be added without the ownership:
+`./security-review/proofs/scorecard.sh | grep VULN-34`. Mutation: dropping the
+options from one mount → `OPEN ... owned_mounts=2 agentic_containers=3`
+(`proofs/mutation-vuln-34-38.log`, M1).
+
+**Impact** Availability of the agent's money and mail paths, and a misleading
+health signal: a partially dead stack that reports green.
+
+## VULN-35 — Broker consumers left authenticating as the deleted account
+
+**CVSS** `CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H` → **5.9**
+
+**Evidence** VULN-07 removed RabbitMQ's `guest` account. Three consumers were
+never told the new credentials: the agentic API, the MCP server and the consumer
+authenticated as the deleted user, and the seeding orchestrator's management-API
+readiness probe answered `401` on every attempt until the seed aborted — so
+`make up` produced an empty demo with a green scorecard, because the row grepped
+for a literal password and the literal was gone.
+
+**Fixed** the credentials are bound in the agentic trio and in the seeder
+(`RABBITMQ_USER=${RABBITMQ_USER:?...}`, `RABBITMQ_PASSWORD=...`). The row now
+delegates to a structural checker, `proofs/amqp-credential-check.py`, which
+understands the three spellings this stack uses — .NET configuration keys,
+pydantic settings, and the management-API probe — and reports a per-service
+offender rather than a count.
+
+**Verify** `python3 security-review/proofs/amqp-credential-check.py
+demo/docker-compose.yml` → empty, exit 0. Mutation: deleting one consumer's
+password → `OPEN ... seeder:RABBITMQ_PASSWORD` (`mutation-vuln-34-38.log`, M2).
+Runtime: seeder exit 0, `Failed: 0`.
+
+**Impact** A dead messaging layer and an empty demo, both masked by a check that
+could not see the failure mode it was written for.
+
+## VULN-36 — The seeder created a directory it does not own
+
+**CVSS** `CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:L` → **3.3**
+
+**Evidence** `demo/seeding/scripts/seed-odoo-integration.sh` ran `mkdir -p
+/app/data`. The LiteDB directory is provided to the `odoo-integration` container
+as a tmpfs and belongs to *that* container; on the seeder, which no longer runs
+as root, the `mkdir` failed with EACCES and `set -e` turned a healthy seed into
+`Failed: 1` and exit 1.
+
+**Fixed** the `mkdir` is gone, with a comment explaining why the directory is not
+the seeder's to create. The script now reports what it verified instead.
+
+**Verify** row VULN-36 fails if any `mkdir -p /app…` returns to that script.
+Mutation: re-adding the line → `OPEN` (`mutation-vuln-34-38.log`, M3).
+
+**Impact** A startup that reports failure while the system is fine, and a write
+attempt aimed at a volume that is not mounted there.
+
+## VULN-37 — The authorization challenge shadowed the metrics token guard
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L` → **5.3**
+
+**Evidence** Making the fallback policy unconditional (the fix for VULN-31) put an
+authorisation challenge in front of every endpoint, `/metrics` included. The
+metrics token guard runs as middleware *after* `UseAuthorization`, so it never
+ran: a correct scrape credential was redirected to the login page and Prometheus
+recorded the target as down — monitoring, the thing that makes every other defect
+visible, went quiet as a side effect of a security fix.
+
+Reproduced by rebuilding `ticket-masala` with `.AllowAnonymous()` removed and
+measuring **the right service** (port 8085):
+
+```
+without opt-out   /metrics  none=302  token=302   → 302 /Identity/Account/Login?ReturnUrl=%2Fmetrics
+with opt-out      /metrics  none=401  token=200  wrong=401   redirect: (none)
+```
+
+**Fixed** `app.MapMetrics().AllowAnonymous()` in `ticket-masala`: the endpoint
+opts out of the fallback policy and the token guard is the access control. The
+comment above the call already asserted this was required; the call was missing.
+
+**Fixed in the instrument, which is the durable part.** The scorecard row
+iterated over
+
+```
+grep -rl 'FallbackPolicy' */src | grep 'Program.cs$'
+```
+
+and the policy is set in `WebApplicationBuilderExtensions.cs`, never in
+`Program.cs`. The list was always empty, the loop body never ran, and the row
+reported CLOSED for *any* code — including a tree with no `.AllowAnonymous()` at
+all. It was green over the exact property it was written to measure. The row now
+walks each `Program.cs` that maps `/metrics`, asks that project's own sources
+whether a fallback policy exists, requires the opt-out only where it does, and
+reports OPEN when it inspected nothing.
+
+**Correction: an earlier conclusion of mine was wrong, and how.** I first recorded
+this finding as *latent* — "the 302 did not recur on re-test" — because the
+re-test measured port **8086**, which is `gatekeeper-api`, not `ticket-masala`.
+Gatekeeper sets no fallback policy, so of course it answered `401`/`200`. The
+claim was false in the direction of under-reporting my own fix: the port label
+came from an earlier note rather than from `docker ps`. The lesson is the one
+this review keeps teaching — a measurement is only as good as the identity of
+what it measured, and port numbers are labels, not evidence.
+
+**Verify** `./security-review/proofs/scorecard.sh | grep VULN-37`; live on 8085:
+`401`/`200`/`401`; mutation: removing `.AllowAnonymous()` → `OPEN ... shadows the
+metrics guard in: TicketMasala.Web` (`proofs/mutation-vuln-34-38.log`, M4).
+
+**Impact** Silent loss of monitoring at the moment a control is tightened, and a
+defect that hides the next one.
+
+## VULN-38 — A make banner could reach a credential value
+
+**CVSS** `CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:L/I:N/A:N` → **3.3**
+
+**Evidence** The Makefile loads `.env` with `include` and `export`, so a recipe
+that expands a credential prints the real secret. Two spellings do it, and only
+one is obvious:
+
+```
+@echo "admin / $(ODOO_ADMIN_PASSWORD)"     make expands  -> prints the value
+@echo "admin / $$ODOO_ADMIN_PASSWORD"      shell expands -> prints the value
+@echo "admin / password in .env as ..."    names it      -> prints the name
+```
+
+Measured on a throwaway copy of the Makefile with a canary: the first two print
+the canary, the third prints the text. The shipped banner also advertised
+`guest/guest` verbatim, a credential pair that was valid until VULN-07 removed
+the account.
+
+**Fixed** every banner names the variable and never expands it. The row is now
+behavioural: it extracts every `echo` recipe line, runs it through make with a
+canary in each credential variable and `-e` so the environment beats `.env`, and
+fails if the canary is printed. `-k` matters — one failing line otherwise aborts
+make before the leaking target runs, which would report CLOSED for the wrong
+reason.
+
+**Fixed in the instrument.** The first version grepped for `$$VAR` only, and a
+`make -n` dry-run cannot observe shell expansion at all, so it reported CLOSED
+against both spellings. Mutation: planting either spelling → `OPEN ... a make
+echo prints a credential value` (`mutation-vuln-34-38.log`, M5).
+
+**Impact** A secret in terminal scrollback, CI logs and screen shares, on a
+project whose demo path the lecturer is expected to run.
+
+
+## VULN-39 — The portal submission discarded the service the citizen chose
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:N` → **5.3**
+
+**Evidence** Found by submitting the form in a browser, which no test did. The
+portal posts `WorkItemType=VOIRIE`, `PortalSubmissionViewModel` binds it, and
+`Submit` never read it: the ticket was created with no type code, and
+`GetTickets` renders `t.WorkItemTypeCode ?? "DEMANDE"`. The citizen's own list —
+and the back office — therefore showed **“Demande générale”** for a road-defect
+report:
+
+```
+submitted:  Voirie / Nid-de-poule / Rue de la Gare 12
+dashboard:  "Demande 3C3A9917 — Demande générale"
+```
+
+The type drives routing and the SLA shown next to the demande, so this is intake
+integrity rather than a label bug: the ticket is filed where nobody who handles
+voirie will look.
+
+**Fixed** `Submit` persists the posted type, trimmed, upper-cased and capped at
+the column's 50 characters. Re-verified in the browser with a second submission:
+
+```
+submitted:  Propreté / Place du Centre 3
+dashboard:  "Demande F6A944EA — Propreté"
+```
+
+**Verify** row VULN-39 requires the action to read `model.WorkItemType` *and*
+call `SetWorkItemTypeCode(`; mutation: deleting the block → `OPEN`.
+`dotnet build` 0 errors, `dotnet test` 452 passed.
+
+**Note on the check.** The first draft of the row looked for one literal
+expression the implementation did not happen to use, and reported OPEN against
+correct code. Both halves of the property are now asserted separately.
+
+## VULN-40 — The login copy promised single-use links
+
+**CVSS** `CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:N/I:L/A:N` → **3.1**
+
+**Evidence** The login page said *“Le lien est valable 15 minutes et ne fonctionne
+qu'une seule fois.”* and the email repeated it. The token is purpose-bound and
+expires in 15 minutes, but it is **not** consumed:
+
+```
+GET /api/portal/session/verify?t=…    first=302   second=302   third=302
+```
+
+A link forwarded, quoted in a mail client, or left in shell history therefore
+keeps working for the rest of its window, and the citizen has been told the
+opposite. This is the same class as every other defect in this review: a claim
+that the code does not support.
+
+**Fixed (copy, deliberately)** both strings now state only the 15-minute expiry.
+Single use needs a consumption store — a table of spent token ids with a
+migration, or Redis with a TTL — which is a design change, not a patch; it stays
+a recorded gap rather than a half-built control.
+
+**Verify** row VULN-40 fails if the phrase returns to the portal sources or the
+controller's mail body. Mutation: re-adding the sentence → `OPEN`. Browser check:
+`document.body.innerText.includes('une seule fois')` → `false`.
+
+**Impact** A citizen treats a reusable link as spent, and anyone who obtains it
+within 15 minutes inherits the session. Low because the window is short and the
+token never leaves the mailbox, but the honest fix was to stop claiming it.
+
+
+## VULN-41 — The staff chat page was broken by the agent's own hardening
+
+**CVSS** `CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:U/C:N/I:N/A:H` → **5.3**
+
+**Evidence** `Views/Home/AgentChat.cshtml` called the agent directly from the
+browser:
+
+```
+const agenticUrl = window.__AGENTIC_URL__ || 'http://localhost:3001';
+fetch(`${agenticUrl}/agent/chat/stream`, …)     // no credential
+fetch(`${agenticUrl}/agent/threads`)            // no credential
+```
+
+That only ever worked for someone running the stack on their own laptop, and once
+`/agent/*` required a key (VULN-02) it stopped working at all: the page rendered
+and every action failed. Putting the key in the page would hand a
+tool-executing credential to anyone who opens DevTools.
+
+**Fixed** `AgentProxyController` at `/api/agent/*`:
+
+- `[Authorize(Roles = "Admin,Employee")]` — the staff member's Identity session is
+  the authorisation decision; no cookie, no chat;
+- the key is added server-side from `Agentic:ApiKey`;
+- `/chat/stream` copies the upstream event stream through as it arrives, with
+  `ResponseHeadersRead` and no buffering, so answers still stream;
+- `Agentic:InternalUrl` (compose network) is used instead of the browser-facing
+  `Agentic:ApiUrl`;
+- `connect-src` narrowed to `'self'` in the CSP, and `window.__AGENTIC_URL__`
+  removed from the layout so no page advertises an agent origin.
+
+**Verify** in a browser as `gustave@desgoffe.gov`:
+
+```
+GET /api/agent/threads         staff session → 200 ; no session → 302 /Identity/Account/Login
+GET /agent/threads (agent)     no key → 401
+/Home/AgentChat HTML           contains /api/agent ; does not contain the key or port 3001
+chat "Combien de tickets ouverts avons-nous ?"
+   → tool call "get_customer_context done" then a French answer over the seeded data
+```
+
+`dotnet build` 0 errors; `dotnet test` 452 passed.
+
+**Impact** The AI feature was unusable for staff, and the obvious workaround —
+paste the key into the page — would have converted a fixed Critical into an open
+one.
+
+## VULN-42 — Every chat message was rejected: “Model override is not allowed”
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H` → **6.5**
+
+**Evidence** Found only after the proxy made the requests reach the agent. Every
+message came back:
+
+```
+⚠️ Model override is not allowed
+```
+
+The page always sends `model: selectedModel`, and the agent refuses caller-supplied
+models unless they appear in `allowed_llm_models`, which defaults to empty:
+
+```python
+allowed = get_settings().allowed_llm_model_list
+if model not in allowed:
+    raise HTTPException(400, "Model override is not allowed")
+```
+
+So the hardening that stops a caller choosing an arbitrary (expensive) model
+rejected the one model the deployment actually runs.
+
+**Fixed** `ALLOWED_LLM_MODELS=${LLM_MODEL:-qwen3.5:2b-q4_K_M}` in the demo
+compose, next to `LLM_MODEL` so the two cannot drift. The control is intact — a
+caller still cannot select a model outside the list — and the selector works.
+
+**Verify** browser chat returns a streamed answer with a tool call instead of the
+400; `docker exec garamatic_demo_agentic env | grep ALLOWED` shows the allowlist.
+
+**Impact** Total loss of the AI feature in the shipped configuration, discovered
+only by sending a message.
+
+## VULN-43 — A citizen submission carried its own priority
+
+**Found** while tracing AI-08. The AI chapter had established that *keyword
+sentiment* in a citizen's prose could escalate a ticket; the request body was a
+more direct path to the same field.
+
+`PortalSubmissionViewModel` declared `public int? PriorityScore`, and `Submit`
+passed it straight into the ticket:
+
+```csharp
+var ticket = Ticket.CreateFromPortal(
+    model.Description,
+    customer?.Id,
+    priorityScore: model.PriorityScore ?? 5,
+```
+
+The portal front end never sends the field — `SubmitPage.tsx` has no reference to
+priority — so this was purely an accepted-input problem: a POST carrying
+`"priorityScore": 100` filed the demande at 100/100. Priority drives the triage
+queue and the urgency shown to staff, and the requester is the one party who
+should not control it.
+
+**Fixed** the field is no longer bound (`PortalSubmissionViewModel` has no
+priority property; a comment records why) and the controller files every portal
+submission at a named constant, `DefaultPortalPriorityScore = 5`. Anything above
+that is a staff decision made after triage.
+
+**Verify** row VULN-43 asserts three properties — the view model binds no
+priority, the controller uses the constant, and the controller no longer reads a
+client value. Each was mutation-tested: reinstating the property, and replacing
+the constant with a literal, both flip the row to OPEN. A unit test deserialises
+`{"priorityScore":100}` and asserts the model binds no such property.
+
+**Impact** A citizen could jump the queue they were placed in, and the number
+they chose was displayed next to their demande as if staff had set it.
+
+**Related** AI-08 (`ai-agentic-findings.md`) is the same field reached through
+prose rather than the body; closing one did not close the other.

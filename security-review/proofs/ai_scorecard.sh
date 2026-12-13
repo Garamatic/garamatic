@@ -1,0 +1,231 @@
+#!/usr/bin/env bash
+# AI / agentic risk scorecard for the Garamatic stack.
+#
+# One row per finding in ../ai-agentic-findings.md (AI-01 … AI-09). Every row is
+# a deterministic check against the working tree, plus one dynamic check
+# (AI-01) that executes the *bundled* markdown parser to prove the sanitizer
+# option used by the ticket view does nothing.
+#
+# Same inverted semantics as ./scorecard.sh: a "passing" baseline is one where
+# findings are OPEN. Heuristics cannot prove remediation; unmatched indicators report SKIP.
+#
+# Usage:
+#   ./security-review/proofs/ai_scorecard.sh            # report only, exit 0
+#   ./security-review/proofs/ai_scorecard.sh --strict   # exit 1 if OPEN or SKIP
+#
+# Offline. Needs: bash, grep, node (AI-01 dynamic leg), python3 (AI-05 leg).
+# Without node/python3 the affected legs degrade to SKIP, never to CLOSED.
+set -uo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+TM="$REPO/ticket-masala/src/TicketMasala.Web"
+AG="$REPO/agentic-service/src/agentic_service"
+STRICT=0
+[ "${1:-}" = "--strict" ] && STRICT=1
+
+OPEN=0; CLOSED=0; SKIP=0
+declare -a OPEN_IDS=()
+
+open()   { OPEN=$((OPEN+1)); OPEN_IDS+=("$1"); printf '%-6s %-8s OPEN    %s\n' "$1" "$2" "$3"; }
+close()  { CLOSED=$((CLOSED+1)); printf '%-6s %-8s CLOSED  %s\n' "$1" "$2" "$3"; }
+skip()   { SKIP=$((SKIP+1)); printf '%-6s %-8s SKIP    %s\n' "$1" "$2" "$3"; }
+unverified() { skip "$1" "$2" "baseline indicator changed; remediation not verified"; }
+
+have() { command -v "$1" >/dev/null 2>&1; }
+# g <regex> <paths...>  → true if the pattern is present
+g()    { grep -rqE "$1" "${@:2}" 2>/dev/null; }
+# Missing/unreadable inputs are not evidence of absence (grep status 2).
+absent() {
+  local status
+  grep -rE "$1" "${@:2}" >/dev/null 2>&1
+  status=$?
+  [ "$status" -eq 1 ]
+}
+
+printf '== Garamatic AI / agentic risk scorecard ==\n'
+printf 'repo:  %s\n' "$REPO"
+printf 'date:  %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+printf 'commit:%s\n\n' "$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+printf '%-6s %-8s %-7s %s\n' ID SEVERITY STATE EVIDENCE
+printf '%s\n' "---------------------------------------------------------------------------"
+
+# ── AI-01: model output reaches innerHTML through an allowlist sanitizer ────
+# Remediated 2026-12-13. Every AI-generated response is rendered through
+# wwwroot/js/ai-render.js, which runs marked → DOMPurify (allowlist) and falls
+# back to escaped text when either library is absent. Three legs, and the
+# finding reopens if any one of them goes: the sanitizer is bundled and wired,
+# no view bypasses it, and the bundled marked still passes HTML — so the
+# sanitizer is load-bearing rather than decorative.
+PURIFY="$TM/wwwroot/lib/dompurify/purify.min.js"
+RENDER="$TM/wwwroot/js/ai-render.js"
+if [ -f "$PURIFY" ] &&
+   g '@license DOMPurify [0-9]+\.[0-9]+' "$PURIFY" &&
+   g 'DOMPurify\.sanitize\(' "$RENDER" &&
+   g 'renderAiMarkdown\(data\.summary' "$TM/Views/Ticket/Detail.cshtml" &&
+   g 'renderAiMarkdown\(data\.roadmap' "$TM/Views/Projects/Details.cshtml" &&
+   g 'return window\.renderAiMarkdown\(text\)' "$TM/Views/Home/AgentChat.cshtml"; then
+  if absent 'marked\.parse\(' "$TM/Views" &&
+     absent 'sanitize: *true' "$TM/Views" &&
+     absent 'cdn\.jsdelivr\.net/npm/marked' "$TM/Views"; then
+    # The parser still passes HTML, so the sanitizer is what removes it.
+    if have node; then
+      marked_payload=$(node -e '
+        const m = require(process.argv[1]);
+        process.stdout.write(m.parse("x <img src=x onerror=alert(1)>"));
+      ' "$TM/wwwroot/lib/marked/marked.min.js" 2>/dev/null || echo "")
+      if printf '%s' "$marked_payload" | grep -q 'onerror=alert(1)'; then
+        close AI-01 High "3 sinks render through ai-render.js (marked → DOMPurify); bundled marked still passes <img onerror>, so the sanitizer is load-bearing; no view calls marked.parse or the removed {sanitize:true}"
+      else
+        skip AI-01 High "node is present but marked no longer reproduces the payload; sanitizer necessity unproven"
+      fi
+    else
+      # The sanitizer is wired, but proving it is load-bearing needs the parser
+      # executed. Static evidence alone cannot distinguish "sanitised" from
+      # "sanitised by a no-op", which is exactly this finding.
+      skip AI-01 High "sinks render through ai-render.js, but node is unavailable to prove marked still passes HTML"
+    fi
+  else
+    open AI-01 High "a view still calls marked.parse directly, keeps {sanitize:true}, or loads marked from a CDN"
+  fi
+elif have node &&
+     g 'innerHTML = parsed' "$TM/Views/Ticket/Detail.cshtml"; then
+  open AI-01 High "no sanitizer wired and Detail.cshtml assigns marked.parse output to innerHTML"
+else
+  open AI-01 High "model output is rendered without a wired allowlist sanitizer"
+fi
+
+# ── AI-02: high-impact tools require a human approval bound to action+amount ─
+# Remediated 2026-12-13. `approve_request` is no longer a registered tool, a
+# grant is matched on the action and the estimated amount it was issued for,
+# and every financial tool declares an approval threshold. 0.0 means mandatory.
+if absent 'approve_request' "$AG/tools" &&
+   g 'action: str \| None = None' "$AG/approval.py" &&
+   g 'amount: float \| None = None' "$AG/approval.py" &&
+   g 'approval_threshold=1\.0' "$AG/tools/invoice_tools.py" &&
+   g 'approval_threshold=0\.0' "$AG/tools/email_tools.py"; then
+  close AI-02 High "approve_request is not a registered tool; is_approved() matches action+amount; invoice/payment tools carry threshold 1.0 and send_email 0.0 (mandatory)"
+else
+  open AI-02 High "an LLM-callable approve_request exists, a grant ignores action/amount, or a financial tool ships without an approval threshold"
+fi
+
+# ── AI-03: no caller identity reaches the tools (confused deputy) ───────────
+# Every tool handler takes `service` and tool kwargs only: there is no
+# user_id / role / claims parameter anywhere in the tool or service layer, so
+# tools act with the single shared TICKET_API_KEY. In ticket-masala, sibling
+# ProjectsController.GenerateAiRoadmap also skips ownership checks for Customer role.
+if absent '\buser_id\b|\bcurrent_user\b|\bprincipal\b|\bapprover\b' "$AG/tools" "$AG/services" &&
+   g 'TICKET_API_KEY' "$REPO/agentic-service/docker-compose.yml"; then
+  if g 'GenerateAiRoadmap\(Guid projectId\)' "$TM/Controllers/ProjectsController.cs" &&
+     absent 'CanView' "$TM/Controllers/ProjectsController.cs"; then
+    open AI-03 Critical "0 caller-identity refs in agentic-service tools/services (shared TICKET_API_KEY); ProjectsController.GenerateAiRoadmap also skips ownership check"
+  else
+    open AI-03 Critical "0 caller-identity references in tools/ and services/; tools run as one shared TICKET_API_KEY"
+  fi
+else
+  unverified AI-03 Critical "caller identity is propagated into the tool layer"
+fi
+
+# ── AI-04: conversation threads are not bound to a subject ──────────────────
+# The auth exemption that made this reachable is gone (VULN-02/06): /agent/*
+# now requires the key. What remains is ownership. thread_id is caller-supplied
+# and api_list_threads returns every thread, so any caller can read or delete
+# another conversation. Behind one shared key this is defence in depth rather
+# than a boundary, which is why severity is Medium and AI-03 is still open.
+if [ ! -f "$AG/api.py" ] || [ ! -f "$AG/thread_store.py" ]; then
+  skip AI-04 Medium "api.py or thread_store.py is absent; thread ownership cannot be read"
+elif g 'thread_id: str = Field\(default=' "$AG/api.py" &&
+   g 'async def api_list_threads' "$AG/api.py" &&
+   absent 'owner_id|\buser_id\b|created_by' "$AG/api.py" "$AG/thread_store.py"; then
+  open AI-04 Medium "threads are unscoped: caller-supplied thread_id, list/get/delete return every thread; only reachable with the shared key"
+else
+  close AI-04 Medium "threads are bound to an authenticated subject"
+fi
+
+# ── AI-05: untrusted text is framed as data; no keyword denylist ────────────
+# Remediated 2026-12-13. The five-literal denylist is gone: it rejected
+# legitimate prose ("please disregard the earlier invoice") while passing a
+# zero-width space, a doubled space and a split keyword. Every prompt-building
+# path now wraps captured text in <untrusted_ticket_data> and states in the
+# system prompt that the block is data. Injection is still possible — no input
+# filter makes it impossible — so containment rests on the approval gate (AI-02)
+# and the output sanitizer (AI-01), and the residual is tracked as Partial in
+# the threat model rather than claimed closed by this row.
+if absent 'dangerousPatterns|blockedPatterns|denylistPatterns' "$TM/AI" &&
+   g 'public static string Wrap' "$TM/AI/UntrustedContent.cs" &&
+   g 'Replace\(CloseTag' "$TM/AI/UntrustedContent.cs" &&
+   g 'UntrustedContent\.Wrap\(request\.Content\)' "$TM/AI/OpenAIGenerationAdapter.cs" &&
+   absent 'Replace\("\{content\}", request\.Content' "$TM/AI/OpenAIGenerationAdapter.cs" &&
+   absent '= request\.Content;' "$TM/AI/OpenAIGenerationAdapter.cs" &&
+   g 'UntrustedContent\.SystemInstruction' "$TM/AI/OpenAIGenerationAdapter.cs" &&
+   g 'UntrustedContent\.Wrap\(userMessage\)' "$TM/AI/OpenAiService.cs" &&
+   g 'UntrustedContent\.Wrap\(query\)' "$TM/AI/OpenAiService.cs"; then
+  close AI-05 High "keyword denylist removed; every prompt path frames captured text in <untrusted_ticket_data> and declares it data; containment rests on the approval gate + output sanitizer (residual: model instruction-following, tracked Partial)"
+else
+  open AI-05 High "a keyword denylist is back, or a prompt path splices untrusted text in bare"
+fi
+
+# ── AI-06: the MCP surface needs a configured key and is internal-only ──────
+# Remediated 2026-12-13. The MCP container publishes no host port, compose
+# refuses to start without API_KEY, and the middleware answers 503 when no key
+# is configured instead of failing open.
+if g 'API_KEY: \$\{API_KEY:\?' "$REPO/agentic-service/docker-compose.yml" &&
+   absent '3002:3001|AGENTIC_MCP_PORT:' "$REPO/agentic-service/docker-compose.yml" "$REPO/demo/docker-compose.yml" &&
+   g 'API authentication is not configured' "$AG/server.py"; then
+  close AI-06 Critical "MCP publishes no host port, compose requires API_KEY (:?), and the middleware returns 503 when the key is unset"
+else
+  open AI-06 Critical "the MCP server is published, ships a default key, or fails open when the key is unset"
+fi
+
+# ── AI-07: the AI generation endpoints carry no rate limit ──────────────────
+# Per-request spend is bounded now: agent_recursion_limit (default 6) caps the
+# loop and the model override is checked against ALLOWED_LLM_MODELS (VULN-42).
+# What is missing is cost amortisation: a staff user can drive unbounded model
+# calls, so this is recorded at Low rather than closed.
+ai07_missing=0
+for f in "$TM/Controllers/TicketController.cs" "$TM/Controllers/ProjectsController.cs" "$TM/Controllers/Api/ProjectsApiController.cs"; do
+  [ -f "$f" ] || ai07_missing=1
+done
+if [ "$ai07_missing" -eq 1 ]; then
+  skip AI-07 Low "an AI controller is absent; its rate limiting cannot be read"
+elif absent 'EnableRateLimiting|RequireRateLimiting' "$TM/Controllers/TicketController.cs" "$TM/Controllers/ProjectsController.cs" "$TM/Controllers/Api/ProjectsApiController.cs"; then
+  open AI-07 Low "spend is bounded per request (recursion_limit, model allowlist) but the AI generation endpoints have no rate limit"
+else
+  close AI-07 Low "AI generation is bounded per request and rate limited"
+fi
+
+# ── AI-08: prose-derived priority is capped, not decisive ───────────────────
+# Remediated 2026-12-13. A citizen writes their own title and description, and a
+# keyword match used to write PriorityScore through the field directly — past the
+# entity's 0-100 invariant — with no ceiling, so "urgent, asap, emergency"
+# produced a Critical ticket authored by the requester. The boost now stops at
+# the Medium band and goes through SetPriorityScore; above that, priority is a
+# staff decision. Auto-dispatch is triggered by the enrichment type, not by this
+# score, so the residual is a capped self-escalation: Low.
+if g 'ProsePriorityCeiling' "$TM/Engine/Enrichment/EnrichmentBackgroundService.cs" &&
+   g 'ticket\.SetPriorityScore' "$TM/Engine/Enrichment/EnrichmentBackgroundService.cs" &&
+   absent 'ticket\.PriorityScore = Math\.Max' "$TM/Engine/Enrichment/EnrichmentBackgroundService.cs"; then
+  close AI-08 Low "prose-derived priority is capped at the Medium band and written through SetPriorityScore; dispatch is triggered by enrichment type, not by the score"
+else
+  open AI-08 Low "a citizen's own prose can set priority above the Medium band, or the field is written directly"
+fi
+
+# ── AI-09: agent-approved actions record who approved them ──────────────────
+# Remediated 2026-12-13. The approvals table stores approver_id, a grant is
+# consumed once (consumed_at), and approve/reject/consume each emit a log line.
+if g 'approver_id TEXT' "$AG/approval.py" &&
+   g 'approver_id = \?' "$AG/approval.py" &&
+   g 'SET status = .consumed., consumed_at = \?' "$AG/approval.py" &&
+   g 'approval\.rejected' "$AG/approval.py"; then
+  close AI-09 Medium "approvals record approver_id, are single-use (consumed_at), and emit approval.approved/rejected/consumed logs"
+else
+  open AI-09 Medium "approvals store no approver identity or no allow/deny log"
+fi
+
+printf '%s\n' "---------------------------------------------------------------------------"
+printf 'open=%d closed=%d skipped=%d\n' "$OPEN" "$CLOSED" "$SKIP"
+[ "$OPEN" -gt 0 ] && printf 'open ids: %s\n' "${OPEN_IDS[*]}"
+
+if [ "$STRICT" -eq 1 ] && { [ "$OPEN" -gt 0 ] || [ "$SKIP" -gt 0 ]; }; then
+  exit 1
+fi
+exit 0

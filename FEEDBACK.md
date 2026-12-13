@@ -1,0 +1,560 @@
+# Session Feedback
+
+Append-only. Newest last. (The format doc referenced by `AGENTS.md`
+— `$HOME/dotfiles/docs/patterns/session-feedback.md` — is absent in this
+dotfiles checkout, so this entry uses its own headings.)
+
+---
+
+## 2026-11-30 — AI / agentic risk audit (module 3)
+
+**Scope:** `ticket-masala` + `agentic-service`, AI boundaries only.
+**Deliverable:** `security-review/ai-agentic-findings.md` (AI-01…AI-09),
+`proofs/ai_scorecard.sh`, `proofs/ai_self_approval.py`, `proofs/AI-RESULTS.md`.
+
+**What worked**
+- Writing the proof harness first and the report second. Two of the nine
+  findings changed severity once the check either ran or didn't: AI-02 stopped
+  being "a design smell" and became a reproduced €5M bypass because the real
+  handlers were easy to drive with a stub service object.
+- The scorecard's inverted semantics (green = vulnerable) force every claim to
+  have an executable twin. That is the whole value of this repo's review style.
+- Bounded work per finding: read the code, cite file:line, write the check,
+  move on. No finding needed more than one read of its module.
+
+**What hurt**
+- `AGENTS.md` points at `$HOME/dotfiles/docs/patterns/{session-feedback,
+  agent-night-shift,end-of-shift}.md`; none of those files exist. Same for the
+  `just eos` / `just commit-sweep` targets. Every session pays this cost twice
+  (agent looks, human says "ah, that moved").
+- `security-review/` is still untracked, and `justfile` carries unrelated
+  uncommitted sec recipes from the previous pass. Reviewing an audit whose own
+  artifacts aren't versioned is awkward.
+- No docker daemon and no LLM credential on this host → the todo's original
+  deliverable (live `/agent/chat` injection transcript) could not be produced.
+  Static + in-process proofs cover the mechanism but not the model hop.
+
+**What I'd change**
+- Commit `security-review/` once, so later passes produce diffs instead of new
+  untracked trees.
+- Fix the AI-02 one-liner (drop `approve_request` from the model's tool set)
+  before the next demo. It is the cheapest severity reduction available.
+- Add a `make up`-free fixture for LLM tests (a recorded stub model) so agent
+  security proofs never depend on docker or a provider credential.
+
+---
+
+## 2026-11-30 (pass 2) — AI / agentic risk audit verification
+
+**What pass 2 caught**
+- `ai_scorecard.sh` had drifted severities (`AI-02` printed Critical vs High in
+  the report; `AI-06` printed High vs Critical), and `AI-02`'s CVSS v3.1 vector
+  computed to `8.6`, not `8.5`.
+- Pass 1 understated AI-02's blast radius: only `resolve_ticket` has
+  `approval_threshold=1.0`; `create_invoice`, `post_invoice`,
+  `register_payment`, and `send_email` all have `approval_threshold=None`.
+  Deleting `approve_request` alone would not close text-to-money.
+- Pass 1's "positives" overstated `ticket-masala`'s AI authorization:
+  `TicketModule.GenerateAiSummaryAsync` checks `CanView`, but its sibling
+  `ProjectsController.GenerateAiRoadmap` does not (accessible to `Customer`
+  role with zero ownership check).
+- Additional concrete surfaces verified: arbitrary `ChatRequest.model` override
+  on unauthenticated `/agent/chat*` (cost amplification), duplicate
+  `SystemMessage` accumulation per turn in `GaramaticAgent`, MCP resources &
+  prompts + `CORS_ORIGINS: "*"` + published `llama` port `11434`, and raw
+  exception leakage in `/agent/chat/stream` SSE error frames.
+
+## 2026-12-12 — assignment report
+
+- The report and its appendix were citing two different threat ID schemes
+  (`T1–T14`/`I1–I14` in the report, `T-01…T-29` in the register), and the register
+  was missing the 14 core-application threats entirely. Renumbering the core
+  threats to `T-30…T-43` and driving all three documents from one data table was
+  the only way to keep them from drifting; a prose threat model maintained by hand
+  in three places will always drift.
+- Worth keeping: `bin/check-threat-model.py`. Mutation testing it (wrong score,
+  wrong status) took a minute and proves the check has teeth — an appraisal of a
+  scorecard that has never failed is not evidence.
+- PDF layout is a real cost: the wide tables needed explicit column widths via
+  pandoc's dash-count syntax and the DFDs needed landscape pages before the report
+  was readable. `↔` and `≥` silently render as boxes in the default font stack —
+  check every non-ASCII character in a generated PDF, not just the text.
+
+## 2026-12-12 — remediation pass (VULN-07, VULN-09, VULN-14)
+
+**Scope:** closed three of the six findings left open at the start of the pass —
+default credentials, vulnerable JS dependencies, flat network. Scorecard went from
+`open=6` to `open=3`; the three that remain are the ones that need a decision, not
+a patch.
+
+**What worked**
+
+- Writing `make secrets` at the same time as the `${VAR:?}` requirements. Removing
+  the defaults alone would have left `make up` broken and the first thing the next
+  person does is paste a password back in.
+- Widening the VULN-07 check *before* declaring it fixed. The first version of the
+  fix only covered compose literals; the seeded `Admin123!` logins were still
+  printed in three docs and would have passed. The check now also greps for the
+  seeding fallbacks, which is what forced the `MASALA_SEEDED_*` work.
+- Running the scorecard with a generated `.env` present. That is how the root
+  `.env` broke `agentic-service`'s `Settings` (`extra="forbid"` on a file shared by
+  the whole stack) — a real robustness bug found by accident, fixed with
+  `extra="ignore"`. A test suite that only ever runs in a clean environment is not
+  testing the environment people actually have.
+
+**What to remember**
+
+- `docker compose` reads `.env` next to the *compose file*, not the repo root.
+  `make up`'s explicit `--env-file .env` is load-bearing; a bare
+  `docker compose -f demo/docker-compose.yml up` will fail now. Intentional, but
+  it will confuse someone, so it is in `demo/.env.example`.
+- The `vite` 5 → 8 jump in `masala-web` was safe only because
+  `vite-plugin-handlebars` already declares `vite ^8` as a peer. Check peer ranges
+  before assuming a "major" upgrade is risky.
+- Still unverified: every C# change. No SDK on this host, so `SeedController`,
+  `ModelPersistenceService`, the CORS policy and the two package bumps are
+  applied-but-uncompiled, and both the register and §5.3 say so explicitly.
+
+### Update — VULN-03 closed, VULN-04 deliberately left open
+
+The portal secret is now injected by nginx (`proxy_set_header X-Portal-Secret`
+from `${PORTAL_SECRET}`), so the SPA holds no credential at all. Two things worth
+keeping from this:
+
+- **Fix the check before the code.** VULN-04's old check grepped for
+  `sessionStorage.setItem('portalEmail')`. Removing that line — which the removal
+  of the browser secret encourages — would have turned the check green while
+  `GET /api/portal/tickets?email=<anyone>` kept serving their tickets. The check
+  now reads the controller for `[FromQuery] string email`, so it can only pass
+  when the server stops trusting a typed identity.
+- **Read the server, not the client.** `ValidatePortalSecret` returned `true` when
+  `Portal:Secret` was unset. Every front-end fix in the world would have left that
+  open, and it is the kind of default that only shows up when you follow the
+  header to the code behind it.
+- Shipping no session is the right call here, and it needed saying out loud in
+  §5.5. A magic link is ~80 lines of untestable C# plus mail deliverability; a
+  half-built one reads as fixed in a report and leaks in practice.
+
+### Update — the SDK, and finishing VULN-04
+
+Installing the .NET 10 SDK (`dotnet-install.sh` into `~/.dotnet`, ~230 MB, no sudo)
+was the single highest-value action of the whole review, and it should have been
+the first. It turned "applied but unverified" into "compiles, 449 tests pass" —
+and the very first build failed with `NU1605` package downgrades in four projects,
+because an earlier bump had moved only the Identity package. Reading had not found
+that; the compiler found it in six seconds. Lesson recorded: don't reason about a
+dependency graph you can resolve.
+
+The magic-link session (VULN-04) then became shippable rather than hypothetical:
+
+- HMAC-SHA256 tokens, no table, no migration. Purpose (`login`/`session`) and
+  expiry are inside the signed payload, so a login token cannot be replayed as a
+  session — that exact confusion is a test.
+- 15 tests, and the `IsConfigured == false` path is a test too: when the signing
+  key is absent the feature refuses to sign instead of quietly working.
+- The front end now asks the server who is signed in (`GET /api/portal/session`)
+  instead of trusting its own storage. That inversion — server answers, client
+  displays — is the whole finding in one line of architecture.
+
+Two instrument bugs fell out, both worth keeping:
+
+- After `dotnet build`, `grep -r AllowAnyOrigin src/` matched a copy of
+  `Microsoft.AspNetCore.Cors.dll` under `bin/`, so the CORS finding went from
+  CLOSED to OPEN without any code change. Build output is not evidence; the
+  scorecard's grep helper now excludes `bin/`, `obj/`, `node_modules` and `dist/`.
+- The VULN-04 check asserts four separate properties across controller, service
+  and SPA. One of them alone would have flipped green after a cosmetic edit.
+
+## Wave 4 — gateway statuses, server banners, a model that was running
+
+The last three open DAST items were small enough to look like cleanups, and the
+first one was not.
+
+**A fix that made things worse, and how it was caught.** DAST-06 said "an
+unreachable upstream is reported as 500". I mapped every non-404 upstream error
+to 502 — reasonable-looking, and wrong. Measured against the live container:
+
+    GET /tickets/T-DOES-NOT-EXIST    upstream 400  ->  agentic 502
+
+ticket-masala rejects a malformed id with 400. So my change told the caller "the
+gateway is broken, retry later" when the truth was "your id is invalid, retrying
+will never help". `UpstreamError` now carries `upstream_status` and `network`,
+and the API layer classifies instead of collapsing: 400/404/409/422 mirrored,
+401/403 → 502 (our credential, not theirs), 429 → 503, 5xx → 502, unreachable →
+503, and an unexpected internal exception still 500. Four live status codes and
+five unit tests pin it, including the 400 case my first version broke.
+
+**The lesson worth keeping:** the original finding was itself the symptom of
+collapsing distinct failures into one status. Replacing one collapse with another
+collapse reproduced the bug class one layer up. Reading the upstream's actual
+contract (400 vs 404, verified with a real GUID) is what settled it.
+
+**Banners were wider than filed.** DAST-04 named `uvicorn` only. One header
+measurement found `Server: Kestrel` on ticket-masala and `Server: nginx/1.27.5`
+on the portal. Fixing the one that was filed would have left two of three tiers
+advertising their stack. Same class as VULN-07 earlier: a finding scoped to its
+first observation rather than to the property.
+
+**A claim I had to withdraw.** Three waves of runtime notes said `llama` was never
+started. It is a compose dependency of `agentic-service`, so starting that service
+started the model, and the DAST probe came back with generated text. The claim was
+never measured — only assumed from the fact that I had not run it deliberately.
+Corrected in `RUNTIME.md` §10 and in report §6.3, with the narrower true statement
+in its place: the greeting path runs, no multi-turn resolution conversation was
+played.
+
+Gate: scorecard `open=1 closed=18` (VULN-01 only), 21 fixed / 11 partial / 10 open
+threats, `register = risk matrix = report`, 12 proofs, 263 agentic tests, 376 + 73
+.NET tests, 11 pass / 0 fail / 4 info live DAST checks, PDF rebuilt.
+
+## Postscript — the gate I thought I had verified
+
+Re-testing the VULN-01 secret gate with fresh probes found that the earlier
+"verified" claim did not hold up. `AKIAIOSFODNN7EXAMPLE` is allowlisted by
+gitleaks, and the `ghp_…` I planted was 33 characters where `github-pat` requires
+36 — so both probes passed without exercising a single rule. The gate was never
+actually seen to fail on the value being tested.
+
+What I did about it:
+
+- Re-probed with values gitleaks demonstrably matches. First proved they *fire*
+  on their own (36-char `ghp_`, `glpat-`, `sk_live_`), then proved the hook exits 1
+  on each and 0 on a clean tree.
+- Added `.gitleaks.toml`. The real tree produced 18 findings and **all 18 were
+  false positives** — a generated `.env`, the untracked `.vs/` tree, two fixed
+  test signing keys, a documentation command showing the credential we removed,
+  and a shell variable reference. The allowlist is literal-by-literal; no path
+  globs, so a real key committed under `TicketMasala.Tests/` still fails.
+- Fixed the one genuine offender properly: `demo/scripts/verify.sh` now uses curl
+  `--user` instead of `-u`, which removes the false positive without an exception.
+
+**The lesson:** a negative test of a detector is worthless until the detector has
+been shown to fire. I had been treating "the hook exits 1" as evidence; what
+mattered was "*this exact value* makes it exit 1", and two of my probes could not
+have.
+
+## Wave 5 — the login that never worked
+
+Three of this wave's four findings came from one decision: stop reading and run
+the thing. The most valuable one is embarrassing.
+
+**`make secrets` produced credentials the application refuses.** My own VULN-07 fix
+replaced committed passwords with `openssl rand -hex 16`. Hex has no uppercase and
+no symbol; the Identity policy I had praised in the report as "deliberate" requires
+both. So every seeded user was rejected, and the stack shipped with zero accounts
+while the seeder logged "Users and employees seeded successfully". Nobody could log
+in — including the grader.
+
+Found because verifying the SRI work needed an authenticated page, and login
+returned 200 instead of 302. I had checked credentials into the docs, rewritten
+them to variables, and never once logged in afterwards.
+
+**Two more from the same session's method:**
+- `nginx` does not merge `add_header`. The asset `location` overrode it, so every
+  JS/CSS response had no nosniff and no CSP. I had "verified" the headers — by
+  curling `/`, the one response that keeps them.
+- SRI attributes were correct in source and absent in the response, because
+  WebOptimizer's tag helpers rebuild the tags from a fixed attribute list. My first
+  check measured a page that sets `Layout = null`; the second reported 0 too.
+  `grep` on the generated Razor, then a curl on `/Home/Demo`, settled it.
+
+**The pattern worth carrying forward:** five times now this review has found a real
+defect only in the gap between "the code says" and "the running system does" —
+ARM binaries, STARTTLS, AMQP credentials, nginx header inheritance, tag-helpers
+stripping SRI. Static tools found none of them. Each was cheap to find once the
+system was running, and each would have been a -20% "flagrante securityfout" or a
+dead demo.
+
+Every new check was mutation-tested before being trusted: break the generator, drop
+one SRI, remove one nosniff — each flips its VULN to OPEN, and restoring returns it
+to CLOSED. A check that has never failed is decoration.
+
+## Wave 6 — the tools were one `nix run` away
+
+Every SCA section of this review carried the same caveat: `trivy` and `syft` are not
+installed on the analysis host. Nix was on the machine the whole time, and
+`nix run nixpkgs#trivy` needs no install at all. That caveat cost the report its
+most embarrassing number.
+
+**218 CRITICAL/HIGH advisories across seven images, every one fixable.** The
+portal's 80 were pure base packages — `libexpat`, `libxml2`, `libssl3`,
+`libcrypto3`, `curl` — from an Alpine tag that never took the updates. `npm audit`
+and the OSV query cannot see any of it: they read declared dependencies, and
+distribution packages inside a layer are not declared anywhere. Two Alpine images
+went 80 → 0 with one line each.
+
+What I deliberately did *not* do was let the gate go green by loophole. 47
+`util-linux` advisories remain in the Python image with no Debian fix, and the four
+.NET images carry a glibc CVE that a chiselled base has no package manager to
+patch. Both are reported in a table rather than filtered out of the scan. The one
+thing recorded as *accepted* is in a TSV with the reason and the measurement that
+produced it (newest Microsoft base still ships the vulnerable glibc; bookworm is
+worse), and the accepted match is on CVE **and** package so the same id in a
+different package still fails the build.
+
+**The through-line for the whole review:** seven defects now found only by running
+something — ARM binaries, STARTTLS, AMQP credentials, nginx `add_header`
+inheritance, tag-helpers stripping SRI, hex passwords rejected by the app's own
+policy, and now unfixed base images. Not one was visible to a static scan, and
+every one was reachable with a tool that was already on the machine or one `nix
+run` away. The instinct to write "tool not available" in a limitations table
+instead of testing that claim is the single most expensive habit in this project.
+
+## Wave 7 — nuclei, and a Critical hiding in a config default
+
+`nix run nixpkgs#nuclei` against the nine published endpoints, 4,824 signed
+templates each, `-no-interactsh` so nothing left the machine. It found one Critical
+on the one service no tool had examined: Odoo's database manager.
+
+The finding was not "a page is reachable". Odoo's unauthenticated
+`/web/database/{backup,drop,restore}` controllers read the master password, and if
+it is still the image default they **install the caller's value as the master
+password and then verify against it**. So any non-empty password authorises a full
+dump — proved on a throwaway container with a 9.5 MB `dump.sql` returned to an
+unauthenticated POST, and the same request authorises dropping the ERP database.
+This is the lecture's Odoo case study, reproduced in our own stack, caused by a
+compose file that simply never set `admin_passwd`.
+
+The scanning method deserves the same honesty as the findings. Signature matching
+found this and did not find the SRI gap, the seeded-password policy failure or the
+bundle-inlined secret — those needed targeted checks. And the match was only worth
+a Critical after it was executed; a template firing is a hypothesis.
+
+Two mistakes, both mine. First, I probed the *running demo* container with a wrong
+master password to see what would happen — which, because of the very behaviour
+above, rotated the demo's master password to a guessable string. State-changing
+endpoints are not read-only to probe; the throwaway container should have come
+first. Second, while adding the new scorecard rows I deleted the `--strict` exit
+block along with the old tail, so the gate printed `open=2` and returned **0**. The
+gate that catches everyone else's silent failures was itself silently failing. Both
+are fixed and both are recorded here rather than quietly repaired.
+
+## Wave 7 — the checks that were green and wrong (2026-12-13)
+
+The previous wave closed VULN-29 on paper. This one found it was still open on the
+wire, and uncovered a worse defect while fixing it.
+
+`/metrics` answered `200` with no credential on all five back-end ports while the
+scorecard said CLOSED. Two causes, both structural rather than careless: the images
+running on the host had been built before the gate existed (`api.py` changed at
+16:06, image built at 13:21), and the scorecard row grepped compose for the string
+`METRICS_TOKEN` — which is true whether or not a single service enforces it. A
+check that inspects configuration cannot tell you which build is running, and this
+one had been asserting the fix rather than the behaviour. It now requires the
+variable to be wired into all five services *and* each source tree to reference it,
+with the live result kept in `proofs/RUNTIME.md`.
+
+Trying to produce the token exposed VULN-30: `make secrets` did not run at all.
+Three `#` comments sat inside a `{ …; } >> .env` group, make joined the continued
+lines into one shell command, and the comment ate the closing braces —
+
+```
+/bin/sh: -c: line 1: syntax error: unexpected end of file
+```
+
+Once that parsed, an all-or-nothing guard ("`.env` already has RABBITMQ_PASSWORD,
+stop") refused to repair a `.env` written before `METRICS_TOKEN` existed, printing
+success while compose refused to start. That was the actual state of this
+checkout, and the reason the token was never in `.env`.
+
+The lesson worth keeping is about the checks, not the bugs. My first attempt at
+guarding this was `make -n secrets | sh -n`: it reports success against the *broken*
+recipe. Had I shipped it, the gate would have looked diligent and never fired. The
+real check runs the target — clean checkout and partially initialised `.env` — and
+both mutations (restoring the guard, pointing the recipe at a missing script) flip
+it to FAIL. Two of my four probes this wave also lied: the first `--strict` reading
+was taken through a pipe that hid the exit code, and an earlier mutation left one
+of two occurrences in place, so it "passed" while the defect was still there.
+
+State: 53 threats (31 fixed, 11 partial, 10 open, 1 N/A); scorecard 1 open / 28
+closed, `--strict` exits 1; 13 containers healthy. The one open finding is still
+VULN-01, which needs the key revoked and shared history rewritten — an owner
+decision, not a missing check.
+
+---
+
+## 2026-12-13 — the endpoint nobody had asked about
+
+The DAST chapter had stalled: two attempts to make ZAP authenticate to the staff pages
+failed, and the honest write-up said so. What finally found the worst defect of the
+review was not a scanner. It was enumerating the routes and asking each one, with no
+credential, whether it answered.
+
+`GET /api/v1/work-containers` answered `200` with seven project records. `POST`, `PUT`
+and `DELETE` were equally open, and the anonymous read returned exactly the foreign keys
+the create needed — one chain, not four findings. The cause is the part I keep coming
+back to: the controller had no `[Authorize]`, and the global fallback that would have
+covered it was installed **only outside Development**, which is the environment the demo
+ships. Read the controller and it looks protected; read the policy and it looks global.
+The defect was the combination, and neither file shows it.
+
+Two things I got wrong and had to correct mid-flight. My first regression test asserted
+a Customer receives `403` and it failed — investigating why produced VULN-33, a worse
+finding than the one I was testing: the functional suite mocks `IAuthenticationService`
+so thoroughly that authorization is inert, and `/Employee`, role-protected for months,
+returns `200` to a Customer through that harness. A test suite that cannot fail was
+standing next to the bug it could not see. My second mistake was smaller: an earlier
+mutation test of a new scorecard row put the mutation *outside* the slice the check
+inspects, so it reported CLOSED and I nearly accepted it; the retry placed it inside the
+class body, where it correctly went OPEN.
+
+The pattern across this whole review now looks consistent enough to state: every gate
+that turned out to be false was false in the same way — it measured a *representation*
+of the property rather than the property. A scorecard grepping compose for
+`METRICS_TOKEN` while the image predates the gate. A `sh -n` that parses a recipe that
+never runs. A test stub that authenticates everything. The fixes that held were the ones
+that exercised the thing itself: run the target, hit the endpoint, revert the fix and
+watch the check go red.
+
+State: 56 threats (34 fixed, 11 partial, 10 open, 1 N/A); scorecard **1 open / 31
+closed**, `--strict` exits 1; 452 .NET tests, 264 Python tests, 12 proofs; PDF rebuilt.
+The one open finding is still VULN-01 — the key needs revoking and shared history
+rewritten, which is the owner's call, not a missing check.
+
+## Wave 8 — `make up` in one shot, and two rows that were lying (2026-12-13)
+
+**Scope:** the documented startup path, executed end to end for the first time.
+**Found:** VULN-34…VULN-38; three of them only appear when the stack is started
+as one command rather than assembled from service lists.
+
+**What worked** — treating the documented path as the test. Ten earlier waves had
+started subsets of the stack, so `make up` itself had never run. Eleven containers
+were "healthy" while the documented entry point produced crash-loops, an
+unauthenticated seeder and an empty demo. Reading the compose file would never
+have shown any of it.
+
+**What hurt more, and is the real lesson of this wave** — two of the five rows I
+wrote for those findings were false, and both were false in the way this review
+keeps finding:
+
+- VULN-37's row iterated `grep -rl FallbackPolicy */src | grep 'Program.cs$'`.
+  The policy lives in the builder extensions, so the list was empty and the row
+  returned CLOSED for any code, including code with no `.AllowAnonymous()` at
+  all. It was green over a live regression it was written to detect.
+- VULN-38's row grepped for `$$VAR`, and `make -n` cannot see shell expansion. The
+  spelling that actually leaks is `$(VAR)` — because the Makefile `include`s and
+  `export`s `.env`, make expands it to the secret before the shell ever runs.
+
+Both are now behavioural: the metrics row derives the requirement from each
+project's own policy and reports OPEN when it inspected nothing; the banner row
+executes every echo recipe line through make with a canary in each credential and
+`-e` so the environment beats `.env`. Four independent mutations were used to
+confirm each, and that is the only reason I trust them.
+
+**Cost paid twice:** my first mutation harness ran the whole scorecard once per
+row — five expensive runs to read one line each — and its `$$VAR` mutation did not
+reproduce the defect, so it reported CLOSED and nearly got accepted. The second
+version runs one scorecard per state and checks both leak spellings.
+
+**State:** 61 threats (39 fixed, 11 partial, 10 open, 1 N/A); scorecard **1 open /
+36 closed**, `--strict` exits 1; 26 containers up, none unhealthy; all five
+metrics endpoints 401/200 and all eight Prometheus targets `up`. VULN-01 is still
+the only open finding, and it is still the owner's call.
+
+## Wave 9 — driving the UI with a browser (2026-12-13)
+
+**Scope:** the citizen portal, in a real browser, end to end.
+
+**What worked** — actually clicking. Six waves had fetched the portal with
+`curl` and every one reported it fine. In a browser, submitting a "Voirie"
+road-defect report produced a card that said **"Demande générale"**: the view
+model bound `WorkItemType` and the submit action never read it, so the type — the
+thing that routes the ticket and sets the SLA the citizen sees — was silently
+dropped (VULN-39). The second finding was in the copy: the login page and the
+email promised a single-use link, and the same token verified three times
+(VULN-40). Neither is reachable from an HTTP status code.
+
+**What hurt** — my own probe. The first submission attempt failed with
+"Submission error", and the cause was instrumentation I had just injected to log
+network calls: it called `.slice()` on the request body, which is a `FormData`.
+The application was correct; the observer was not. That is the same failure this
+review keeps finding in other people's gates, arriving this time from my own
+tooling.
+
+**Cost note** — rebuilding `ticket-masala` recreates its SQLite volume, so the
+demo's tickets vanish and the seeder has to run again. Recorded in the runtime
+notes now, because it will happen to whoever demos next.
+
+**State:** 63 threats (41 fixed, 11 partial, 10 open, 1 N/A); scorecard **1 open /
+38 closed**, `--strict` exits 1; 452 .NET tests; both new rows mutation-tested;
+26 containers up. VULN-01 remains the only open finding and still needs the owner.
+
+## Wave 10 — the staff UI, a port label, and the chat that never worked (2026-12-13)
+
+**Scope:** the staff application in a browser, behind a real login.
+
+**The correction first.** I spent a wave believing VULN-37 "did not reproduce",
+because the re-test measured port 8086 and called it ticket-masala. It is
+`gatekeeper-api`. On the right port the 302 is immediate and repeatable. The
+lesson is not new, which is what makes it worth repeating: I trusted a label I
+had written down instead of running `docker ps`. An hour of a wrong conclusion
+came from one unverified line in my own notes.
+
+**What the browser found once the login worked.** The staff chat page had been
+broken since the AI security wave: it called the agent directly from the browser
+with no credential, so it rendered and then 401'd on every action. The threat
+model had carried it as an "open item introduced by a fix" since VULN-02, on the
+grounds that the project could not be built here. Once the .NET SDK existed, that
+excuse expired. `AgentProxyController` now authorises on the staff Identity
+session, adds the key server-side and streams the events through (VULN-41).
+
+Then, because the requests finally reached the agent, the next defect appeared:
+**400 "Model override is not allowed"** for every message (VULN-42). The page
+always sends the selected model; the hardening's allowlist was empty. One env var
+later, a real French answer with a `get_customer_context` tool call over 32
+seeded tickets.
+
+**Honest note on the checks.** Both rows were mutation-tested, and my first
+attempt at mutating VULN-42 removed one of three allowlist entries — the row
+correctly stayed CLOSED and the mutation, not the check, was wrong. Recorded in
+the log rather than quietly fixed.
+
+**State:** 65 threats (43 fixed, 11 partial, 10 open, 1 N/A); scorecard **1 open /
+40 closed**; 452 .NET tests; 26 containers up. VULN-01 — the revoked key and the
+history rewrite — is still the only open finding, and still the owner's call.
+
+## Wave 11 — architecture: proved the artifact, blocked on execution (2026-12-13)
+
+**What worked** — separating two questions that had been blurred. "Is the shipped
+assembly neutral?" is answerable from the image: read the PE header and it is
+`0x014c` (IL-only) in all four .NET images, where the pre-fix binary was `0x8664`.
+`bin/image-assembly-check.py` does that, and a patched copy proves it can fail.
+
+**What was blocked, honestly** — "does it run on x86-64?" cannot be answered
+here: `docker buildx --platform linux/amd64` dies at `dotnet restore` with signal
+11 under QEMU. Emulation works for `alpine`, so the failure is the SDK under
+emulation, not the repository. It is now recorded as an environment limit with the
+exact error, instead of a silent gap called "x86-64 untested".
+
+**Pattern worth naming** — three of my last four waves found the *measurement*
+wrong before the code: a vacuous grep, a wrong syntax, a mislabelled port, and now
+a check that needed a negative case to be worth anything. The code changes were
+small; the instrument work was most of the effort.
+
+## Wave 12 — the AI chapter: five skips were the finding (2026-12-13)
+
+**What the skips meant** — the AI scorecard reported `4 open, 5 skipped`, and the
+skips all said the same thing: "baseline indicator changed; remediation not
+verified". Earlier waves had deleted the vulnerable code, but nothing asserted the
+safe property, so a row could not tell *fixed* from *moved*. A green gate that
+means "my pattern is gone" is the same failure this review keeps finding in other
+people's projects, this time in my own instrument.
+
+**What the fix was** — one positive check per finding, each mutation-tested.
+`open=3 closed=6 skipped=0`. Nine mutations were applied, measured and reverted;
+two of them caught defects in the *checks* rather than the code. Removing only the
+`approver_id` column still passed because the migration re-adds it, so the mutation
+had to remove the binding. Changing one of two `Wrap` call sites still passed
+because the row matched the other.
+
+**Two defects the AI chapter had understated** — the agent chat carried the worst
+of the three XSS sinks: a hand-rolled blocklist that stripped `<script>` and `on*`
+but passed `<iframe srcdoc>` and entity-encoded `javascript:`. And the citizen
+portal accepted a `priorityScore` in the request body, which no form ever sent —
+so a citizen could file their own demande at 100/100 (VULN-43).
+
+**What I would do differently** — the AI-05 denylist should have been deleted the
+first time I read it. It blocked "please disregard the earlier invoice" and passed
+`ignore\u200b previous instructions`; a control with false positives *and* false
+negatives is not a control, and keeping it while writing "we mitigate injection"
+is the kind of claim this review spends its time refuting.

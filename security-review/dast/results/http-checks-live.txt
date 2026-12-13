@@ -1,0 +1,22 @@
+# Targeted DAST checks, live container, 2026-12-13T11:45:25Z
+# target: http://127.0.0.1:3001 (garamatic_demo_agentic)
+
+DAST targeted checks against http://127.0.0.1:3001
+
+PASS  D-01  all 15 protected operations reject a missing key (401)                      all 401
+PASS  D-02  all protected operations reject a wrong key (401)                           all 401
+PASS  D-03  valid key passes auth (non-401; 5xx = backend intentionally unreachable)    200
+INFO  D-04  routes reachable without a key                                              /health=200, /metrics=200, /docs=401, /openapi.json=401
+INFO  D-05  Prometheus /metrics is scrape-network only (unobservable from here)         /metrics=200 — this run is on a private network, so the service correctly treats it as a scrape peer; retest from a public address
+PASS  D-07  foreign origin is not granted CORS access                                   Access-Control-Allow-Origin=None
+PASS  D-08  baseline security headers present on API responses                          all present
+INFO  D-09  Server header does not disclose implementation                              Server=None
+PASS  D-10  non-allowlisted model override is rejected (AI-07)                          400 {"detail":{"error":"Model override is not allowed","request_id":"371473aae1934c7
+PASS  D-11  oversized chat message rejected (max 2000)                                  422
+PASS  D-12  stream errors do not leak internals (AI-09)                                 200; body: 'event: content\ndata: {"type": "content", "text": "Hello! I\'m Garamatic AI, your customer s'
+PASS  D-13  REST errors do not leak internals                                           400; body: '{"detail":{"error":"Invalid request for the upstream service","request_id":"6734eb30c46b4c'
+PASS  D-14  client X-Request-ID is validated before being echoed / logged               echoed='68b5614cc662400097ad387fd1f17734'
+INFO  D-15  approver identity comes from a client header (spoofable by any key holder)  404; X-Approver-Id accepted as-is when the id exists
+PASS  D-16  upstream client errors are not disguised as gateway or internal faults      400 {"detail":{"error":"Invalid request for the upstream service","request
+
+pass=11 fail=0 info=4

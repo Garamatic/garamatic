@@ -1,0 +1,7 @@
+# Accepted image findings: CRITICAL/HIGH with a fixed version available that this
+# repository cannot take. Recorded so the image gate fails on NEW fixable findings
+# without being permanently red.
+#
+# Columns: VULNERABILITY_ID <TAB> PACKAGE <TAB> reason and review note
+# Anything fixable that is not listed here MUST fail bin/image-sca.sh.
+CVE-2026-136270	libc6	Chiseled Ubuntu base has no package manager, so it cannot be patched at build time. The newest published mcr.microsoft.com/dotnet/nightly/aspnet:10.0-noble-chiseled-extra still ships libc6 2.39-0ubuntu8.12 while the fix is 8.13 — no pinnable tag carries it. Re-check whenever the base tag is refreshed. Reviewed 2026-12-13.

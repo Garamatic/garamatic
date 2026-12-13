@@ -1,0 +1,140 @@
+@page {
+  size: A4;
+  margin: 20mm 16mm 18mm;
+  @bottom-center {
+    content: counter(page) " / " counter(pages);
+    font-family: "Helvetica Neue", Helvetica, sans-serif, "Apple Symbols";
+    font-size: 8pt;
+    color: #666;
+  }
+  @top-right {
+    content: "Software Security — Ticket Masala";
+    font-family: "Helvetica Neue", Helvetica, sans-serif, "Apple Symbols";
+    font-size: 8pt;
+    color: #999;
+  }
+}
+
+body {
+  font-family: "Iowan Old Style", "Palatino", Georgia, serif, "Apple Symbols";
+  font-size: 10pt;
+  line-height: 1.45;
+  color: #1a1a1a;
+  hyphens: auto;
+}
+
+@page landscape {
+  size: A4 landscape;
+  margin: 12mm 14mm 10mm;
+}
+
+.landscape { page: landscape; page-break-before: always; page-break-after: always; }
+.landscape figure { margin: 0; }
+.landscape img { max-width: 100%; max-height: 158mm; width: auto; margin: 0 auto; }
+.landscape figcaption {
+  font-family: "Helvetica Neue", Helvetica, sans-serif, "Apple Symbols";
+  font-size: 8.5pt;
+  color: #444;
+  text-align: center;
+  margin-top: 3mm;
+}
+
+header#title-block-header { page-break-after: always; text-align: center; padding-top: 55mm; }
+h1.title { font-size: 26pt; margin: 0 0 4mm; border: 0; }
+p.subtitle { font-size: 13pt; color: #444; font-style: italic; margin: 0 0 20mm; }
+p.author { font-size: 12pt; margin: 2mm 0; }
+p.date { font-size: 11pt; color: #555; margin-top: 2mm; }
+
+h1 {
+  font-family: "Helvetica Neue", Helvetica, sans-serif, "Apple Symbols";
+  font-size: 16pt;
+  margin-top: 0;
+  padding-bottom: 2mm;
+  border-bottom: 1.5pt solid #333;
+  page-break-before: always;
+  page-break-after: avoid;
+}
+h1:first-of-type { page-break-before: avoid; }
+h2 {
+  font-family: "Helvetica Neue", Helvetica, sans-serif, "Apple Symbols";
+  font-size: 12.5pt;
+  margin-top: 7mm;
+  margin-bottom: 2mm;
+  page-break-after: avoid;
+}
+h3 {
+  font-family: "Helvetica Neue", Helvetica, sans-serif, "Apple Symbols";
+  font-size: 11pt;
+  margin-top: 5mm;
+  page-break-after: avoid;
+}
+
+p, li { orphans: 3; widows: 3; }
+ul, ol { margin: 2mm 0 3mm 0; padding-left: 6mm; }
+
+code {
+  font-family: "SF Mono", Menlo, monospace, "Apple Symbols";
+  font-size: 8.5pt;
+  background: #f2f2f2;
+  padding: 0.3mm 1mm;
+  border-radius: 1.5pt;
+  overflow-wrap: break-word;
+}
+pre {
+  font-family: "SF Mono", Menlo, monospace, "Apple Symbols";
+  font-size: 8pt;
+  background: #f6f6f6;
+  border-left: 2pt solid #bbb;
+  padding: 2.5mm 3mm;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  page-break-inside: avoid;
+}
+pre code { background: none; padding: 0; font-size: 8pt; }
+td code, th code { font-size: 7.1pt; padding: 0 0.4mm; }
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-family: "Helvetica Neue", Helvetica, sans-serif, "Apple Symbols";
+  font-size: 7.6pt;
+  margin: 3mm 0 4mm;
+  table-layout: fixed;
+  word-wrap: break-word;
+}
+th, td {
+  border: 0.5pt solid #c8c8c8;
+  padding: 1.3mm 1.6mm;
+  text-align: left;
+  vertical-align: top;
+  hyphens: none;
+}
+th { background: #ececec; font-weight: 600; }
+thead { display: table-header-group; }
+tfoot { display: table-footer-group; }
+tr { page-break-inside: avoid; }
+
+img {
+  max-width: 100%;
+  display: block;
+  margin: 4mm auto;
+  page-break-inside: avoid;
+}
+
+blockquote {
+  border-left: 2pt solid #999;
+  margin: 3mm 0;
+  padding: 1mm 0 1mm 4mm;
+  color: #333;
+  background: #fafafa;
+}
+
+/* PDF outline: makes the document navigable in a reader as well as on paper. */
+h1 { bookmark-level: 1; bookmark-label: content(text); }
+h2 { bookmark-level: 2; bookmark-label: content(text); }
+
+/* Contents page */
+#toc, .toc { page-break-after: always; }
+.toc table { font-size: 9.5pt; }
+.toc td:last-child, .toc th:last-child { text-align: right; }

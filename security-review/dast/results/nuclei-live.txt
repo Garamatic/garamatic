@@ -1,0 +1,26 @@
+# Nuclei 3.11.1 (templates v10.5.4) — 2026-12-13
+# Published demo endpoints, -severity critical,high,medium, -no-interactsh.
+# Run via `nix run nixpkgs#nuclei`, so no host install was needed.
+
+## BEFORE the Odoo fix
+
+localhost:3001  MEDIUM   prometheus-metrics        -> /metrics
+localhost:8085  MEDIUM   prometheus-metrics        -> /metrics
+localhost:8086  MEDIUM   prometheus-metrics        -> /metrics
+localhost:8087  MEDIUM   prometheus-metrics        -> /metrics
+localhost:8089  MEDIUM   prometheus-metrics        -> /metrics
+localhost:8069  CRITICAL odoo-unprotected-database -> /web/database/manager
+localhost:8090  0 findings
+localhost:8091  0 findings
+localhost:8093  0 findings
+
+## AFTER pinning the Odoo master password and disabling list_db
+
+localhost:8069  0 findings
+
+## Not found by nuclei (false negatives worth naming)
+
+Templates look for known signatures. They did not flag the /metrics exposure of
+the *unauthenticated* portal secret path, the missing SRI (fixed earlier), or the
+seeded-password policy failure — those needed the targeted checks in
+`security-review/dast/http_checks.py` and `scorecard.sh`.

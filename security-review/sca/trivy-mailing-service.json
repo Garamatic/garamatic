@@ -1,0 +1,1106 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.77.0"
+  },
+  "ReportID": "01a26f51-bde8-7dbf-9810-afc9781cef4f",
+  "CreatedAt": "2026-12-13T13:12:37.736901+01:00",
+  "ArtifactID": "sha256:80015064a7de3974908f37de17e05e9d61802cde198aa22bf3bc8942d837f97c",
+  "ArtifactName": "demo-mailing-service",
+  "ArtifactType": "container_image",
+  "Metadata": {
+    "Size": 160562688,
+    "OS": {
+      "Family": "ubuntu",
+      "Name": "24.04"
+    },
+    "ImageID": "sha256:2dde36d6c99482077d485cd2461ad4eb40a8659df4ab73e24b207767e525c87d",
+    "DiffIDs": [
+      "sha256:d2242febe5b7b93786019e6985fc2ce247325f06cde3691b7be3be73a7597c9f",
+      "sha256:e0d763e5937408d19492976dabbc664b5495a91ca1be14eefba269b0c1b82b5b",
+      "sha256:d633355642021255631460974e3c5c7d9795290401aae6692bde84b52f54b094",
+      "sha256:0c73477fe7c59eda6e53500b61b29e13777048e6af63ff626b63ce5d67aaf51e",
+      "sha256:4405192731a832d50501df240324a94a28bcf65089a88e20b2ee355b199f5de3",
+      "sha256:8c0eceaaaa9433cc9df63d291931b35edc487cdc6bdd723012fed404f70aaf20",
+      "sha256:e963bc31e3de5372daff0340f521f6aefb573c18e1d7d97e36194620a49c495e",
+      "sha256:545e1aed3c2379f2863bf6874bf904c54fadca0dba7baadb51cb10bc0483bcc4"
+    ],
+    "RepoTags": [
+      "demo-mailing-service:latest"
+    ],
+    "RepoDigests": [
+      "demo-mailing-service@sha256:2dde36d6c99482077d485cd2461ad4eb40a8659df4ab73e24b207767e525c87d"
+    ],
+    "Reference": "demo-mailing-service:latest",
+    "ImageConfig": {
+      "architecture": "arm64",
+      "created": "2026-12-13T10:31:17.235073849+01:00",
+      "history": [
+        {
+          "created": "2026-11-10T15:58:17Z",
+          "created_by": "COPY /rootfs / # buildkit",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-11-10T15:58:18Z",
+          "created_by": "ENV APP_UID=1654 ASPNETCORE_HTTP_PORTS=8080 DOTNET_RUNNING_IN_CONTAINER=true",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-11-10T15:58:18Z",
+          "created_by": "COPY /rootfs/home/app /home/app # buildkit",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-11-10T15:58:18Z",
+          "created_by": "USER 1654",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-11-10T15:58:32Z",
+          "created_by": "ENV DOTNET_VERSION=8.0.34",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-11-10T15:58:32Z",
+          "created_by": "COPY /usr/share/dotnet /usr/share/dotnet # buildkit",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-11-10T15:58:32Z",
+          "created_by": "COPY /dotnet-symlink /usr/bin # buildkit",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-11-10T15:58:32Z",
+          "created_by": "ENTRYPOINT [\"/usr/bin/dotnet\"]",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-11-10T15:58:32Z",
+          "created_by": "CMD [\"--info\"]",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-11-10T15:58:39Z",
+          "created_by": "ENV ASPNET_VERSION=8.0.34",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-11-10T15:58:39Z",
+          "created_by": "COPY /dotnet /usr/share/dotnet # buildkit",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-12-13T09:31:07Z",
+          "created_by": "WORKDIR /app",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-12-13T09:31:17Z",
+          "created_by": "COPY /app/publish . # buildkit",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-12-13T09:31:17Z",
+          "created_by": "COPY /app/healthcheck /app/healthcheck # buildkit",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-12-13T09:31:17Z",
+          "created_by": "USER 1654",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-12-13T09:31:17Z",
+          "created_by": "EXPOSE [8080/tcp]",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-12-13T09:31:17Z",
+          "created_by": "HEALTHCHECK {Test:[CMD dotnet /app/healthcheck/healthcheck.dll] Interval:10s Timeout:5s StartPeriod:1m0s StartInterval:0s Retries:6}",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-12-13T09:31:17Z",
+          "created_by": "ENTRYPOINT [\"dotnet\" \"MailingService.dll\"]",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        }
+      ],
+      "os": "linux",
+      "rootfs": {
+        "type": "layers",
+        "diff_ids": [
+          "sha256:d2242febe5b7b93786019e6985fc2ce247325f06cde3691b7be3be73a7597c9f",
+          "sha256:e0d763e5937408d19492976dabbc664b5495a91ca1be14eefba269b0c1b82b5b",
+          "sha256:d633355642021255631460974e3c5c7d9795290401aae6692bde84b52f54b094",
+          "sha256:0c73477fe7c59eda6e53500b61b29e13777048e6af63ff626b63ce5d67aaf51e",
+          "sha256:4405192731a832d50501df240324a94a28bcf65089a88e20b2ee355b199f5de3",
+          "sha256:8c0eceaaaa9433cc9df63d291931b35edc487cdc6bdd723012fed404f70aaf20",
+          "sha256:e963bc31e3de5372daff0340f521f6aefb573c18e1d7d97e36194620a49c495e",
+          "sha256:545e1aed3c2379f2863bf6874bf904c54fadca0dba7baadb51cb10bc0483bcc4"
+        ]
+      },
+      "config": {
+        "Healthcheck": {
+          "Test": [
+            "CMD",
+            "dotnet",
+            "/app/healthcheck/healthcheck.dll"
+          ],
+          "Interval": 10000000000,
+          "Timeout": 5000000000,
+          "StartPeriod": 60000000000,
+          "Retries": 6
+        },
+        "Entrypoint": [
+          "dotnet",
+          "MailingService.dll"
+        ],
+        "Env": [
+          "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+          "APP_UID=1654",
+          "ASPNETCORE_HTTP_PORTS=8080",
+          "DOTNET_RUNNING_IN_CONTAINER=true",
+          "DOTNET_VERSION=8.0.34",
+          "ASPNET_VERSION=8.0.34"
+        ],
+        "Labels": {
+          "com.docker.compose.project": "demo",
+          "com.docker.compose.service": "mailing-service",
+          "com.docker.compose.version": "5.8.1"
+        },
+        "User": "1654",
+        "WorkingDir": "/app",
+        "ExposedPorts": {
+          "8080/tcp": {}
+        },
+        "ArgsEscaped": true
+      }
+    },
+    "Layers": [
+      {
+        "Size": 52027392,
+        "Digest": "sha256:1de918f30d796ace9e61d285d6e399ffc15a9d6350d572df3cb3328bebdd5983",
+        "DiffID": "sha256:d2242febe5b7b93786019e6985fc2ce247325f06cde3691b7be3be73a7597c9f"
+      },
+      {
+        "Size": 2048,
+        "Digest": "sha256:71da213eda2a5d4be07198b85d255100ac97029d073ab4ef19f5ab9cbd65dc93",
+        "DiffID": "sha256:e0d763e5937408d19492976dabbc664b5495a91ca1be14eefba269b0c1b82b5b"
+      },
+      {
+        "Size": 78912512,
+        "Digest": "sha256:6440f8679256654f8ed95510e87965e8c85fcb9f764f2a271069ded6c6fd92cf",
+        "DiffID": "sha256:d633355642021255631460974e3c5c7d9795290401aae6692bde84b52f54b094"
+      },
+      {
+        "Size": 2560,
+        "Digest": "sha256:dd0ccfb7dd5b2ac5537d9f582fa26e9de1ce617d98eeec0ea315d401863e9421",
+        "DiffID": "sha256:0c73477fe7c59eda6e53500b61b29e13777048e6af63ff626b63ce5d67aaf51e"
+      },
+      {
+        "Size": 27151872,
+        "Digest": "sha256:b2b44047563bd713eec0ec6078c1c24ff26e650c775cc881b2fa4496445904de",
+        "DiffID": "sha256:4405192731a832d50501df240324a94a28bcf65089a88e20b2ee355b199f5de3"
+      },
+      {
+        "Size": 1536,
+        "Digest": "sha256:86fa3c5017dfbd50d9ac65b61aad06f062bbec5bb2bbee2a4c3a213ff438df7b",
+        "DiffID": "sha256:8c0eceaaaa9433cc9df63d291931b35edc487cdc6bdd723012fed404f70aaf20"
+      },
+      {
+        "Size": 2371072,
+        "Digest": "sha256:d0a0e727e23445661a260dcb9e26303d198a9567b824a7c2849d1e141d67da13",
+        "DiffID": "sha256:e963bc31e3de5372daff0340f521f6aefb573c18e1d7d97e36194620a49c495e"
+      },
+      {
+        "Size": 93696,
+        "Digest": "sha256:fad112bc2e611a5715c446b57c483554a8032c5aa6d8fe22f3903191b63bcfb2",
+        "DiffID": "sha256:545e1aed3c2379f2863bf6874bf904c54fadca0dba7baadb51cb10bc0483bcc4"
+      }
+    ]
+  },
+  "Results": [
+    {
+      "Target": "demo-mailing-service (ubuntu 24.04)",
+      "Class": "os-pkgs",
+      "Type": "ubuntu",
+      "Packages": [
+        {
+          "ID": "base-files@13ubuntu10.5",
+          "Name": "base-files",
+          "Identifier": {
+            "PURL": "pkg:deb/ubuntu/base-files@13ubuntu10.5?arch=arm64\u0026distro=ubuntu-24.04",
+            "UID": "539e9a9d90c06a69"
+          },
+          "Version": "13ubuntu10.5",
+          "Arch": "arm64",
+          "SrcName": "base-files",
+          "SrcVersion": "13ubuntu10.5",
+          "Licenses": [
+            "GPL-2.0-or-later"
+          ],
+          "Maintainer": "Ubuntu Developers \u003cubuntu-devel-discuss@lists.ubuntu.com\u003e",
+          "Repository": {
+            "Class": "official"
+          },
+          "DependsOn": [
+            "libc6@2.39-0ubuntu8.9"
+          ],
+          "Layer": {
+            "Digest": "sha256:1de918f30d796ace9e61d285d6e399ffc15a9d6350d572df3cb3328bebdd5983",
+            "DiffID": "sha256:d2242febe5b7b93786019e6985fc2ce247325f06cde3691b7be3be73a7597c9f"
+          },
+          "AnalyzedBy": "dpkg"
+        },
+        {
+          "ID": "ca-certificates@20260816ubuntu0.24.04.2",
+          "Name": "ca-certificates",
+          "Identifier": {
+            "PURL": "pkg:deb/ubuntu/ca-certificates@20260816ubuntu0.24.04.2?arch=all\u0026distro=ubuntu-24.04",
+            "UID": "5994566dd7c05c84"
+          },
+          "Version": "20260816ubuntu0.24.04.2",
+          "Arch": "all",
+          "SrcName": "ca-certificates",
+          "SrcVersion": "20260816ubuntu0.24.04.2",
+          "Licenses": [
+            "GPL-2.0-or-later",
+            "GPL-2.0-only",
+            "MPL-2.0"
+          ],
+          "Maintainer": "Ubuntu Developers \u003cubuntu-devel-discuss@lists.ubuntu.com\u003e",
+          "Repository": {
+            "Class": "official"
+          },
+          "DependsOn": [
+            "openssl@3.0.13-0ubuntu3.16"
+          ],
+          "Layer": {
+            "Digest": "sha256:1de918f30d796ace9e61d285d6e399ffc15a9d6350d572df3cb3328bebdd5983",
+            "DiffID": "sha256:d2242febe5b7b93786019e6985fc2ce247325f06cde3691b7be3be73a7597c9f"
+          },
+          "AnalyzedBy": "dpkg"
+        },
+        {
+          "ID": "gcc-14-base@14.2.0-4ubuntu2~24.04.1",
+          "Name": "gcc-14-base",
+          "Identifier": {
+            "PURL": "pkg:deb/ubuntu/gcc-14-base@14.2.0-4ubuntu2~24.04.1?arch=arm64\u0026distro=ubuntu-24.04",
+            "UID": "37aa307e5f5d76e4"
+          },
+          "Version": "14.2.0",
+          "Release": "4ubuntu2~24.04.1",
+          "Arch": "arm64",
+          "SrcName": "gcc-14",
+          "SrcVersion": "14.2.0",
+          "SrcRelease": "4ubuntu2~24.04.1",
+          "Licenses": [
+            "GPL-2.0-or-later",
+            "GPL-3.0-only",
+            "GFDL-1.2-only",
+            "Artistic-2.0",
+            "LGPL-2.0-or-later"
+          ],
+          "Maintainer": "Ubuntu Core developers \u003cubuntu-devel-discuss@lists.ubuntu.com\u003e",
+          "Repository": {
+            "Class": "official"
+          },
+          "Layer": {
+            "Digest": "sha256:1de918f30d796ace9e61d285d6e399ffc15a9d6350d572df3cb3328bebdd5983",
+            "DiffID": "sha256:d2242febe5b7b93786019e6985fc2ce247325f06cde3691b7be3be73a7597c9f"
+          },
+          "AnalyzedBy": "dpkg"
+        },
+        {
+          "ID": "libc6@2.39-0ubuntu8.9",
+          "Name": "libc6",
+          "Identifier": {
+            "PURL": "pkg:deb/ubuntu/libc6@2.39-0ubuntu8.9?arch=arm64\u0026distro=ubuntu-24.04",
+            "UID": "e11586c187311a38"
+          },
+          "Version": "2.39",
+          "Release": "0ubuntu8.9",
+          "Arch": "arm64",
+          "SrcName": "glibc",
+          "SrcVersion": "2.39",
+          "SrcRelease": "0ubuntu8.9",
+          "Licenses": [
+            "LGPL-2.1-only",
+            "GPL-2.0-only",
+            "GFDL-1.3-only"
+          ],
+          "Maintainer": "Ubuntu Developers \u003cubuntu-devel-discuss@lists.ubuntu.com\u003e",
+          "Repository": {
+            "Class": "official"
+          },
+          "DependsOn": [
+            "libgcc-s1@14.2.0-4ubuntu2~24.04.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:1de918f30d796ace9e61d285d6e399ffc15a9d6350d572df3cb3328bebdd5983",
+            "DiffID": "sha256:d2242febe5b7b93786019e6985fc2ce247325f06cde3691b7be3be73a7597c9f"
+          },
+          "AnalyzedBy": "dpkg"
+        },
+        {
+          "ID": "libgcc-s1@14.2.0-4ubuntu2~24.04.1",
+          "Name": "libgcc-s1",
+          "Identifier": {
+            "PURL": "pkg:deb/ubuntu/libgcc-s1@14.2.0-4ubuntu2~24.04.1?arch=arm64\u0026distro=ubuntu-24.04",
+            "UID": "f4efea70f0222f1f"
+          },
+          "Version": "14.2.0",
+          "Release": "4ubuntu2~24.04.1",
+          "Arch": "arm64",
+          "SrcName": "gcc-14",
+          "SrcVersion": "14.2.0",
+          "SrcRelease": "4ubuntu2~24.04.1",
+          "Maintainer": "Ubuntu Core developers \u003cubuntu-devel-discuss@lists.ubuntu.com\u003e",
+          "Repository": {
+            "Class": "official"
+          },
+          "DependsOn": [
+            "gcc-14-base@14.2.0-4ubuntu2~24.04.1",
+            "libc6@2.39-0ubuntu8.9"
+          ],
+          "Layer": {
+            "Digest": "sha256:1de918f30d796ace9e61d285d6e399ffc15a9d6350d572df3cb3328bebdd5983",
+            "DiffID": "sha256:d2242febe5b7b93786019e6985fc2ce247325f06cde3691b7be3be73a7597c9f"
+          },
+          "AnalyzedBy": "dpkg"
+        },
+        {
+          "ID": "libicu74@74.2-1ubuntu3.1",
+          "Name": "libicu74",
+          "Identifier": {
+            "PURL": "pkg:deb/ubuntu/libicu74@74.2-1ubuntu3.1?arch=arm64\u0026distro=ubuntu-24.04",
+            "UID": "497c25ad5d0f49eb"
+          },
+          "Version": "74.2",
+          "Release": "1ubuntu3.1",
+          "Arch": "arm64",
+          "SrcName": "icu",
+          "SrcVersion": "74.2",
+          "SrcRelease": "1ubuntu3.1",
+          "Licenses": [
+            "MIT",
+            "GPL-3.0-only"
+          ],
+          "Maintainer": "Ubuntu Developers \u003cubuntu-devel-discuss@lists.ubuntu.com\u003e",
+          "Repository": {
+            "Class": "official"
+          },
+          "DependsOn": [
+            "libc6@2.39-0ubuntu8.9",
+            "libgcc-s1@14.2.0-4ubuntu2~24.04.1",
+            "libstdc++6@14.2.0-4ubuntu2~24.04.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:1de918f30d796ace9e61d285d6e399ffc15a9d6350d572df3cb3328bebdd5983",
+            "DiffID": "sha256:d2242febe5b7b93786019e6985fc2ce247325f06cde3691b7be3be73a7597c9f"
+          },
+          "AnalyzedBy": "dpkg"
+        },
+        {
+          "ID": "libssl3t64@3.0.13-0ubuntu3.16",
+          "Name": "libssl3t64",
+          "Identifier": {
+            "PURL": "pkg:deb/ubuntu/libssl3t64@3.0.13-0ubuntu3.16?arch=arm64\u0026distro=ubuntu-24.04",
+            "UID": "fd7ec0b4b6b09d0a"
+          },
+          "Version": "3.0.13",
+          "Release": "0ubuntu3.16",
+          "Arch": "arm64",
+          "SrcName": "openssl",
+          "SrcVersion": "3.0.13",
+          "SrcRelease": "0ubuntu3.16",
+          "Licenses": [
+            "Apache-2.0",
+            "Artistic-2.0",
+            "GPL-1.0-or-later",
+            "GPL-1.0-only"
+          ],
+          "Maintainer": "Ubuntu Developers \u003cubuntu-devel-discuss@lists.ubuntu.com\u003e",
+          "Repository": {
+            "Class": "official"
+          },
+          "DependsOn": [
+            "libc6@2.39-0ubuntu8.9"
+          ],
+          "Layer": {
+            "Digest": "sha256:1de918f30d796ace9e61d285d6e399ffc15a9d6350d572df3cb3328bebdd5983",
+            "DiffID": "sha256:d2242febe5b7b93786019e6985fc2ce247325f06cde3691b7be3be73a7597c9f"
+          },
+          "AnalyzedBy": "dpkg"
+        },
+        {
+          "ID": "libstdc++6@14.2.0-4ubuntu2~24.04.1",
+          "Name": "libstdc++6",
+          "Identifier": {
+            "PURL": "pkg:deb/ubuntu/libstdc%2B%2B6@14.2.0-4ubuntu2~24.04.1?arch=arm64\u0026distro=ubuntu-24.04",
+            "UID": "25434ddddaa00a16"
+          },
+          "Version": "14.2.0",
+          "Release": "4ubuntu2~24.04.1",
+          "Arch": "arm64",
+          "SrcName": "gcc-14",
+          "SrcVersion": "14.2.0",
+          "SrcRelease": "4ubuntu2~24.04.1",
+          "Maintainer": "Ubuntu Core developers \u003cubuntu-devel-discuss@lists.ubuntu.com\u003e",
+          "Repository": {
+            "Class": "official"
+          },
+          "DependsOn": [
+            "gcc-14-base@14.2.0-4ubuntu2~24.04.1",
+            "libc6@2.39-0ubuntu8.9",
+            "libgcc-s1@14.2.0-4ubuntu2~24.04.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:1de918f30d796ace9e61d285d6e399ffc15a9d6350d572df3cb3328bebdd5983",
+            "DiffID": "sha256:d2242febe5b7b93786019e6985fc2ce247325f06cde3691b7be3be73a7597c9f"
+          },
+          "AnalyzedBy": "dpkg"
+        },
+        {
+          "ID": "openssl@3.0.13-0ubuntu3.16",
+          "Name": "openssl",
+          "Identifier": {
+            "PURL": "pkg:deb/ubuntu/openssl@3.0.13-0ubuntu3.16?arch=arm64\u0026distro=ubuntu-24.04",
+            "UID": "902efb54268dbfe6"
+          },
+          "Version": "3.0.13",
+          "Release": "0ubuntu3.16",
+          "Arch": "arm64",
+          "SrcName": "openssl",
+          "SrcVersion": "3.0.13",
+          "SrcRelease": "0ubuntu3.16",
+          "Maintainer": "Ubuntu Developers \u003cubuntu-devel-discuss@lists.ubuntu.com\u003e",
+          "Repository": {
+            "Class": "official"
+          },
+          "DependsOn": [
+            "libc6@2.39-0ubuntu8.9",
+            "libssl3t64@3.0.13-0ubuntu3.16"
+          ],
+          "Layer": {
+            "Digest": "sha256:1de918f30d796ace9e61d285d6e399ffc15a9d6350d572df3cb3328bebdd5983",
+            "DiffID": "sha256:d2242febe5b7b93786019e6985fc2ce247325f06cde3691b7be3be73a7597c9f"
+          },
+          "AnalyzedBy": "dpkg"
+        },
+        {
+          "ID": "tzdata@2026e-0ubuntu0.24.04.1",
+          "Name": "tzdata",
+          "Identifier": {
+            "PURL": "pkg:deb/ubuntu/tzdata@2026e-0ubuntu0.24.04.1?arch=all\u0026distro=ubuntu-24.04",
+            "UID": "a74e2709b0e13654"
+          },
+          "Version": "2026e",
+          "Release": "0ubuntu0.24.04.1",
+          "Arch": "all",
+          "SrcName": "tzdata",
+          "SrcVersion": "2026e",
+          "SrcRelease": "0ubuntu0.24.04.1",
+          "Licenses": [
+            "public-domain",
+            "ICU"
+          ],
+          "Maintainer": "Ubuntu Developers \u003cubuntu-devel-discuss@lists.ubuntu.com\u003e",
+          "Repository": {
+            "Class": "official"
+          },
+          "Layer": {
+            "Digest": "sha256:1de918f30d796ace9e61d285d6e399ffc15a9d6350d572df3cb3328bebdd5983",
+            "DiffID": "sha256:d2242febe5b7b93786019e6985fc2ce247325f06cde3691b7be3be73a7597c9f"
+          },
+          "AnalyzedBy": "dpkg"
+        },
+        {
+          "ID": "zlib1g@1:1.3.dfsg-3.1ubuntu2.3",
+          "Name": "zlib1g",
+          "Identifier": {
+            "PURL": "pkg:deb/ubuntu/zlib1g@1.3.dfsg-3.1ubuntu2.3?arch=arm64\u0026distro=ubuntu-24.04\u0026epoch=1",
+            "UID": "180f325e6278eac5"
+          },
+          "Version": "1.3.dfsg",
+          "Release": "3.1ubuntu2.3",
+          "Epoch": 1,
+          "Arch": "arm64",
+          "SrcName": "zlib",
+          "SrcVersion": "1.3.dfsg",
+          "SrcRelease": "3.1ubuntu2.3",
+          "SrcEpoch": 1,
+          "Licenses": [
+            "Zlib"
+          ],
+          "Maintainer": "Ubuntu Developers \u003cubuntu-devel-discuss@lists.ubuntu.com\u003e",
+          "Repository": {
+            "Class": "official"
+          },
+          "DependsOn": [
+            "libc6@2.39-0ubuntu8.9"
+          ],
+          "Layer": {
+            "Digest": "sha256:1de918f30d796ace9e61d285d6e399ffc15a9d6350d572df3cb3328bebdd5983",
+            "DiffID": "sha256:d2242febe5b7b93786019e6985fc2ce247325f06cde3691b7be3be73a7597c9f"
+          },
+          "AnalyzedBy": "dpkg"
+        }
+      ],
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2026-136270",
+          "PkgID": "libc6@2.39-0ubuntu8.9",
+          "PkgName": "libc6",
+          "PkgIdentifier": {
+            "PURL": "pkg:deb/ubuntu/libc6@2.39-0ubuntu8.9?arch=arm64\u0026distro=ubuntu-24.04",
+            "UID": "e11586c187311a38"
+          },
+          "InstalledVersion": "2.39-0ubuntu8.9",
+          "FixedVersion": "2.39-0ubuntu8.13",
+          "Status": "fixed",
+          "Layer": {
+            "Digest": "sha256:1de918f30d796ace9e61d285d6e399ffc15a9d6350d572df3cb3328bebdd5983",
+            "DiffID": "sha256:d2242febe5b7b93786019e6985fc2ce247325f06cde3691b7be3be73a7597c9f"
+          },
+          "SeveritySource": "ubuntu",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-136270",
+          "DataSource": {
+            "ID": "ubuntu",
+            "Name": "Ubuntu CVE Tracker",
+            "URL": "https://git.launchpad.net/ubuntu-cve-tracker"
+          },
+          "Fingerprint": "sha256:71c7319e5e4fcd22f9677e3f628ef4d57a754a3f16d8c7c85c026a7160a23ff7",
+          "Title": "glibc: Privilege escalation in AT_SECURE programs using OUTPUT_CHARSET environment variable",
+          "Description": "The OUTPUT_CHARSET environment variable is not sanitized and is passed to AT_SECURE programs in the GNU C Library versions from 2.2 to 2.44, which may allow an attacker to pass a crafted value for the environment variable, resulting in a privilege escalation.\n\nThe attacker must have access to influence the environment on the target system to exploit this, and must also have access to execute standard setuid programs on that system.",
+          "Severity": "HIGH",
+          "CweIDs": [
+            "CWE-184",
+            "CWE-270"
+          ],
+          "VendorSeverity": {
+            "alma": 3,
+            "amazon": 3,
+            "oracle-oval": 3,
+            "redhat": 3,
+            "rocky": 3,
+            "ubuntu": 3
+          },
+          "CVSS": {
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+              "V3Score": 7.8
+            }
+          },
+          "References": [
+            "https://access.redhat.com/errata/RHSA-2026:110775",
+            "https://access.redhat.com/errata/RHSA-2026:110819",
+            "https://access.redhat.com/security/cve/CVE-2026-136270",
+            "https://bugzilla.redhat.com/2564231",
+            "https://bugzilla.redhat.com/2584374",
+            "https://bugzilla.redhat.com/show_bug.cgi?id=2564231",
+            "https://bugzilla.redhat.com/show_bug.cgi?id=2584374",
+            "https://creativecommons.org/licenses/by/4.0/",
+            "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2026-136270",
+            "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2026-84243",
+            "https://errata.almalinux.org/10/ALSA-2026-110775.html",
+            "https://errata.rockylinux.org/RLSA-2026:110819",
+            "https://inbox.sourceware.org/libc-announce/14206363-8258-4547-8671-2bba7a6f0067@gotplt.org/T/#u",
+            "https://linux.oracle.com/cve/CVE-2026-136270.html",
+            "https://linux.oracle.com/errata/ELSA-2026-110775.html",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-136270",
+            "https://sourceware.org/git/?p=glibc.git;a=blob_plain;f=advisories/GLIBC-SA-2026-0033;hb=HEAD",
+            "https://sourceware.org/git/?p=glibc.git;a=commitdiff;h=360590d3b2339f1418e82806c334a3dffc7313e7",
+            "https://ubuntu.com/security/notices/USN-9730-1",
+            "https://www.cve.org/CVERecord?id=CVE-2026-136270"
+          ],
+          "PublishedDate": "2026-12-08T18:22:36.737Z",
+          "LastModifiedDate": "2026-12-11T18:23:09.797Z"
+        }
+      ]
+    },
+    {
+      "Target": "app/MailingService.deps.json",
+      "Class": "lang-pkgs",
+      "Type": "dotnet-core",
+      "Packages": [
+        {
+          "ID": "MailingService/1.0.0",
+          "Name": "MailingService",
+          "Identifier": {
+            "PURL": "pkg:nuget/MailingService@1.0.0",
+            "UID": "dc0fd2f1779ecbb3"
+          },
+          "Version": "1.0.0",
+          "Relationship": "root",
+          "DependsOn": [
+            "OpenTelemetry.Exporter.OpenTelemetryProtocol/1.15.3",
+            "OpenTelemetry.Extensions.Hosting/1.15.3",
+            "OpenTelemetry.Instrumentation.AspNetCore/1.15.0",
+            "OpenTelemetry.Instrumentation.Http/1.15.0",
+            "RabbitMQ.Client/7.2.1",
+            "SendGrid/9.29.3",
+            "prometheus-net.AspNetCore/8.2.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:d0a0e727e23445661a260dcb9e26303d198a9567b824a7c2849d1e141d67da13",
+            "DiffID": "sha256:e963bc31e3de5372daff0340f521f6aefb573c18e1d7d97e36194620a49c495e"
+          },
+          "Locations": [
+            {
+              "StartLine": 280,
+              "EndLine": 284
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "OpenTelemetry.Exporter.OpenTelemetryProtocol/1.15.3",
+          "Name": "OpenTelemetry.Exporter.OpenTelemetryProtocol",
+          "Identifier": {
+            "PURL": "pkg:nuget/OpenTelemetry.Exporter.OpenTelemetryProtocol@1.15.3",
+            "UID": "ab1862c38e99b808"
+          },
+          "Version": "1.15.3",
+          "Relationship": "direct",
+          "DependsOn": [
+            "Microsoft.Extensions.Configuration.Binder/8.0.2",
+            "OpenTelemetry/1.15.3"
+          ],
+          "Layer": {
+            "Digest": "sha256:d0a0e727e23445661a260dcb9e26303d198a9567b824a7c2849d1e141d67da13",
+            "DiffID": "sha256:e963bc31e3de5372daff0340f521f6aefb573c18e1d7d97e36194620a49c495e"
+          },
+          "Locations": [
+            {
+              "StartLine": 425,
+              "EndLine": 431
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "OpenTelemetry.Extensions.Hosting/1.15.3",
+          "Name": "OpenTelemetry.Extensions.Hosting",
+          "Identifier": {
+            "PURL": "pkg:nuget/OpenTelemetry.Extensions.Hosting@1.15.3",
+            "UID": "7ebb7bddfd1e6a78"
+          },
+          "Version": "1.15.3",
+          "Relationship": "direct",
+          "DependsOn": [
+            "OpenTelemetry/1.15.3"
+          ],
+          "Layer": {
+            "Digest": "sha256:d0a0e727e23445661a260dcb9e26303d198a9567b824a7c2849d1e141d67da13",
+            "DiffID": "sha256:e963bc31e3de5372daff0340f521f6aefb573c18e1d7d97e36194620a49c495e"
+          },
+          "Locations": [
+            {
+              "StartLine": 432,
+              "EndLine": 438
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "OpenTelemetry.Instrumentation.AspNetCore/1.15.0",
+          "Name": "OpenTelemetry.Instrumentation.AspNetCore",
+          "Identifier": {
+            "PURL": "pkg:nuget/OpenTelemetry.Instrumentation.AspNetCore@1.15.0",
+            "UID": "2fdd394dd4d966f4"
+          },
+          "Version": "1.15.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "OpenTelemetry.Api.ProviderBuilderExtensions/1.15.3"
+          ],
+          "Layer": {
+            "Digest": "sha256:d0a0e727e23445661a260dcb9e26303d198a9567b824a7c2849d1e141d67da13",
+            "DiffID": "sha256:e963bc31e3de5372daff0340f521f6aefb573c18e1d7d97e36194620a49c495e"
+          },
+          "Locations": [
+            {
+              "StartLine": 439,
+              "EndLine": 445
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "OpenTelemetry.Instrumentation.Http/1.15.0",
+          "Name": "OpenTelemetry.Instrumentation.Http",
+          "Identifier": {
+            "PURL": "pkg:nuget/OpenTelemetry.Instrumentation.Http@1.15.0",
+            "UID": "d0be2e60156b6a3a"
+          },
+          "Version": "1.15.0",
+          "Relationship": "direct",
+          "DependsOn": [
+            "OpenTelemetry.Api.ProviderBuilderExtensions/1.15.3"
+          ],
+          "Layer": {
+            "Digest": "sha256:d0a0e727e23445661a260dcb9e26303d198a9567b824a7c2849d1e141d67da13",
+            "DiffID": "sha256:e963bc31e3de5372daff0340f521f6aefb573c18e1d7d97e36194620a49c495e"
+          },
+          "Locations": [
+            {
+              "StartLine": 446,
+              "EndLine": 452
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "RabbitMQ.Client/7.2.1",
+          "Name": "RabbitMQ.Client",
+          "Identifier": {
+            "PURL": "pkg:nuget/RabbitMQ.Client@7.2.1",
+            "UID": "43d455e9164f9a1"
+          },
+          "Version": "7.2.1",
+          "Relationship": "direct",
+          "Layer": {
+            "Digest": "sha256:d0a0e727e23445661a260dcb9e26303d198a9567b824a7c2849d1e141d67da13",
+            "DiffID": "sha256:e963bc31e3de5372daff0340f521f6aefb573c18e1d7d97e36194620a49c495e"
+          },
+          "Locations": [
+            {
+              "StartLine": 467,
+              "EndLine": 473
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "SendGrid/9.29.3",
+          "Name": "SendGrid",
+          "Identifier": {
+            "PURL": "pkg:nuget/SendGrid@9.29.3",
+            "UID": "5b83a017759a1300"
+          },
+          "Version": "9.29.3",
+          "Relationship": "direct",
+          "DependsOn": [
+            "Newtonsoft.Json/13.0.1",
+            "starkbank-ecdsa/1.3.3"
+          ],
+          "Layer": {
+            "Digest": "sha256:d0a0e727e23445661a260dcb9e26303d198a9567b824a7c2849d1e141d67da13",
+            "DiffID": "sha256:e963bc31e3de5372daff0340f521f6aefb573c18e1d7d97e36194620a49c495e"
+          },
+          "Locations": [
+            {
+              "StartLine": 474,
+              "EndLine": 480
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "prometheus-net.AspNetCore/8.2.1",
+          "Name": "prometheus-net.AspNetCore",
+          "Identifier": {
+            "PURL": "pkg:nuget/prometheus-net.AspNetCore@8.2.1",
+            "UID": "844d5f56da5b77ac"
+          },
+          "Version": "8.2.1",
+          "Relationship": "direct",
+          "DependsOn": [
+            "prometheus-net/8.2.1"
+          ],
+          "Layer": {
+            "Digest": "sha256:d0a0e727e23445661a260dcb9e26303d198a9567b824a7c2849d1e141d67da13",
+            "DiffID": "sha256:e963bc31e3de5372daff0340f521f6aefb573c18e1d7d97e36194620a49c495e"
+          },
+          "Locations": [
+            {
+              "StartLine": 460,
+              "EndLine": 466
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Microsoft.Extensions.Configuration.Binder/8.0.2",
+          "Name": "Microsoft.Extensions.Configuration.Binder",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.Extensions.Configuration.Binder@8.0.2",
+            "UID": "f3d6d96eb6849a0"
+          },
+          "Version": "8.0.2",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:d0a0e727e23445661a260dcb9e26303d198a9567b824a7c2849d1e141d67da13",
+            "DiffID": "sha256:e963bc31e3de5372daff0340f521f6aefb573c18e1d7d97e36194620a49c495e"
+          },
+          "Locations": [
+            {
+              "StartLine": 299,
+              "EndLine": 305
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "Newtonsoft.Json/13.0.1",
+          "Name": "Newtonsoft.Json",
+          "Identifier": {
+            "PURL": "pkg:nuget/Newtonsoft.Json@13.0.1",
+            "UID": "6eaa525e2c92caa2"
+          },
+          "Version": "13.0.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:d0a0e727e23445661a260dcb9e26303d198a9567b824a7c2849d1e141d67da13",
+            "DiffID": "sha256:e963bc31e3de5372daff0340f521f6aefb573c18e1d7d97e36194620a49c495e"
+          },
+          "Locations": [
+            {
+              "StartLine": 397,
+              "EndLine": 403
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "OpenTelemetry/1.15.3",
+          "Name": "OpenTelemetry",
+          "Identifier": {
+            "PURL": "pkg:nuget/OpenTelemetry@1.15.3",
+            "UID": "b2cc51aa84395f20"
+          },
+          "Version": "1.15.3",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "OpenTelemetry.Api.ProviderBuilderExtensions/1.15.3"
+          ],
+          "Layer": {
+            "Digest": "sha256:d0a0e727e23445661a260dcb9e26303d198a9567b824a7c2849d1e141d67da13",
+            "DiffID": "sha256:e963bc31e3de5372daff0340f521f6aefb573c18e1d7d97e36194620a49c495e"
+          },
+          "Locations": [
+            {
+              "StartLine": 404,
+              "EndLine": 410
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "OpenTelemetry.Api/1.15.3",
+          "Name": "OpenTelemetry.Api",
+          "Identifier": {
+            "PURL": "pkg:nuget/OpenTelemetry.Api@1.15.3",
+            "UID": "d70112eb34520a69"
+          },
+          "Version": "1.15.3",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "System.Diagnostics.DiagnosticSource/10.0.0"
+          ],
+          "Layer": {
+            "Digest": "sha256:d0a0e727e23445661a260dcb9e26303d198a9567b824a7c2849d1e141d67da13",
+            "DiffID": "sha256:e963bc31e3de5372daff0340f521f6aefb573c18e1d7d97e36194620a49c495e"
+          },
+          "Locations": [
+            {
+              "StartLine": 411,
+              "EndLine": 417
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "OpenTelemetry.Api.ProviderBuilderExtensions/1.15.3",
+          "Name": "OpenTelemetry.Api.ProviderBuilderExtensions",
+          "Identifier": {
+            "PURL": "pkg:nuget/OpenTelemetry.Api.ProviderBuilderExtensions@1.15.3",
+            "UID": "24c3d161edce888c"
+          },
+          "Version": "1.15.3",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "OpenTelemetry.Api/1.15.3"
+          ],
+          "Layer": {
+            "Digest": "sha256:d0a0e727e23445661a260dcb9e26303d198a9567b824a7c2849d1e141d67da13",
+            "DiffID": "sha256:e963bc31e3de5372daff0340f521f6aefb573c18e1d7d97e36194620a49c495e"
+          },
+          "Locations": [
+            {
+              "StartLine": 418,
+              "EndLine": 424
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "System.Diagnostics.DiagnosticSource/10.0.0",
+          "Name": "System.Diagnostics.DiagnosticSource",
+          "Identifier": {
+            "PURL": "pkg:nuget/System.Diagnostics.DiagnosticSource@10.0.0",
+            "UID": "64ecaa1e3c51c67f"
+          },
+          "Version": "10.0.0",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:d0a0e727e23445661a260dcb9e26303d198a9567b824a7c2849d1e141d67da13",
+            "DiffID": "sha256:e963bc31e3de5372daff0340f521f6aefb573c18e1d7d97e36194620a49c495e"
+          },
+          "Locations": [
+            {
+              "StartLine": 488,
+              "EndLine": 494
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "prometheus-net/8.2.1",
+          "Name": "prometheus-net",
+          "Identifier": {
+            "PURL": "pkg:nuget/prometheus-net@8.2.1",
+            "UID": "7294738bf5925b0b"
+          },
+          "Version": "8.2.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:d0a0e727e23445661a260dcb9e26303d198a9567b824a7c2849d1e141d67da13",
+            "DiffID": "sha256:e963bc31e3de5372daff0340f521f6aefb573c18e1d7d97e36194620a49c495e"
+          },
+          "Locations": [
+            {
+              "StartLine": 453,
+              "EndLine": 459
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        },
+        {
+          "ID": "starkbank-ecdsa/1.3.3",
+          "Name": "starkbank-ecdsa",
+          "Identifier": {
+            "PURL": "pkg:nuget/starkbank-ecdsa@1.3.3",
+            "UID": "13a6d4216af113f9"
+          },
+          "Version": "1.3.3",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Layer": {
+            "Digest": "sha256:d0a0e727e23445661a260dcb9e26303d198a9567b824a7c2849d1e141d67da13",
+            "DiffID": "sha256:e963bc31e3de5372daff0340f521f6aefb573c18e1d7d97e36194620a49c495e"
+          },
+          "Locations": [
+            {
+              "StartLine": 481,
+              "EndLine": 487
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        }
+      ]
+    },
+    {
+      "Target": "app/healthcheck/healthcheck.deps.json",
+      "Class": "lang-pkgs",
+      "Type": "dotnet-core",
+      "Packages": [
+        {
+          "ID": "healthcheck/1.0.0",
+          "Name": "healthcheck",
+          "Identifier": {
+            "PURL": "pkg:nuget/healthcheck@1.0.0",
+            "UID": "5b53a4d4c03da62"
+          },
+          "Version": "1.0.0",
+          "Relationship": "root",
+          "Layer": {
+            "Digest": "sha256:fad112bc2e611a5715c446b57c483554a8032c5aa6d8fe22f3903191b63bcfb2",
+            "DiffID": "sha256:545e1aed3c2379f2863bf6874bf904c54fadca0dba7baadb51cb10bc0483bcc4"
+          },
+          "Locations": [
+            {
+              "StartLine": 17,
+              "EndLine": 21
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        }
+      ]
+    },
+    {
+      "Target": "usr/share/dotnet/shared/Microsoft.AspNetCore.App/8.0.34/Microsoft.AspNetCore.App.deps.json",
+      "Class": "lang-pkgs",
+      "Type": "dotnet-core",
+      "Packages": [
+        {
+          "ID": "Microsoft.AspNetCore.App.Runtime.linux-arm64/8.0.34",
+          "Name": "Microsoft.AspNetCore.App.Runtime.linux-arm64",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.AspNetCore.App.Runtime.linux-arm64@8.0.34",
+            "UID": "9c7c431692b6f454"
+          },
+          "Version": "8.0.34",
+          "Layer": {
+            "Digest": "sha256:b2b44047563bd713eec0ec6078c1c24ff26e650c775cc881b2fa4496445904de",
+            "DiffID": "sha256:4405192731a832d50501df240324a94a28bcf65089a88e20b2ee355b199f5de3"
+          },
+          "Locations": [
+            {
+              "StartLine": 573,
+              "EndLine": 578
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        }
+      ]
+    },
+    {
+      "Target": "usr/share/dotnet/shared/Microsoft.NETCore.App/8.0.34/Microsoft.NETCore.App.deps.json",
+      "Class": "lang-pkgs",
+      "Type": "dotnet-core",
+      "Packages": [
+        {
+          "ID": "Microsoft.NETCore.App.Runtime.linux-arm64/8.0.34",
+          "Name": "Microsoft.NETCore.App.Runtime.linux-arm64",
+          "Identifier": {
+            "PURL": "pkg:nuget/Microsoft.NETCore.App.Runtime.linux-arm64@8.0.34",
+            "UID": "8f74c7b0d46c44b4"
+          },
+          "Version": "8.0.34",
+          "Layer": {
+            "Digest": "sha256:6440f8679256654f8ed95510e87965e8c85fcb9f764f2a271069ded6c6fd92cf",
+            "DiffID": "sha256:d633355642021255631460974e3c5c7d9795290401aae6692bde84b52f54b094"
+          },
+          "Locations": [
+            {
+              "StartLine": 730,
+              "EndLine": 735
+            }
+          ],
+          "AnalyzedBy": "dotnet-core"
+        }
+      ]
+    }
+  ]
+}

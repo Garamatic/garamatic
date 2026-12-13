@@ -1,0 +1,13 @@
+# Accepted IaC findings: trivy config violations that this repository keeps on
+# purpose. Recorded per (rule, target) so the gate still fails on anything new.
+#
+# Columns: RULE_ID <TAB> PATH <TAB> reason and review note
+# Anything not listed here fails bin/iac-scan.sh.
+#
+# Empty as of 2026-12-13: the one entry this file used to carry (DS-0002 on
+# integration-tests/docker/test-runner.Dockerfile) justified itself by claiming
+# the runner bind-mounts /var/run/docker.sock. It does not — the compose service
+# mounts the test tree, the result directories and integration-contracts, and
+# nothing else. The runner now declares a non-root USER and has been verified
+# writing its result artefacts, so the suppression was both unfounded and
+# unnecessary. Removed rather than re-worded.

@@ -1,0 +1,32 @@
+// DFD Level 0 (context) — Garamatic / Ticket Masala platform.
+// Render: dot -Tsvg dfd-level0.dot -o dfd-level0.svg
+digraph L0 {
+  graph [rankdir=LR, fontname="Helvetica", fontsize=12, pad=0.3, nodesep=0.5, ranksep=1.1,
+         label="DFD Level 0 — context (Garamatic platform)", labelloc=t, fontsize=16];
+  node  [fontname="Helvetica", fontsize=11];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  // External entities (rectangles)
+  citizen [shape=box, style=filled, fillcolor="#FFF2CC", label="Citizen /\ncustomer"];
+  staff   [shape=box, style=filled, fillcolor="#FFF2CC", label="Staff user\n(employee / admin)"];
+  mailer  [shape=box, style=filled, fillcolor="#FFF2CC", label="Email sender\n(anyone on the internet)"];
+  ops     [shape=box, style=filled, fillcolor="#FFF2CC", label="Operator /\nDevOps"];
+  llm     [shape=box, style=filled, fillcolor="#F8CECC", label="LLM provider\n(OpenRouter / OpenAI\nor local llama.cpp)"];
+  mail    [shape=box, style=filled, fillcolor="#F8CECC", label="Email delivery\n(SendGrid / SMTP)"];
+  mcpc    [shape=box, style=filled, fillcolor="#FFF2CC", label="MCP client\n(e.g. Claude Desktop)"];
+
+  // The system as a single process (circle)
+  sys [shape=circle, style=filled, fillcolor="#DAE8FC", width=2.2, fixedsize=true,
+       label="Garamatic\nplatform\n(ticketing, AI agent,\nbilling, mailing)"];
+
+  citizen -> sys [label="submit ticket,\nview own tickets"];
+  sys -> citizen [label="ticket status"];
+  staff   -> sys [label="manage tickets,\nAI summary, agent chat"];
+  sys -> staff   [label="ticket views,\nAI output"];
+  mailer  -> sys [label="inbound email\n(becomes a ticket)"];
+  mcpc    -> sys [label="MCP tool calls"];
+  ops     -> sys [label="admin consoles,\ndashboards"];
+  sys -> llm     [label="prompts incl.\nticket text"];
+  llm -> sys     [label="completions,\ntool calls"];
+  sys -> mail    [label="outbound email"];
+}

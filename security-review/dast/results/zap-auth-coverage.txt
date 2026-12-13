@@ -1,0 +1,14 @@
+unauthenticated pass — target responses:
+     15 " 401 
+      3 " 200 
+
+authenticated pass — target responses:
+   1567 " 422 
+    782 " 404 
+    616 " 400 
+    289 " 500 
+     77 " 405 
+     65 " 503 
+     44 " 200 
+     19 " 307 
+authenticated share: 3459/3459 requests passed auth
