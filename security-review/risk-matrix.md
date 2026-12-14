@@ -19,14 +19,13 @@ Medium / High / Critical. Bands: **1-3 Low**, **4-6 Medium**, **8-9 High**,
 Three ratings per threat: **inherent** (no controls), **current** (the
 controls verified in the code today), **target** (after the recommendations).
 
-Current distribution: Low 47, Medium 19, High 2.
+Current distribution: Low 48, Medium 18, High 2.
 
 | ID | STRIDE | Threat | Finding | Status | Inherent | Current | Target |
 |---|---|---|---|---|---|---|---|
 | T-16 | I | OpenAI key in git history | VULN-01 | Open | 3x3=9 | 3x3=9 High | 1x3=3 |
 | T-28 | E | One flat network: any container reaches every store | VULN-14 | Fixed | 3x4=12 | 2x4=8 High | 1x4=4 |
 | T-07 | T | Prompt injection into AI output rendered as HTML | AI-01, AI-05 | Partial | 3x3=9 | 2x3=6 Medium | 2x2=4 |
-| T-38 | I,T | Stored XSS in ticket prose and AI output | AI-01, claim check T9 | Partial | 3x3=9 | 2x3=6 Medium | 1x3=3 |
 | T-03 | S,E | Confused deputy: one shared agent key, no user identity | AI-03, VULN-50 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-04 | S,E | Default admin credentials on Grafana/RabbitMQ/Odoo | VULN-07 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-08 | T,E | Agent approves its own payments; grants unbounded | AI-02 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
@@ -54,6 +53,7 @@ Current distribution: Low 47, Medium 19, High 2.
 | T-34 | T | CSRF: no global anti-forgery filter | claim check T5, VULN-49 | Fixed | 2x3=6 | 1x3=3 Low | 1x3=3 |
 | T-35 | T | Over-posting through bound models | claim check T6 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-37 | I | IDOR: attachment download and AI roadmap without access checks | claim check T8, VULN-46 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
+| T-38 | I,T | Stored XSS: CSP allowed unsafe-inline and unsafe-eval | AI-01, VULN-57 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-47 | T,E | CDN scripts loaded without Subresource Integrity | VULN-24 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-48 | T,E | Container base images ship fixable advisories | VULN-25 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-49 | T,E | Python lockfile carried 97 advisories, never audited | VULN-26 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |

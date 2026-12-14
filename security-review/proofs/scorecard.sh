@@ -1078,6 +1078,38 @@ else
   open VULN-56 Medium "third-party model egress is not controlled:${v56_bad}"
 fi
 
+# --- VULN-57: the CSP allowed the two tokens that made it inert (T-38) ------
+# Stored XSS (ticket prose, AI output) executed because script-src carried
+# 'unsafe-inline' and 'unsafe-eval'. Asserting the property, not the string:
+# a nonce must be issued, no inline event attribute may survive (a nonce cannot
+# cover one), and every inline <script> must carry the nonce.
+v57_bad=""
+mws="$REPO/ticket-masala/src/TicketMasala.Web/Middleware/SecurityHeadersMiddleware.cs"
+views="$REPO/ticket-masala/src/TicketMasala.Web"
+[ -f "$views/wwwroot/js/csp-init.js" ] || v57_bad="$v57_bad no-dispatcher"
+grep -q 'NonceItemKey' "$mws" 2>/dev/null || v57_bad="$v57_bad no-nonce-issued"
+grep -q "'nonce-" "$mws" 2>/dev/null || v57_bad="$v57_bad nonce-not-in-script-src"
+# Comment lines mention the tokens while explaining their removal, so the check
+# reads the code that emits the header, not every line of the file.
+grep -vE '^[[:space:]]*//' "$mws" 2>/dev/null | grep -q 'unsafe-eval' && v57_bad="$v57_bad unsafe-eval-allowed"
+# script-src specifically: style-src keeps unsafe-inline on purpose (style
+# attributes cannot be nonced and cannot execute script), so the check reads the
+# script directive rather than the whole header.
+if ! awk '/"script-src |script-src \$?"/ || /\$"script-src/' "$mws" 2>/dev/null | grep -q 'nonce-'; then
+  v57_bad="$v57_bad script-src-without-nonce"
+fi
+n_handlers=$(grep -rEo 'on(click|change|submit|input|keyup|keypress|focus|blur|mouseover|error)=' "$views/Views" "$views/Areas" 2>/dev/null | wc -l | tr -d ' ')
+[ "${n_handlers:-0}" -eq 0 ] || v57_bad="$v57_bad ${n_handlers}-inline-handler(s)"
+n_bare=$(grep -rE '^[[:space:]]*<script>[[:space:]]*$' "$views/Views" "$views/Areas" 2>/dev/null | wc -l | tr -d ' ')
+[ "${n_bare:-0}" -eq 0 ] || v57_bad="$v57_bad ${n_bare}-unnonced-script-block(s)"
+[ -f "$REPO/ticket-masala/src/TicketMasala.Tests/Security/ContentSecurityPolicyTests.cs" ] \
+  || v57_bad="$v57_bad no-csp-test"
+if [ -z "$v57_bad" ]; then
+  closed VULN-57 Medium "script-src uses a per-response nonce with no unsafe-inline or unsafe-eval; no inline event attribute remains and every inline script carries the nonce"
+else
+  open VULN-57 Medium "the policy permits script an attacker could inject:${v57_bad}"
+fi
+
 printf '%s\n' "----------------------------------------------------------------------------"
 printf 'open=%d closed=%d skipped=%d\n' "$OPEN" "$CLOSED" "$SKIP"
 [ "$OPEN" -gt 0 ] && printf 'open ids: %s\n' "${OPEN_IDS[*]}"

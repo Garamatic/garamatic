@@ -68,7 +68,7 @@ THREATS = [
     ("T-35", "T", "Over-posting through bound models", "claim check T6", "Fixed", (3, 3), (1, 3), (1, 3)),
     ("T-36", "R", "User disputes a ticket change", "claim check T7", "Fixed", (2, 2), (1, 2), (1, 2)),
     ("T-37", "I", "IDOR: attachment download and AI roadmap without access checks", "claim check T8, VULN-46", "Fixed", (4, 3), (1, 3), (1, 3)),
-    ("T-38", "I,T", "Stored XSS in ticket prose and AI output", "AI-01, claim check T9", "Partial", (3, 3), (2, 3), (1, 3)),
+    ("T-38", "I,T", "Stored XSS: CSP allowed unsafe-inline and unsafe-eval", "AI-01, VULN-57", "Fixed", (3, 3), (1, 3), (1, 3)),
     ("T-39", "I", "Stack traces in error responses", "claim check T10", "Fixed", (3, 2), (1, 2), (1, 2)),
     ("T-40", "T,I", "Unvalidated uploads, anonymous portal upload into wwwroot", "claim check T11, VULN-48", "Partial", (3, 4), (1, 4), (1, 4)),
     ("T-41", "D", "Flooding of ticket, upload and AI routes", "claim check T12, VULN-44, VULN-54", "Fixed", (2, 2), (1, 2), (1, 2)),
@@ -143,7 +143,7 @@ def check() -> list[str]:
     # findings — a stale total is a failing check, not a silent pass.
     for status in ("Fixed", "Partial", "Open"):
         n = sum(1 for s in mine.values() if s == status)
-        expected = {"Fixed": 62, "Partial": 5, "Open": 1}[status]
+        expected = {"Fixed": 63, "Partial": 4, "Open": 1}[status]
         if n != expected:
             problems.append(f"expected {expected} {status.lower()}, matrix has {n}")
     return problems

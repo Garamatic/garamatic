@@ -36,6 +36,11 @@ pin-images:
 pin-images-check:
     python3 bin/pin-images.py --check
 
+# T-38/VULN-57: checks the live stack's pages against the nonce policy — every
+# data-csp-* action resolves, every inline block carries the nonce, each parses.
+sec-csp-pages:
+    python3 security-review/proofs/csp_pages_check.py
+
 sec-proofs:
     OTEL_SDK_DISABLED=true uv run --project agentic-service --extra dev pytest security-review/proofs -v
 

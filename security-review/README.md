@@ -119,7 +119,7 @@ deterministic check.
 |---|---|---|
 | `proofs/test_vuln_02_06_auth.py` | In-process pytest proofs: `/agent/*` auth bypass (VULN-02) and fail-open config (VULN-06). No network, no LLM spend | 7 passed — the bypass reproduces |
 | `proofs/vuln_03_bundle_secret.sh` | Builds the portal with a **canary** and shows it inlined in `dist/assets/*.js` (VULN-03) | canary found in `index-DpKArOUO.js` |
-| `proofs/scorecard.sh` | One OPEN/CLOSED row per register entry, 1:1 with VULN ids | baseline `open=17`; now `open=1 closed=54` (VULN-01 owner-blocked) |
+| `proofs/scorecard.sh` | One OPEN/CLOSED row per register entry, 1:1 with VULN ids | baseline `open=17`; now `open=1 closed=55` (VULN-01 owner-blocked) |
 | `proofs/RESULTS.md` | Verbatim captured output + reproduce commands + what the proofs do *not* show | — |
 | `proofs/RUNTIME.md` | End-to-end runs of the real stack (2026-12-13): the defects only running could find, the citizen flow proven over HTTP, segmentation with a passing control, and the documented `make up` path executed once | 26 containers up, none unhealthy; seeder `Failed: 0`; eight Prometheus targets `up` |
 | `proofs/amqp-credential-check.py` | Structural check: every compose service that declares `RabbitMQ__HostName` must also declare a user and password | clean; mutation-tested |
@@ -129,11 +129,12 @@ deterministic check.
 | `proofs/agent_delegation_e2e.sh` | End-to-end proof of AI-03/VULN-50: the key alone is a service credential, a signed delegation token is a staff identity, and the real chat page runs its tool calls under it. Also the CSRF gate on the chat POST | **14 checks, all passing** (two consecutive runs) |
 | `proofs/mutation-vuln-50-51.log` | Mutation runs for VULN-50/51 and the AI-03 row: each link of the delegation chain is removed in turn, the login partition key is stripped of its method, and every row must go OPEN | four flips; all restored |
 | `proofs/email_ingestion_e2e.sh` | End-to-end proof of VULN-55: the real app against a throwaway IMAP server. Three messages — a headerless forged `From:`, an authenticated in-domain sender, an authenticated stranger — must yield exactly one ticket, owned by the sender's account | **all checks passing**; the forged address has no account |
+| `proofs/csp_pages_check.py` | Against the live stack: every `data-csp-*` action resolves to a registered handler, every inline block carries the response nonce, each block parses | 5 pages consistent; a declared action with no handler fails it |
 | `bin/pin-images.py` | Resolves every compose image and Dockerfile base to its index digest; `--check` is an offline gate | 33 references pinned; unpinning any one reference fails it |
 | `bin/image-assembly-check.py` | Reads the PE header of a shipped entry assembly and fails unless it is IL-only — the property VULN-19 fixed | all four .NET images `0x014c`; a DLL patched to `0x8664` fails |
 
 Run: `just sec` (report), `just sec-strict` (exit 1 while anything is open),
-`just sec-proofs` (pytest only). Current state: **1 open, 54 closed** — VULN-01 needs an
+`just sec-proofs` (pytest only). Current state: **1 open, 55 closed** — VULN-01 needs an
 owner-authorised key revocation and history rewrite. The scorecard is deliberately inverted from a
 test suite — a green run means the vulnerability is present, because that is the
 measured baseline; after remediation the same script must print `open=0`.

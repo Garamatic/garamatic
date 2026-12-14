@@ -154,7 +154,7 @@ finding holds the evidence and CVSS vector.
 | T-35 | T | P3 | Over-posting / mass assignment through bound models | claim check T6 | **Fixed** — actions bind view models, never entities |
 | T-36 | R | P3, D1 | A user disputes a ticket change | claim check T7 | **Fixed** — `AuditService` records user, action, property, old/new value, time |
 | T-37 | I | P3 attachments, `GenerateAiRoadmap` | IDOR: any logged-in user downloads an attachment by id; the roadmap endpoint loads any project for the Customer role | claim check T8, AI-03, VULN-46 | **Fixed** — `TicketAttachmentsController` enforces `ticket.CanBeViewedBy` + `IsPublic` visibility on upload, download and preview; `ProjectsController` enforces customer ownership on `Details` and `GenerateAiRoadmap` and restricts `Edit` to staff (14 unit tests) |
-| T-38 | I, T | P3 views | Stored XSS: ticket prose and AI output rendered through `marked` into `innerHTML`; the CSP allows `'unsafe-inline'` and `'unsafe-eval'` | AI-01, claim check T9 | **Partial** — AI output is sanitised at all three sinks; the CSP still allows `'unsafe-inline'`/`'unsafe-eval'`, so the inline-script half is unchanged |
+| T-38 | I, T | P3 views | Stored XSS: ticket prose and AI output reach the DOM, and the CSP permitted `'unsafe-inline'`/`'unsafe-eval'` in `script-src`, so injected script ran anyway | AI-01, VULN-57 | **Fixed** — `script-src` carries a per-response nonce and neither token; 31 inline handlers became dispatched `data-csp-*` actions and the one `hx-on` left is evaluated by our own listener. Residual: `style-src` keeps `'unsafe-inline'` (style attributes cannot be nonced and cannot execute script) and `img-src https:` permits beaconing |
 | T-39 | I | P3 error path | Stack traces and internal details in error responses | claim check T10 | **Fixed** — developer page only in Development |
 | T-40 | T, I | P3 uploads | Unvalidated uploads: the `SafeFileUpload` validator is applied nowhere, the anonymous portal writes into `wwwroot/uploads/portal`, nothing is scanned | claim check T11, VULN-48 | **Partial** — `SafeFileUpload` (10 MB + extension allowlist) now enforced on portal and ticket attachments; portal uploads moved out of `wwwroot` to `App_Data/Uploads/portal` with generated filenames; `Preview` forces download for unsafe MIME types. Residual: no antivirus/malware scanning |
 | T-41 | D | P3 | Request flooding of ticket creation, uploads and the AI routes; rate limits cover 5 endpoints only | claim check T12, AI-07, VULN-44, VULN-45, VULN-54 | **Fixed** — every request now carries a partitioned global budget, so an endpoint cannot be un-throttled by being forgotten (39 POST actions had none); the per-action policies remain stricter. Residual: behind the tunnel the partition is the proxy address until an operator names it in `ForwardedHeaders:KnownProxies` |
@@ -192,7 +192,7 @@ T-01…T-29 come from the integration and platform analysis (§2–§3); T-30…
 are the core-application threats, checked claim by claim against the code in
 `report/draft-claim-check.md` and numbered to match it (`T-30` = draft `T1`).
 
-Totals (script-checked): 69 threats — **62 fixed**, **5 partial**, **1 open**, **1 not applicable**.
+Totals (script-checked): 69 threats — **63 fixed**, **4 partial**, **1 open**, **1 not applicable**.
 All six STRIDE categories are represented (S 14, T 18, R 5, I 17, D 15, E 17;
 a threat can carry more than one letter).
 

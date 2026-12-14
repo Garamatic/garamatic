@@ -44,7 +44,7 @@ the rest with a concrete recommendation.
 
 | Practice | What we did | Main result |
 |---|---|---|
-| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 69 threats (14 core, 55 integration): 62 fixed, 5 partial, 1 open, 1 N/A |
+| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 69 threats (14 core, 55 integration): 63 fixed, 4 partial, 1 open, 1 N/A |
 | Risk management | Likelihood × impact (1–4 each), four bands | Inherent, current and target rating per threat |
 | Secure coding | 8 fixes implemented and tested in `agentic-service`; claims in our own draft checked against code | AI agent can no longer approve its own payments; auth fails closed |
 | SAST / DAST | semgrep, ruff, ShellCheck; OWASP ZAP 2.17.1 + 15 targeted HTTP checks; nuclei 3.11.1 over the live stack | DAST confirmed the fixes at runtime and found 6 new issues; nuclei found the Odoo database-manager takeover (T-51) |
@@ -210,7 +210,7 @@ Numbered to match the claim check: T-30 is the draft's T1, T-43 its T14.
 | T-35 | T | P3 | Over-posting | View models; no action binds an entity directly | — | **Fixed** |
 | T-36 | R | P3, D1 | User denies a ticket change | `AuditService` records user, action, property, old/new value, time | Make audit rows append-only | **Fixed** |
 | T-37 | I | P3 attachments, AI roadmap | IDOR: another customer's data by id | `CanView` on ticket detail and AI summary; `CanBeViewedBy` + `IsPublic` on attachment upload/download/preview; `CanAccessProject` on `Details`/`GenerateAiRoadmap` and staff-only `Edit` (VULN-46, 14 unit tests) | — | **Fixed** |
-| T-38 | I, T | P3 views | Stored XSS in ticket prose and AI output | Razor output encoding for ordinary fields | Render AI output with `textContent` or DOMPurify; CSP without `'unsafe-inline'` / `'unsafe-eval'` | **Partial** — AI output sanitised at all three sinks; CSP unchanged |
+| T-38 | I, T | P3 views | Stored XSS in ticket prose and AI output | Razor encoding for prose; AI output sanitised at all three sinks (AI-01); CSP carries a per-response nonce with no `'unsafe-inline'`/`'unsafe-eval'` and 31 inline handlers became dispatched actions (VULN-57) | `img-src https:` still permits beaconing; `style-src` keeps `'unsafe-inline'` | **Fixed** |
 | T-39 | I | P3 errors | Stack traces in production | Developer page only in Development | — | **Fixed** |
 | T-40 | T, I | P3 uploads | Harmful or oversized uploads | `SafeFileUpload` (10 MB + extension allowlist) enforced on portal and ticket attachments; portal uploads moved from `wwwroot` to `App_Data/Uploads/portal` with generated names; `Preview` forces download for unsafe MIME types (VULN-48) | Antivirus / malware scan | **Partial** |
 | T-41 | D | P3 | Request flooding | A partitioned global budget on every request (VULN-54), plus stricter per-action limits on ticket creation, uploads, portal submission and the AI routes (VULN-44, VULN-45) | — | **Fixed** — no endpoint can be left un-throttled by omission; 39 `[HttpPost]` actions had no limit before the global limiter. Residual: behind the tunnel the partition is the proxy address until it is named in `ForwardedHeaders:KnownProxies` |
@@ -318,7 +318,7 @@ Current distribution: **1 Critical, 8 High, 23 Medium, 30 Low, 1 not applicable.
 |:-----|:----------------------------|:--------------------|:-----------|:-----------|:-----------|:-----------|:-----------|
 | T-28 | One flat network | Reduce (segmented) | 3×4=12 | 2×4=8 | High | 1×4=4 | Medium |
 | T-40 | Unvalidated uploads | Reduce | 3×4=12 | 1×4=4 | Medium | 1×4=4 | Medium |
-| T-38 | Stored XSS in ticket prose and AI output | Reduce | 3×3=9 | 2×3=6 | Medium | 1×3=3 | Low |
+| T-38 | Stored XSS in ticket prose and AI output | Reduce | 3×3=9 | 1×3=3 | Low | 1×3=3 | Low |
 | T-16 | API key in git history | Reduce, residual accepted | 3×3=9 | 3×3=9 | High | 1×3=3 | Low |
 | T-18 | Cross-tenant read via tools and roadmap | Reduce | 3×3=9 | 1×3=3 | Low | 1×3=3 | Low |
 | T-07 | Prompt injection into rendered output | Reduce, residual accepted | 3×3=9 | 2×3=6 | Medium | 2×2=4 | Medium |
@@ -365,9 +365,9 @@ because we fixed and verified it. `just sec` reports 1 open finding, down from 1
 
 **Accepted residual risk.** Some targets stay Medium because impact cannot be
 reduced, only likelihood (T-30: a successful admin takeover is still severe).
-T-41 stays Medium: in-app rate limiting cannot stop a distributed attack. T-38 and
-T-07 stay Partial because a sanitiser reduces stored XSS to an allow-list rather
-than removing `innerHTML`. T-22 (ticket text leaves the premises for a third-party
+T-41 stays Medium: in-app rate limiting cannot stop a distributed attack. T-07 stays Partial because no sanitiser can be shown
+complete, and T-38 keeps two residues (no script execution, but `style-src`
+inline styles and `img-src https:` beaconing remain). T-22 (ticket text leaves the premises for a third-party
 model) is half code and half contract: the code now defaults to the local model,
 refuses a hosted provider without an explicit acknowledgement and replaces direct
 identifiers before anything leaves (VULN-56), but whether a data processing
@@ -495,7 +495,7 @@ reading would have produced.
 | Check access on download | Call `CanBeViewedBy` + `IsPublic` in attachment upload/download/preview | T-37 | applied (VULN-46, 9 tests) |
 | Ownership on AI roadmap | `CanAccessProject` on `Details`/`GenerateAiRoadmap` and staff-only `Edit` | T-37, T-03 | applied (VULN-46, 5 tests) |
 | Safe AI rendering | `content.textContent = data.summary` (or DOMPurify) | T-38, T-07 | applied — `renderAiMarkdown` (marked → DOMPurify) at all three sinks |
-| Strict CSP | Nonce-based `script-src`, drop `'unsafe-inline'` / `'unsafe-eval'` | T-38 | **not applied** |
+| Strict CSP | Nonce-based `script-src`, drop `'unsafe-inline'` / `'unsafe-eval'` | T-38 | applied (VULN-57) — nonce per response, 31 handlers dispatched, `hx-on` replaced |
 | Global CSRF filter | `[ValidateAntiForgeryToken]` on all MVC POST actions + assembly reflection test | T-34 | applied (VULN-49) |
 | Agent chat proxy | Server-side proxy for the agent chat (see 5.4) | T-03, T-09, T-64 | **applied** — `AgentProxyController`, verified in a browser |
 
@@ -1361,6 +1361,52 @@ cannot tell a signed data processing agreement from a hopeful one. Redaction
 removes direct identifiers, not the prose that makes a ticket recognisable. So
 T-22 is Partial: the code half is finished and measured, the contractual half is a
 decision that belongs to the data controller.
+
+## 6.17 A policy that allowed the thing it forbids
+
+The Content Security Policy had been counted as a control since the first pass.
+Read as a header it looks strict: `default-src 'self'`, named CDN origins, no
+wildcards. Read as a *rule*, `script-src 'self' 'unsafe-inline' 'unsafe-eval'`
+permits precisely what a CSP exists to stop — inline `<script>`, inline event
+attributes, and `eval`/`Function()`. With AI output and ticket prose both reaching
+the DOM, that header was the kind of control that ends a review rather than
+starting one.
+
+It is now a nonce policy. A random 128-bit value is issued per response,
+`script-src` names it and neither token, and every inline block in the fifteen
+views that has one stamps it. Two consequences had to be handled, and both were
+found by needing them to work:
+
+- **Thirty-one inline handlers cannot be nonced at all.** They are now
+  `data-csp-click` / `data-csp-change` / `data-csp-confirm` attributes dispatched
+  by one file to handlers the page registers, with the trivial verbs
+  (`reload`, `history.back()`, a redirect, opening another port) in the
+  dispatcher.
+- **htmx compiles `hx-on:` with `Function()`.** The one form that used it — the
+  comment box resetting after a successful post — now declares
+  `data-reset-on-success` and our own `htmx:afterRequest` listener performs it,
+  so `'unsafe-eval'` could go.
+
+Converting the handlers turned up a defect nobody had reported: the comment
+toolbar's five buttons called `insertFormat` and `insertMention`, which **no
+script defined**. They had thrown `ReferenceError` since they were written. They
+are implemented now.
+
+Verified at three levels, and the third exists because the first two cannot see a
+button that does nothing: the header itself (three integration tests asserting a
+per-response nonce, neither token, and the CDNs the views actually load); the
+structural invariant (no inline handler in forty-odd views, no unnonced block,
+nonce issued by the emitter) as scorecard row `VULN-57`; and a live pass over five
+authenticated pages checking that every declared action resolves to a registered
+handler and every block parses. A headless Chrome load of the anonymous pages
+produced **zero CSP violations**, which is the check that the policy did not
+break the CDN assets it still has to allow.
+
+**Residual, stated rather than implied.** `style-src` keeps `'unsafe-inline'`
+because Razor and Bootstrap emit `style=""` attributes that no nonce can cover and
+that cannot execute script. `img-src` allows `https:`, so a payload that reaches
+the DOM can still beacon out through an image URL. Neither is script execution;
+both are recorded.
 
 # 7. Dependency management (SCA)
 

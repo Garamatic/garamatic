@@ -85,3 +85,39 @@ every `FROM mcr.microsoft.com/dotnet/sdk:10.0` in nine Dockerfiles.
   `docker pull mailhog@sha256:…` all succeed.
 - `.gitmodules` carries no `branch =` entry — that half of the original finding
   had been fixed earlier without the record being updated. T-13 → **Fixed**.
+
+## Addendum 2 — VULN-57 (T-38), the policy that allowed what it forbids
+
+T-38 had been Partial since the first pass with the note "the CSP still allows
+`'unsafe-inline'`/`'unsafe-eval'`". It was worse than the note implied: those two
+tokens permit exactly what a CSP exists to prevent, so with AI output and ticket
+prose in the DOM the header was decoration.
+
+- **Nonce policy.** `SecurityHeadersMiddleware` now issues a 128-bit nonce per
+  response and `script-src` names it, with neither token. Fifteen views carry
+  `nonce="@(Context.Items["csp-nonce"])"`.
+- **31 inline handlers converted** to `data-csp-click` / `-change` / `-confirm`,
+  dispatched by the new `wwwroot/js/csp-init.js` to `window.cspHandlers`. The
+  trivial verbs (`reload`, `back`, `navigate`, `launchTenant`) live there.
+- **`'unsafe-eval'` removed.** The only thing that needed it was htmx's `hx-on:`
+  on the comment form, which compiles its attribute with `Function()`; the form
+  now declares `data-reset-on-success` and our own `htmx:afterRequest` listener
+  performs the reset.
+- **Defect found while converting:** the comment toolbar's five buttons called
+  `insertFormat`/`insertMention`, which no script defined — they had thrown
+  `ReferenceError` since they were written. Implemented (insert around the
+  selection in `#commentBody`).
+- **Evidence:** 3 integration tests (`ContentSecurityPolicyTests`), scorecard row
+  `VULN-57` (structural invariant, mutation-tested both ways),
+  `proofs/csp_pages_check.py` (live pages: every declared action resolves, every
+  block nonced, every block parses), and a headless-Chrome load of the anonymous
+  pages with zero CSP violations.
+
+### The checker was wrong before the page was
+
+`csp_pages_check.py` first reported an unnonced block on `/TicketSearch`. The
+cause was the checker: `_Layout.cshtml` carries an explanatory HTML comment
+containing a literal `<script>`, which my regex paired with the next real
+`</script>`. Comments are stripped before matching now. Recorded because it is the
+sixth time in this review that the measuring instrument, not the code, produced
+the wrong answer — and the fix was to distrust the result before "fixing" the page.

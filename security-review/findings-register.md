@@ -15,10 +15,10 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-14): 56 findings, **1 open, 55 closed**. VULN-01 is the
+Current state (2026-12-14): 57 findings, **1 open, 56 closed**. VULN-01 is the
 last one: it needs the key revoked in the provider console and the git history
 rewritten, both of which are the repository owner's call. `scorecard.sh`
-prints `open=1 closed=54` because VULN-02 and VULN-06 share one row; the ids do
+prints `open=1 closed=55` because VULN-02 and VULN-06 share one row; the ids do
 not, and `bin/check-findings-register.py` keeps that quirk from hiding a missing
 row.
 
@@ -84,6 +84,7 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-54 | Medium | 5.3 | 39 `[HttpPost]` actions had no budget at all: only five endpoints were limited, so every other write was floodable by simply choosing another endpoint | 2, 4 | CLOSED (proxy-address partition residual) |
 | VULN-55 | High | 7.1 | An email became a ticket with no check on its sender: no SPF/DKIM/DMARC result was read, and the ticket was filed under an invented customer id, so ingestion never worked and any sender could put text in the staff queue | 4 | CLOSED |
 | VULN-56 | Medium | 5.3 | The model provider defaulted to `openai`, so an unset variable sent ticket and customer text to a third party; any hosted provider could be selected with no acknowledgement and nothing was minimised on the way out | 3 | CLOSED (acknowledgement is an operator assertion) |
+| VULN-57 | Medium | 5.3 | The Content Security Policy allowed `'unsafe-inline'` and `'unsafe-eval'` in `script-src`, so a stored-XSS payload in ticket prose or AI output executed anyway: the control a reviewer sees and stops looking | 4 | CLOSED (style-src keeps `'unsafe-inline'`) |
 
 ---
 
@@ -2179,3 +2180,65 @@ hopeful guess. Redaction removes direct identifiers, not the prose that makes a
 ticket unique, so a hosted provider still receives operational content. Both are
 recorded rather than papered over — the code half of T-22 is done, the
 contractual half is not code.
+
+## VULN-57 — A Content Security Policy that allowed the thing it forbids (T-38)
+
+**Found** by asking what the policy actually forbade. `SecurityHeadersMiddleware`
+sent `script-src 'self' 'unsafe-inline' 'unsafe-eval' …`, which permits exactly
+the two things a CSP exists to stop: inline `<script>` blocks and inline event
+attributes (the first token), and `eval`/`Function()` (the second). With AI
+output and ticket prose both reaching the DOM, the header was a control that read
+as protection and enforced nothing.
+
+**Fixed** in `ticket-masala`:
+
+- **A per-response nonce.** `script-src 'self' 'nonce-…' <cdns>` and no
+  `'unsafe-inline'`; every inline block in the fifteen views that has one carries
+  `nonce="@(Context.Items["csp-nonce"])"`. A payload injected into ticket text
+  cannot guess a value that changes on every response.
+- **`'unsafe-eval'` removed.** Nothing in the application used it. The one place
+  that needed evaluating code was htmx's `hx-on::after-request`, which compiles
+  its attribute with `Function()` — the comment form now declares
+  `data-reset-on-success` and `csp-init.js` performs the reset from a
+  `htmx:afterRequest` listener.
+- **Thirty-one inline handlers converted.** `onclick`/`onchange`/`onsubmit`
+  cannot carry a nonce, so each became a `data-csp-click`/`data-csp-change`/
+  `data-csp-confirm` attribute dispatched by `wwwroot/js/csp-init.js` to a
+  handler the page registers on `window.cspHandlers`. Verbs that were one-liners
+  (`reload`, `history.back()`, a redirect, opening another port) live in the
+  dispatcher.
+
+**A defect the conversion exposed.** The comment toolbar in `Ticket/Detail.cshtml`
+called `insertFormat(...)` and `insertMention(...)`, and **no script defined
+either one** — five buttons that threw `ReferenceError` on every click and had
+never worked. They are implemented now (insert around the selection in
+`#commentBody`).
+
+**Verify** three layers, because each catches something the others cannot:
+
+| Layer | What it proves |
+|---|---|
+| `ContentSecurityPolicyTests` (3 tests) | the header carries a per-response nonce, `script-src` has neither token, and the CDNs the views actually load are still allowed |
+| scorecard row `VULN-57` | structural: nonce issued, no `unsafe-eval` in the emitting code, zero inline event attributes in 40+ views, zero unnonced `<script>` blocks |
+| `proofs/csp_pages_check.py` | against the live stack: every declared `data-csp-*` action resolves to a registered handler, every inline block carries the response nonce, and each block parses |
+
+Mutations: putting `'unsafe-eval'` back and reintroducing one `onclick=` each flip
+`VULN-57` to OPEN. The header is issued per response, verified live:
+
+```
+Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-p3yl9EOq2WUsW6PI4Z0jug==' …
+```
+
+and a rendered page matches it:
+
+```
+header: script-src 'self' 'nonce-ZsLCzCuiVKI9hZBEMUvMEg=='
+body:   <script nonce="ZsLCzCuiVKI9hZBEMUvMEg==">
+```
+
+**Residual.** `style-src` keeps `'unsafe-inline'` on purpose: Razor and Bootstrap
+emit `style=""` attributes, which no nonce can cover, and a style attribute
+cannot execute script (CSS injection can exfiltrate through selectors, which is a
+narrower and slower channel than script). `img-src` allows `https:`, so a payload
+that reaches the DOM can still beacon out through an image URL if it can also
+construct one — recorded rather than claimed otherwise.

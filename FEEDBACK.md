@@ -791,3 +791,32 @@ report and the gate to describe different things.
 Engineering note worth keeping: pin the **index** digest, not a per-platform
 manifest. Pinning `linux/arm64` would have silently undone VULN-19, which was
 found by running the stack on this machine.
+
+---
+
+## 2026-12-14 — A policy that allowed what it forbids (VULN-57 / T-38)
+
+**Scope:** `ticket-masala` views, the security-headers middleware, the client-side
+dispatch layer.
+**Deliverable:** nonce CSP, `wwwroot/js/csp-init.js`, scorecard row VULN-57,
+`proofs/csp_pages_check.py`, report §6.17.
+
+What worked: reading the policy as a rule instead of a header. `script-src 'self'
+'unsafe-inline' 'unsafe-eval'` looks strict at a glance and permits every inline
+script and every `eval` — the two things it exists to stop. It had been counted as
+a control for six waves.
+
+What the conversion found that review had not: five toolbar buttons that called
+functions nobody had ever defined. A CSP migration is a full inventory of every
+inline handler, which is why it surfaces dead UI — the same way the rate-limit
+work surfaced endpoints with no budget.
+
+The instrument problem again, now six for six: my own page checker reported an
+unfixed page because a layout comment contains a literal `<script>` that mispaired
+with the next closing tag. The lesson is cheap and repeatable — when a brand-new
+check disagrees with a careful reading, suspect the check first.
+
+Operational note worth keeping: the login budget (five attempts / fifteen minutes
+per address) is spent by any scripted verification that logs in on every run. The
+checker now reuses a cookie jar and exits 3 with that reason, rather than reporting
+a missing token as a CSP failure.
