@@ -35,6 +35,11 @@ sec-proofs:
 sec-e2e:
     ./security-review/proofs/portal_session_e2e.sh
 
+# End-to-end proof of VULN-55 (T-05): a forged From: cannot become a ticket.
+# Needs Docker (a throwaway GreenMail IMAP server) and the .NET SDK.
+sec-email-e2e:
+    ./security-review/proofs/email_ingestion_e2e.sh
+
 # Non-destructive rehearsal of the VULN-01 history rewrite: clones ticket-masala,
 # rewrites the clone, proves the key is gone. Never touches this repository.
 sec-rewrite-plan:

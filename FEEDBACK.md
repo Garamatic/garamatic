@@ -715,3 +715,27 @@ claim "one row per finding". `bin/check-findings-register.py` now does, in five
 ways, as part of `just sec`. This is the fifth wave where a document asserted
 something its own instrument did not measure; the pattern is that prose written by
 the same person who wrote the code needs a machine to disagree with it.
+
+## Wave 19 — the path nobody had run (2026-12-14)
+
+What worked: refusing to answer T-05 from its title. "No SPF/DKIM/DMARC check" was
+true and was the least of it — reading the inbound path found that no email had
+ever become a ticket at all, because the ticket was created under a customer id no
+account has. Two waves of findings have now come from reading the code behind a
+claim instead of the claim.
+
+What the live proof found that reading had not: fixing the customer id revealed a
+second, independent failure one layer down — the audit row's `UserId` is a foreign
+key, so `new TicketContext("system")` rolled back the whole insert. I would not
+have predicted that ordering; the e2e script earned its keep twice.
+
+The pattern this review keeps meeting, now for the fifth time: a unit test that
+mocks the collaborator proves the command was built, never that it can run. The
+old ingestion test asserted `CustomerId == "system-email"` — it was checking the
+bug was present. The new integration test runs the real lifecycle, so restoring the
+old id reproduces `Customer not found` exactly.
+
+Operationally: a hosted service that starts unconditionally and points at a
+placeholder host wrote 862 error lines in 30 minutes, which is the same defect as
+the health probe two waves ago — an error line a minute hides the one that matters.
+It is now off unless `EmailSettings:Enabled` is true, and `/health` says which.

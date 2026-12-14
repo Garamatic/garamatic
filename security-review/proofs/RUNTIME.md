@@ -1238,3 +1238,52 @@ prose count had drifted from the table. `bin/check-findings-register.py`, run by
 `just sec`, checks the scorecard, the table and the detail sections against each
 other and reports `ok: 54 findings`; deleting a row, changing a severity, renaming
 a section heading or editing the count each make it exit 1.
+
+## §23 — A forged sender, an inbox that never worked (VULN-55, 2026-12-14)
+
+`security-review/proofs/email_ingestion_e2e.sh` runs the real application against a
+throwaway GreenMail container and posts three messages over SMTP:
+
+| # | `From:` | `Authentication-Results` | expected |
+|---|---|---|---|
+| 1 | `citoyen@desgoffe.be` | none | refused: unauthenticated |
+| 2 | `habitant@desgoffe.be` | `dmarc=pass header.from=desgoffe.be` | accepted, ticket owned by the sender |
+| 3 | `partenaire@partner.example` | `dmarc=pass header.from=partner.example` | refused: off the allow-list |
+
+```text
+== T-05 end-to-end: a forged sender cannot create a ticket ==
+  ok   app is healthy
+  ok   email-ingestion health check is registered and healthy (Healthy)
+posted 3
+  ok   exactly one message was accepted (1)
+  ok   the other two were refused (2)
+  ok   the forged sender is refused for being unauthenticated
+  ok   the authenticated stranger is refused for being off the allow-list
+  ok   the vouched-for message is accepted as verified
+-- what the database holds --
+tickets: [('Probleme de collecte', 'habitant@desgoffe.be')]
+customers: ['habitant@desgoffe.be']
+  ok   the ticket exists, is owned by the authenticated sender, and the forged address has no account
+pass (all checks)
+```
+
+**What the run found that reading had not.** The mailbox path had never worked.
+First defect: the ticket was created with the literal customer id `system-email`,
+which no account has, so the lifecycle answered `Customer not found` for every
+message — and the message stayed unread, so it was retried every five minutes
+forever. Second defect, visible only once the first was fixed: the audit row's
+`UserId` is a foreign key, and `new TicketContext("system")` is not a row, so the
+insert failed as a whole (`SQLITE_CONSTRAINT_FOREIGNKEY`). The same invented actor
+sat in `DispatchController.AssignTicket`, found by the same search.
+
+**A third, in plain sight.** The hosted service started unconditionally and
+connected to the shipped placeholder `imap.example.com`, writing a stack trace every
+five minutes: `grep -c error` on a 30-minute window read **862** lines. Ingestion is
+now off unless `EmailSettings:Enabled` is true, and `/health` carries a registered
+`email-ingestion` check instead of a class nobody had wired up.
+
+**Mutation checks.** Restoring `"system-email"` makes both attribution tests fail
+with `Customer not found` — the original defect, reproduced. Making
+`SenderAuthentication` accept everything fails 7 tests. Four scorecard mutations
+(invented customer id, authentication no longer required by default, `Classify`
+ignoring the verdict, the processor ignoring it too) each flip VULN-55 to OPEN.

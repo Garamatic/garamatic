@@ -71,7 +71,7 @@ Regenerate: `cd security-review/threat-model && for f in dfd-level0 dfd-level1a 
 | F5 | D3 → P3 | AMQP `ticket.created` | as F4 | TB2 |
 | F6 | E2 → P3 | HTTPS, all ticket data | ASP.NET Identity cookie | TB1 |
 | F7 | P3 → D1 | EF Core / SQLite | file access | — |
-| F8a/b | E3 → E8 → P3 | SMTP, then IMAP poll; subject + body become a ticket | **Sender not verified** (no SPF/DKIM/DMARC check in `EmailIngestionService.cs`) | TB4, TB1 |
+| F8a/b | E3 → E8 → P3 | SMTP, then IMAP poll; subject + body become a ticket | `Authentication-Results` evaluated (`SenderAuthentication`); unauthenticated and off-list senders refused; ticket owned by the sender | TB4, TB1 |
 | F9 | P3 → P11 | OpenAI-compatible HTTP; prompt contains ticket text and comments | none (internal) | TB3 |
 | F10 | P11 → P3 → E2 | Markdown rendered with `marked` into `innerHTML` (AI-01) | — | TB3 |
 | F11 | E2 → P4 | HTTP `/agent/chat/stream`, `/agent/threads` from `AgentChat.cshtml` | Bearer key required since this assignment; the page sends none (see §6) | TB1 |
@@ -121,7 +121,7 @@ finding holds the evidence and CVSS vector.
 | T-02 | S | F2, P2 | `demo-api-key` is baked into the public nginx image; anyone who reaches the portal can call gatekeeper as the portal | VULN-05 | **Fixed** (runtime `envsubst` template via `GATEKEEPER_API_KEY`; hardcoded key removed from image, compose and scripts) |
 | T-03 | S, E | F13, F17b | Every agent and MCP action reaches ticket-masala with one shared key; no end-user identity reaches the tools (confused deputy), so one customer's chat can read or act on another's data | AI-03, VULN-50 | **Fixed** — the staff proxy mints a signed 15-minute token naming the member and their roles; the API-key handler verifies it and builds the principal from it rather than inventing `system`; a key-only `Service` principal cannot read the general work-item DTO and can access only the notification-recipient projection needed by the event consumer |
 | T-04 | S, E | F24, P10 | Default admin credentials on Grafana, RabbitMQ, Odoo, published in `ADMIN-PASSWORDS.md` | VULN-07 | **Fixed** — random per-machine secrets from `make secrets`; no literals or `:-` fallbacks; management ports loopback-only; `ADMIN-PASSWORDS.md` no longer lists them |
-| T-05 | S, R | F8, E3 | Email sender is not authenticated (no SPF/DKIM/DMARC check); a forged `From:` creates a ticket attributed to someone else | new (this model) | Open |
+| T-05 | S, R | F8, E3 | Email sender is not authenticated (no SPF/DKIM/DMARC check); a forged `From:` creates a ticket attributed to someone else | new (this model), VULN-55 | **Fixed** — the receiver's `Authentication-Results` is evaluated (aligned `dmarc=pass`, or `spf=pass` + `dkim=pass`), an allow-list of sender domains is enforced, the forged case (no header) fails closed, and the ticket is owned by the sender's own account |
 | T-06 | S | P4 `/approvals/{id}/approve` | Approver identity comes from the client-supplied `X-Approver-Id` header; any key holder can record any name | DAST D-15, VULN-52 | **Fixed** — the approver and the rejecter are the delegated subject; the header is gone, a key-only caller gets 403, and a rejection records `rejected_by` |
 | T-07 | T | F8 → F9 → F10 | Indirect prompt injection: attacker text in an email or ticket steers the summary/roadmap model; output rendered through `marked` into `innerHTML` with a no-op `sanitize` option → stored XSS in a staff session | AI-01, AI-05 | **Partial** — output now sanitised (allowlist DOMPurify; the no-op `sanitize` flag is gone) and captured text is framed as data; injection itself cannot be shown impossible, so steering remains |
 | T-08 | T, E | P4 tools | Agent could approve its own high-value actions (`approve_request` tool) and reuse grants for any amount; invoice/payment/email tools ungated | AI-02 | **Fixed** |
@@ -192,7 +192,7 @@ T-01…T-29 come from the integration and platform analysis (§2–§3); T-30…
 are the core-application threats, checked claim by claim against the code in
 `report/draft-claim-check.md` and numbered to match it (`T-30` = draft `T1`).
 
-Totals (script-checked): 69 threats — **60 fixed**, **5 partial**, **3 open**, **1 not applicable**.
+Totals (script-checked): 69 threats — **61 fixed**, **5 partial**, **2 open**, **1 not applicable**.
 **1 not applicable**.
 All six STRIDE categories are represented (S 14, T 18, R 5, I 17, D 15, E 17;
 a threat can carry more than one letter).

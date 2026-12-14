@@ -980,6 +980,61 @@ else
   open VULN-54 Medium "an operation can still run without a budget:${v54_bad}"
 fi
 
+# ── VULN-55: a forged From: could become a ticket (T-05) ───────────────────
+# The application never speaks SMTP to the sender, so the only evidence it can
+# have is the receiver's Authentication-Results. The check is on the shape of the
+# decision, not on a message: the refusal must exist in the evaluator, the default
+# must be to require authentication, and the processor must attribute the ticket
+# to a real customer row rather than an invented one.
+v55_bad=""
+web="$REPO/ticket-masala/src/TicketMasala.Web"
+auth="$web/Infrastructure/Email/SenderAuthentication.cs"
+ingest="$web/Engine/Ingestion/EmailIngestionService.cs"
+processor="$web/Engine/Ingestion/EmailTicketProcessor.cs"
+[ -f "$auth" ] || v55_bad="$v55_bad no-evaluator"
+grep -q 'SenderVerdict.Refuse($"unauthenticated:' "$auth" 2>/dev/null \
+  || v55_bad="$v55_bad no-refusal-path"
+grep -q 'if (requireAuthentication)' "$auth" 2>/dev/null \
+  || v55_bad="$v55_bad refusal-not-behind-the-flag"
+grep -q 'RequireSenderAuthentication { get; set; } = true' "$web/Configuration/EmailSettings.cs" 2>/dev/null \
+  || v55_bad="$v55_bad authentication-not-required-by-default"
+grep -q 'SenderAuthentication.Evaluate(' "$ingest" 2>/dev/null \
+  || v55_bad="$v55_bad ingestion-does-not-evaluate"
+# The refusal must be inside Classify and it must return "no content", checked by
+# slicing the function: a file that calls the evaluator and ignores the answer
+# looks identical to a grep.
+awk '
+  /public static \(EmailContent\? Content, SenderVerdict Verdict\) Classify/ { inb = 1 }
+  inb && /^    }/ { inb = 0 }
+  inb { print }
+' "$ingest" 2>/dev/null | grep -q 'if (!verdict.Accepted)' \
+  || v55_bad="$v55_bad classify-does-not-refuse"
+awk '
+  /public static \(EmailContent\? Content, SenderVerdict Verdict\) Classify/ { inb = 1 }
+  inb && /^    }/ { inb = 0 }
+  inb { print }
+' "$ingest" 2>/dev/null | grep -q 'return (null, verdict);' \
+  || v55_bad="$v55_bad refused-message-still-has-content"
+grep -q 'email.rejected' "$ingest" 2>/dev/null \
+  || v55_bad="$v55_bad refused-mail-not-logged"
+grep -q 'if (!email.Sender.Accepted)' "$processor" 2>/dev/null \
+  || v55_bad="$v55_bad processor-does-not-refuse"
+# Code-shaped on purpose: the processor's comment quotes the old literal, so a
+# bare string match would fail a correct file.
+grep -qE 'CreateTicketCommand.*"system-email"' "$processor" 2>/dev/null \
+  && v55_bad="$v55_bad invented-customer-id"
+grep -q 'new TicketContext(customer.Id)' "$processor" 2>/dev/null \
+  || v55_bad="$v55_bad audit-actor-not-a-real-row"
+[ -f "$REPO/ticket-masala/src/TicketMasala.Tests/Security/EmailSenderAuthenticationTests.cs" ] \
+  || v55_bad="$v55_bad no-tests"
+[ -x "$REPO/security-review/proofs/email_ingestion_e2e.sh" ] \
+  || v55_bad="$v55_bad no-live-proof"
+if [ -z "$v55_bad" ]; then
+  closed VULN-55 High "a message is a ticket only if a receiver vouched for its From: domain; the forged case has no Authentication-Results and is refused, the allow-list is enforced, and the ticket is owned by the sender's own account"
+else
+  open VULN-55 High "a forged sender can still file a ticket:${v55_bad}"
+fi
+
 printf '%s\n' "----------------------------------------------------------------------------"
 printf 'open=%d closed=%d skipped=%d\n' "$OPEN" "$CLOSED" "$SKIP"
 [ "$OPEN" -gt 0 ] && printf 'open ids: %s\n' "${OPEN_IDS[*]}"

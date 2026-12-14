@@ -19,13 +19,12 @@ Medium / High / Critical. Bands: **1-3 Low**, **4-6 Medium**, **8-9 High**,
 Three ratings per threat: **inherent** (no controls), **current** (the
 controls verified in the code today), **target** (after the recommendations).
 
-Current distribution: Low 45, Medium 21, High 2.
+Current distribution: Low 46, Medium 20, High 2.
 
 | ID | STRIDE | Threat | Finding | Status | Inherent | Current | Target |
 |---|---|---|---|---|---|---|---|
 | T-16 | I | OpenAI key in git history | VULN-01 | Open | 3x3=9 | 3x3=9 High | 1x3=3 |
 | T-28 | E | One flat network: any container reaches every store | VULN-14 | Fixed | 3x4=12 | 2x4=8 High | 1x4=4 |
-| T-05 | S,R | Forged email From: creates a ticket as someone else | new | Open | 3x2=6 | 3x2=6 Medium | 2x2=4 |
 | T-07 | T | Prompt injection into AI output rendered as HTML | AI-01, AI-05 | Partial | 3x3=9 | 2x3=6 Medium | 2x2=4 |
 | T-22 | I | Ticket data sent to a third-party LLM provider | new | Open | 2x3=6 | 2x3=6 Medium | 1x3=3 |
 | T-38 | I,T | Stored XSS in ticket prose and AI output | AI-01, claim check T9 | Partial | 3x3=9 | 2x3=6 Medium | 1x3=3 |
@@ -59,6 +58,7 @@ Current distribution: Low 45, Medium 21, High 2.
 | T-47 | T,E | CDN scripts loaded without Subresource Integrity | VULN-24 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-48 | T,E | Container base images ship fixable advisories | VULN-25 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-49 | T,E | Python lockfile carried 97 advisories, never audited | VULN-26 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
+| T-05 | S,R | Forged email From: creates a ticket as someone else | new, VULN-55 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-15 | R,T | X-Request-ID echoed into logs unvalidated | DAST-05 | Fixed | 2x2=4 | 1x2=2 Low | 1x2=2 |
 | T-19 | I | Wildcard CORS; public /metrics and /docs; no headers | VULN-08, VULN-15, VULN-29, DAST-01..06 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-21 | I | Committed .vs/ artifacts with session keys | VULN-13 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |

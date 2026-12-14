@@ -17,18 +17,18 @@ date: "January 2027"
 | 1. Introduction | 4 |
 | 2. Data flow diagram | 6 |
 | 3. Threat modeling | 10 |
-| 4. Risk assessment | 20 |
-| 5. Secure coding | 24 |
-| 6. Security testing | 29 |
-| 7. Dependency management (SCA) | 42 |
-| 8. Secrets management | 44 |
-| 9. Logging and monitoring | 46 |
-| 10. What we did not apply, and why | 48 |
-| 11. Conclusion | 50 |
-| Team contributions | 51 |
-| References | 52 |
-| Appendix A — Reproducing the evidence | 53 |
-| Appendix B — Verification of the first-draft mitigation claims | 54 |
+| 4. Risk assessment | 21 |
+| 5. Secure coding | 25 |
+| 6. Security testing | 30 |
+| 7. Dependency management (SCA) | 44 |
+| 8. Secrets management | 46 |
+| 9. Logging and monitoring | 48 |
+| 10. What we did not apply, and why | 50 |
+| 11. Conclusion | 52 |
+| Team contributions | 53 |
+| References | 54 |
+| Appendix A — Reproducing the evidence | 55 |
+| Appendix B — Verification of the first-draft mitigation claims | 56 |
 
 </div>
 
@@ -44,7 +44,7 @@ the rest with a concrete recommendation.
 
 | Practice | What we did | Main result |
 |---|---|---|
-| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 69 threats (14 core, 55 integration): 60 fixed, 5 partial, 3 open, 1 N/A |
+| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 69 threats (14 core, 55 integration): 61 fixed, 5 partial, 2 open, 1 N/A |
 | Risk management | Likelihood × impact (1–4 each), four bands | Inherent, current and target rating per threat |
 | Secure coding | 8 fixes implemented and tested in `agentic-service`; claims in our own draft checked against code | AI agent can no longer approve its own payments; auth fails closed |
 | SAST / DAST | semgrep, ruff, ShellCheck; OWASP ZAP 2.17.1 + 15 targeted HTTP checks; nuclei 3.11.1 over the live stack | DAST confirmed the fixes at runtime and found 6 new issues; nuclei found the Odoo database-manager takeover (T-51) |
@@ -260,7 +260,7 @@ scanning it with ZAP, and trying to log in.
 | T-02 | S | F2, P2 | `demo-api-key` baked into the public nginx image | VULN-05 | **Fixed** |
 | T-03 | S, E | F13, F17b | Every agent and MCP call reaches ticket-masala with one shared key; no end-user identity reaches the tools | AI-03, VULN-50 | **Fixed** — every tool call carries a signed subject |
 | T-04 | S, E | F24, P10 | Default admin credentials on Grafana, RabbitMQ and Odoo | VULN-07 | **Fixed** |
-| T-05 | S, R | F8, E3 | Forged `From:` creates a ticket in someone else's name (no SPF/DKIM/DMARC check) | new | Open |
+| T-05 | S, R | F8, E3 | Forged `From:` creates a ticket in someone else's name (no SPF/DKIM/DMARC check) | new, VULN-55 | **Fixed** — `Authentication-Results` is evaluated (aligned `dmarc=pass`, or `spf=pass` + `dkim=pass`), sender domains are allow-listed, the headerless forged case fails closed, and the ticket is owned by the sender's own account |
 | T-06 | S | P4 `/approvals/{id}/approve` | Approver identity comes from a client-supplied `X-Approver-Id` header | DAST D-15, VULN-52 | **Fixed** — approve and reject take the approver from the delegated subject; the header is deleted, a key-only caller gets 403, and a rejection records `rejected_by` |
 | T-07 | T | F8 → F9 → F10 | Prompt injection steers the AI summary; output rendered through `marked` into `innerHTML` | AI-01, AI-05 | **Partial** — output sanitised (DOMPurify allowlist) and captured text framed as data; steering remains |
 | T-08 | T, E | P4 tools | Agent could approve its own payments and reuse a grant for any amount | AI-02 | **Fixed** |
@@ -361,12 +361,14 @@ credentials (T-04), the flat network (T-28), the unauthenticated `/agent/*` and
 MCP endpoints (T-26, T-27), the agent approving its own payments (T-08), the
 static gatekeeper key in the nginx image (T-02), the anonymous `SeedController`
 (T-25) and the secret shipped to the browser (T-17) — is now Medium or Low
-because we fixed and verified it. `just sec` reports 2 open findings, down from 17.
+because we fixed and verified it. `just sec` reports 1 open finding, down from 17.
 
 **Accepted residual risk.** Some targets stay Medium because impact cannot be
 reduced, only likelihood (T-30: a successful admin takeover is still severe).
-T-41 stays Medium: in-app rate limiting cannot stop a distributed attack. T-05
-stays Medium until the mail provider's authentication results are checked. We
+T-41 stays Medium: in-app rate limiting cannot stop a distributed attack. T-38 and
+T-07 stay Partial because a sanitiser reduces stored XSS to an allow-list rather
+than removing `innerHTML`. T-22 (ticket text leaves the premises for a third-party
+model) is a decision rather than a defect and needs the controller's sign-off. We
 accept these and rely on monitoring (§9).
 
 # 5. Secure coding
@@ -1270,6 +1272,54 @@ section, the severity must agree, and the stated count must match the table. It
 runs as part of `just sec`, and four mutations (delete a row, change a severity,
 rename a section heading, edit the count) each make it exit 1.
 
+## 6.15 An inbox nobody was checking
+
+T-05 read "no SPF/DKIM/DMARC check", which is accurate and was also the least of
+it. Reading the inbound path found three defects stacked on one another.
+
+**Nothing verified the sender.** `EmailIngestionService` took every unread message
+and handed it to `EmailTicketProcessor`. The `From:` header was logged and
+otherwise dropped, so anyone who could deliver to the ticket address put text in
+the staff queue. The application never speaks SMTP to the sender, so the only
+evidence it can have is the receiver's `Authentication-Results`; a new
+`SenderAuthentication` evaluates that header — an aligned `dmarc=pass`, or
+`spf=pass` **and** `dkim=pass` — and an `AllowedSenderDomains` allow-list bounds
+which domains this inbox serves. The forged case is precisely a message with no
+such header, so it fails closed, and the setting that would relax it is explicit
+and off by default.
+
+**No email ever became a ticket.** The processor created every ticket with the
+literal customer id `"system-email"`, and `TicketLifecycle` answers
+`Customer not found` for an id no account has. Every message failed, stayed
+unread, and was retried every five minutes. The unit test could not see it because
+it mocks `ITicketLifecycle`: it asserted the command that was built, never that the
+command could run (the VULN-33 pattern, again). Restoring `"system-email"` in the
+new integration test reproduces `Customer not found` exactly.
+
+**A second invented identity underneath.** Once the customer id was real, the insert
+still failed: `new TicketContext("system")` writes an audit row whose `UserId` is a
+foreign key to `AspNetUsers`, so an actor that does not exist rolls back the whole
+ticket. The audit actor is now the sender. The same shape sat in
+`DispatchController.AssignTicket`, found by the same search, and now uses the
+signed-in administrator.
+
+The proof posts three messages to a real IMAP server and reads the outcome from the
+application's own log and database:
+
+```text
+ok   exactly one message was accepted (1)
+ok   the other two were refused (2)
+ok   the forged sender is refused for being unauthenticated
+ok   the authenticated stranger is refused for being off the allow-list
+ok   the vouched-for message is accepted as verified
+tickets: [('Probleme de collecte', 'habitant@desgoffe.be')]
+customers: ['habitant@desgoffe.be']
+```
+
+**Residual.** A deployment with no receiver that writes `Authentication-Results`
+cannot authenticate anything; the setting is explicit because the alternative —
+guessing — is what this finding was.
+
 # 7. Dependency management (SCA)
 
 | Source | Tool | Result (2026-12-12) |
@@ -1615,14 +1665,14 @@ Actual output on 2026-12-13, at the state this report describes:
 
 ```text
 $ just sec
-open=1 closed=52 skipped=0
+open=1 closed=53 skipped=0
 open ids: VULN-01
 
 $ just ai-sec
 open=0 closed=9 skipped=0
 
 $ just sec-proofs
-12 passed
+13 passed
 
 $ security-review/proofs/agent_delegation_e2e.sh
 pass=14 fail=0

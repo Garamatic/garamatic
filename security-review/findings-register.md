@@ -15,7 +15,7 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-14): 54 findings, **1 open, 53 closed**. VULN-01 is the
+Current state (2026-12-14): 55 findings, **1 open, 54 closed**. VULN-01 is the
 last one: it needs the key revoked in the provider console and the git history
 rewritten, both of which are the repository owner's call. `scorecard.sh`
 prints `open=1 closed=52` because VULN-02 and VULN-06 share one row; the ids do
@@ -82,6 +82,7 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-52 | Medium | 4.3 | An approval recorded the name the caller sent: `X-Approver-Id` was accepted verbatim and defaulted to `api-operator`, so any key holder could attribute a decision to anyone | 3, 4 | CLOSED |
 | VULN-53 | Medium | 4.3 | Successful agent tool calls left no record: nothing named the subject, the tool or the outcome, so an action could not be reconstructed after the fact (the audit override was also dead code) | 3, 4 | CLOSED |
 | VULN-54 | Medium | 5.3 | 39 `[HttpPost]` actions had no budget at all: only five endpoints were limited, so every other write was floodable by simply choosing another endpoint | 2, 4 | CLOSED (proxy-address partition residual) |
+| VULN-55 | High | 7.1 | An email became a ticket with no check on its sender: no SPF/DKIM/DMARC result was read, and the ticket was filed under an invented customer id, so ingestion never worked and any sender could put text in the staff queue | 4 | CLOSED |
 
 ---
 
@@ -2015,3 +2016,74 @@ fails when `GlobalLimiter` is removed; mutation-tested.
 **Residual** behind the tunnel the partition is the proxy address for every
 caller, which is the same `ForwardedHeaders:KnownProxies` gap recorded under
 T-41: once the proxy is named, real client addresses partition instead.
+
+## VULN-55 — A forged `From:` became a ticket (T-05)
+
+**Found** by reading the inbound path rather than the claim. `EmailIngestionService`
+polled a mailbox and handed every unread message to `EmailTicketProcessor`, which
+created the ticket with the literal customer id `"system-email"`. Two consequences,
+both real:
+
+- **Nobody's mail was authenticated.** The `From:` header was logged and otherwise
+  ignored, so anyone who could deliver to the ticket address put text in the staff
+  queue, and nothing distinguished them from a citizen.
+- **No email ever became a ticket.** `TicketLifecycle.HandleCreateAsync` looks the
+  customer up and answers `Customer not found` for an id no account has. Every
+  message failed; the log said so once per cycle and the message stayed unread,
+  retried every five minutes forever. The unit test could not see this: it mocks
+  `ITicketLifecycle`, so it asserted the command that was built and never that the
+  command could run (the VULN-33 pattern).
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:N` → **7.0**
+
+**Fixed** in `ticket-masala`:
+
+- **`Infrastructure/Email/SenderAuthentication.cs`** — pure decision over
+  `Authentication-Results` (the only evidence an IMAP consumer can have, because
+  this application never speaks SMTP to the sender). Accepts an aligned
+  `dmarc=pass`, or `spf=pass` **and** `dkim=pass`; refuses anything else when
+  authentication is required, and refuses any domain outside
+  `EmailSettings:AllowedSenderDomains`.
+- **`EmailSettings`** — `RequireSenderAuthentication` defaults to **true**, so the
+  forged case (no header at all) fails closed; `Enabled` defaults to false, so the
+  hosted service no longer connects to the shipped placeholder every five minutes
+  and logs a stack trace; `PollIntervalSeconds` makes the path measurable.
+- **`EmailIngestionService.Classify`** — one testable decision per message: refused
+  messages are logged as `email.rejected` with the reason and marked seen (leaving
+  them unread would retry them forever), accepted ones as `email.accepted` with the
+  mechanism and whether it was verified.
+- **`EmailTicketProcessor`** — refuses an unaccepted message again (defence in
+  depth), finds or creates the customer for the sender's address, files the ticket
+  under that account, and uses **that** id as the audit actor. The old
+  `new TicketContext("system")` was a second, independent reason ingestion failed:
+  `AuditLogEntry.UserId` is a foreign key, so an invented actor fails the insert.
+- **`DispatchController`** — same defect, found by the same proof: `AssignTicket`
+  ran as `"system"`. It now uses the signed-in administrator and refuses (401) when
+  there is none.
+- **`EmailIngestionHealthCheck`** — read `EmailIngestion:ImapServer`, a key nothing
+  writes, and was registered nowhere. It now reads `EmailSettings` and is
+  registered, so `/health` reports whether ingestion is on.
+
+**Verify** 22 new tests: `Security/EmailSenderAuthenticationTests.cs` (17, including
+the forged message, an unaligned DMARC pass and `Classify` over a real
+`MimeMessage`) and `IntegrationTests/EmailIngestionAttributionTests.cs` (3, running
+the **real** lifecycle over SQLite). Mutation-tested: restoring `"system-email"`
+makes the integration tests fail with `Customer not found` — the original defect,
+reproduced; making the evaluator accept everything fails 7 tests.
+
+Live proof `security-review/proofs/email_ingestion_e2e.sh` runs the real app against
+a throwaway IMAP server and posts three messages:
+
+```text
+ok   exactly one message was accepted (1)
+ok   the other two were refused (2)
+ok   the forged sender is refused for being unauthenticated
+ok   the authenticated stranger is refused for being off the allow-list
+ok   the vouched-for message is accepted as verified
+tickets: [('Probleme de collecte', 'habitant@desgoffe.be')]
+customers: ['habitant@desgoffe.be']
+```
+
+**Residual** the control trusts the receiver's `Authentication-Results`. An
+installation reachable without such a receiver cannot authenticate anything, which
+is why the setting is explicit and the default is to refuse rather than to guess.

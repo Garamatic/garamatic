@@ -35,7 +35,7 @@ THREATS = [
     ("T-02", "S", "Static gatekeeper key in public nginx image", "VULN-05", "Fixed", (4, 3), (1, 3), (1, 3)),
     ("T-03", "S,E", "Confused deputy: one shared agent key, no user identity", "AI-03, VULN-50", "Fixed", (3, 4), (1, 4), (1, 4)),
     ("T-04", "S,E", "Default admin credentials on Grafana/RabbitMQ/Odoo", "VULN-07", "Fixed", (3, 4), (1, 4), (1, 4)),
-    ("T-05", "S,R", "Forged email From: creates a ticket as someone else", "new", "Open", (3, 2), (3, 2), (2, 2)),
+    ("T-05", "S,R", "Forged email From: creates a ticket as someone else", "new, VULN-55", "Fixed", (3, 2), (1, 2), (1, 2)),
     ("T-06", "S", "Approver identity from client-supplied header", "DAST D-15, VULN-52", "Fixed", (2, 3), (1, 3), (1, 3)),
     ("T-07", "T", "Prompt injection into AI output rendered as HTML", "AI-01, AI-05", "Partial", (3, 3), (2, 3), (2, 2)),
     ("T-08", "T,E", "Agent approves its own payments; grants unbounded", "AI-02", "Fixed", (3, 4), (1, 4), (1, 4)),
@@ -143,7 +143,7 @@ def check() -> list[str]:
     # findings — a stale total is a failing check, not a silent pass.
     for status in ("Fixed", "Partial", "Open"):
         n = sum(1 for s in mine.values() if s == status)
-        expected = {"Fixed": 60, "Partial": 5, "Open": 3}[status]
+        expected = {"Fixed": 61, "Partial": 5, "Open": 2}[status]
         if n != expected:
             problems.append(f"expected {expected} {status.lower()}, matrix has {n}")
     return problems
