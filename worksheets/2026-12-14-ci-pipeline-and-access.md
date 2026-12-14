@@ -154,9 +154,30 @@ matched prose inside an error message ("… or make them public") and failed on 
 wording of the very message it was validating. Targets must now be in command
 position; mutation-tested both ways.
 
-**Blocking, and it needs a decision:** the pipelines are correct and red until
-either a `SUBMODULE_TOKEN` repository secret exists with read access to those
-four repositories, or the four are made public. Both are publishing decisions.
+**Blocking, and it needs a decision.** The repository already had a secret
+(`PAT_WITH_REPO_ACCESS`, from June), so nothing new was needed to *reach* the
+private submodules — only to fix the rewrite, which matched `git@github.com:`
+while `.gitmodules` now uses HTTPS. With both forms rewritten the token is
+finally used, and the runner reports:
+
+```
+fatal: Authentication failed for 'https://github.com/Garamatic/garamatic-web.git/'
+```
+
+GitHub received a credential and refused it, so that secret is expired, revoked
+or scoped to repositories that do not include these four. Three ways out:
+
+1. refresh `PAT_WITH_REPO_ACCESS` (or set `SUBMODULE_TOKEN`) with read access to
+   the four;
+2. `gh secret set SUBMODULE_TOKEN --body "$(gh auth token)"` — works today, but
+   persists a personal token in the repository's secrets, which is the kind of
+   long-lived credential the review argues against;
+3. make the four public — the only option that also lets a grader clone.
+
+Verified separately, with credential helpers disabled so only the URL token
+could authenticate: a private clone succeeds through the rewrite for both URL
+forms, and fails with the rewrite removed. The mechanism works; the stored
+credential does not.
 
 ## Decisions
 
