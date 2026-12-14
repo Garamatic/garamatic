@@ -44,7 +44,7 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-14 | Medium | 5.4 | Flat network, single ingress tunnel, no segmentation | 1 | CLOSED |
 | VULN-15 | Low | 3.7 | Missing CSP / HSTS / Permissions-Policy on portal | 1, 4 | CLOSED |
 | VULN-16 | Low | 3.1 | Email confirmation not required | 4 | CLOSED |
-| VULN-17 | Low | 3.5 | Mutable image tags, no digest pinning, branch-tracking submodule | 5 | CLOSED (versions pinned; digests + submodule SHA open) |
+| VULN-17 | Low | 3.5 | Mutable image references: 33 compose images and Dockerfile bases resolved by tag, so the bytes could change between builds with no recorded change | 5 | CLOSED |
 | VULN-18 | Low | 2.6 | Non-constant-time API key comparison | 2, 4 | CLOSED |
 | VULN-19 | Medium | 5.3 | Build inputs do not match build requirements: pinned RID (arm64) and an in-image Node older than the bundler | 1, 5 | CLOSED |
 | VULN-20 | High | 7.4 | Login mail never delivered: SMTP forced STARTTLS against a plain relay | 4 | CLOSED |
@@ -572,7 +572,23 @@ ticket access.
 
 ## VULN-17 — Mutable image tags and branch-tracking submodule
 
-**Status — closed for the tags, open for digests.** The four `:latest` references are pinned (`mailhog:v1.0.1`, `prometheus:v3.2.1`, `tempo:2.7.2`, `cloudflared:2025.2.1`). Digest pinning and the branch-tracking submodule are unchanged, which is why threat T-13 stays *Partial*.
+**Status — closed.** The four `:latest` references were pinned first; the rest was
+still open and the scorecard said otherwise, which is the more useful part of this
+entry. The row grepped for the string `:latest`. That string reached zero while
+**33 references still moved**: `nginx:alpine`, `odoo:17.0`,
+`rabbitmq:3-management-alpine`, `postgres:15-alpine`, and every
+`FROM mcr.microsoft.com/dotnet/sdk:10.0` in nine Dockerfiles. A version-shaped tag
+is not a fixed image, so the row reported CLOSED for a property it never measured
+— the same shape as VULN-37, AI-07 and VULN-56.
+
+Every compose image and every Dockerfile base is now pinned to its **index**
+digest (`name:tag@sha256:…`), 33 references across 11 files. The index, not a
+per-platform manifest, so the ARM/x64 work (VULN-19) still holds: one digest
+covers every architecture. `bin/pin-images.py` does the resolution and
+`--check` is the offline gate, wired into `just sec` and scored by the row.
+`.gitmodules` carries no `branch =` entry, so each submodule already resolves to
+the committed SHA rather than a moving branch head — that half of the original
+finding had been fixed without the record being updated.
 
 **CVSS** `CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:H/A:L` → **3.5**
 
@@ -594,8 +610,12 @@ replace `latest` with a specific version, drop `--no-autoupdate` in favour of
 scheduled updates, and pin `agentic-service` to a commit SHA in `.gitmodules` usage.
 Generate an SBOM (`syft`) per build and diff it in CI.
 
-**Verify** `grep -rE ':latest|:alpine"' demo/ docker-compose.tunnel.yml` → no `latest`
-outside a commented example.
+**Verify** `python3 bin/pin-images.py --check` → `ok: every image reference is
+pinned to a digest`; `just pin-images-check` runs it, and the scorecard row
+delegates to it so the two cannot disagree. Mutations: unpinning one compose image
+and unpinning one Dockerfile base each flip VULN-17 to OPEN, naming the file and
+the reference. A pinned reference still resolves — `docker compose build portal`
+with a digest-pinned `FROM`, and `docker pull mailhog@sha256:…`, both succeed.
 
 ---
 

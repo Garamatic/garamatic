@@ -326,12 +326,17 @@ else
   closed VULN-16 Low "email confirmation required"
 fi
 
-# ── VULN-17: mutable tags ──────────────────────────────────────────────────
-n=$(grep -rhoE ':latest' "$REPO/demo" "$REPO/docker-compose.tunnel.yml" 2>/dev/null | wc -l | tr -d ' ')
-if [ "${n:-0}" -gt 0 ]; then
-  open VULN-17 Low "$n ':latest' image reference(s); no digest pinning"
+# ── VULN-17: mutable image references ─────────────────────────────────────
+# The previous row grepped for ':latest'. That string reached zero while 33
+# references still moved under the build — `nginx:alpine`, `odoo:17.0`, and
+# every `FROM mcr.microsoft.com/dotnet/sdk:10.0` — so it reported CLOSED for a
+# property it never measured. The property is "the reference names the bytes"
+# rather than "the tag looks versioned", and `bin/pin-images.py --check`
+# answers it offline for every compose image and every Dockerfile base.
+if out=$(python3 "$REPO/bin/pin-images.py" --check 2>&1); then
+  closed VULN-17 Low "every compose image and Dockerfile base is pinned to an index digest; tags remain for readability"
 else
-  closed VULN-17 Low "images are version- or digest-pinned"
+  open VULN-17 Low "$(printf '%s\n' "$out" | sed -n '2,4p' | paste -sd ',' -)"
 fi
 
 # ── VULN-18: non-constant-time key comparison ──────────────────────────────

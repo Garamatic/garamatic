@@ -22,9 +22,19 @@ setup-check:
 sec:
     ./security-review/proofs/scorecard.sh
     python3 bin/check-findings-register.py
+    python3 bin/check-threat-model.py
+    python3 bin/pin-images.py --check
 
 sec-strict:
     ./security-review/proofs/scorecard.sh --strict
+
+# Supply-chain determinism (VULN-17): resolve every compose image and Dockerfile
+# base to its index digest. Offline; `--refresh` re-resolves on purpose.
+pin-images:
+    python3 bin/pin-images.py
+
+pin-images-check:
+    python3 bin/pin-images.py --check
 
 sec-proofs:
     OTEL_SDK_DISABLED=true uv run --project agentic-service --extra dev pytest security-review/proofs -v

@@ -32,7 +32,7 @@ Current distribution: Low 47, Medium 19, High 2.
 | T-08 | T,E | Agent approves its own payments; grants unbounded | AI-02 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-11 | S,T,E | RabbitMQ guest:guest on a flat network: forged events | VULN-07, VULN-14 | Fixed | 2x4=8 | 1x4=4 Medium | 1x4=4 |
 | T-12 | T | domainId concatenated into a file path | VULN-12 | Fixed | 2x4=8 | 1x4=4 Medium | 1x4=4 |
-| T-13 | T | Floating base tags; no digest pinning | VULN-17 | Partial | 2x4=8 | 1x4=4 Medium | 1x4=4 |
+| T-13 | T | Floating base tags; no digest pinning | VULN-17 | Fixed | 2x4=8 | 1x4=4 Medium | 1x4=4 |
 | T-25 | D,E | Anonymous SeedController deletes users / resets DB | VULN-11 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-26 | E | /agent/* unauthenticated; empty key disabled auth | VULN-02, VULN-06 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
 | T-27 | E | MCP server: default key, fail-open, all write tools | AI-06 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |

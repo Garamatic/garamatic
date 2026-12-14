@@ -129,7 +129,7 @@ finding holds the evidence and CVSS vector.
 | T-10 | T | P3 triage | Keywords in ticket prose ("urgent", "broken") deterministically raise priority and trigger auto-dispatch | AI-08, VULN-43 | **Fixed** — prose-derived priority is capped at the Medium band and written through `SetPriorityScore`; dispatch is triggered by the enrichment type, not by the score; the direct body channel is VULN-43 |
 | T-11 | S, T, E | D3, all AMQP flows | RabbitMQ `guest:guest` on a flat network with AMQP port published; anyone reaching it can publish forged `invoice.create_requested` or `email.send` events | VULN-07, VULN-14 | **Fixed** — named broker user from `RABBITMQ_DEFAULT_USER/PASS`, no `guest` account, AMQP + management bound to `127.0.0.1`, broker on the app network only |
 | T-12 | T | P3 | `domainId` combined unsanitised into a file path (path traversal) | VULN-12 | **Fixed** (segment regex validation + `Path.GetFullPath` root containment in `ModelPersistenceService`) |
-| T-13 | T | Build | `:latest` image tags and a branch-tracking submodule: builds are not reproducible and can change silently | VULN-17 | **Partial** — four `:latest` tags pinned, and no submodule declares `branch` in `.gitmodules` (checked: all seven pin a commit). Remaining: no image is digest-pinned (`@sha256`), and four base tags still float a patch or minor (`nginx:alpine`, `python:3.11-slim`, `rabbitmq:3-management-alpine`, `llama.cpp:server`) |
+| T-13 | T | Build | Image tags and submodule refs can move: builds are not reproducible and can change silently | VULN-17 | **Fixed** — every compose image and Dockerfile base is pinned to its index digest (33 references, 11 files), asserted offline by `bin/pin-images.py --check`; no submodule declares `branch`, so each resolves to its committed SHA. Residual: digests must be refreshed deliberately (the gate refuses a floating reference, it cannot tell you a newer image exists) |
 | T-14 | R | P4, D2, D5 | Successful agent tool calls leave no structured audit record; approvals had no approver identity | AI-09, VULN-53 | **Fixed** — every call writes `agent.tool_call` with the delegated subject, the tool, the argument names and the outcome, on the async path LangGraph uses; approvals record the subject |
 | T-15 | R, T | P4, D5 | Client `X-Request-ID` echoed and logged unvalidated → log forging / injection into log viewers | DAST-05 | **Fixed** — unsafe ids are replaced (`api.py:_safe_request_id`); verified live: `<script>…` comes back as a generated id |
 | T-16 | I | Repo | OpenAI API key in git history | VULN-01 | Open (rotate + history rewrite) |
@@ -192,7 +192,7 @@ T-01…T-29 come from the integration and platform analysis (§2–§3); T-30…
 are the core-application threats, checked claim by claim against the code in
 `report/draft-claim-check.md` and numbered to match it (`T-30` = draft `T1`).
 
-Totals (script-checked): 69 threats — **61 fixed**, **6 partial**, **1 open**, **1 not applicable**.
+Totals (script-checked): 69 threats — **62 fixed**, **5 partial**, **1 open**, **1 not applicable**.
 All six STRIDE categories are represented (S 14, T 18, R 5, I 17, D 15, E 17;
 a threat can carry more than one letter).
 

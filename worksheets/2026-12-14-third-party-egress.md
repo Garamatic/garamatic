@@ -60,3 +60,28 @@ Files changed: `agentic-service/src/agentic_service/{egress.py,config.py,llm_ada
 - VULN-01 still needs the owner: revoke the key, then `just sec-rewrite-plan`.
 - T-40 residual needs a malware scanner deployed; `ForwardedHeaders:KnownProxies`
   still needs the tunnel proxy named.
+
+## Addendum — VULN-17 (T-13), the row that measured the wrong string
+
+While checking what else was still Partial, VULN-17 turned out to be closed on
+appearance only: its row grepped for `:latest`, which had already reached zero
+while **33 image references still moved** — `nginx:alpine`, `odoo:17.0`,
+`rabbitmq:3-management-alpine`, `postgres:15-alpine`, `llama.cpp:server`, and
+every `FROM mcr.microsoft.com/dotnet/sdk:10.0` in nine Dockerfiles.
+
+- **`bin/pin-images.py`** resolves every compose `image:` and Dockerfile `FROM`
+  to its **index** digest (so one reference still covers every architecture and
+  VULN-19 is not reopened). `--check` is offline and is the gate; `--refresh`
+  re-resolves deliberately.
+- 33 references pinned across 11 files: two compose files plus nine Dockerfiles
+  in seven repositories.
+- Scorecard row replaced: it now delegates to the checker, so the row and the
+  gate cannot disagree. Mutations — unpin one compose image, unpin one
+  Dockerfile base — each open it with the file and reference named.
+- `just pin-images` / `just pin-images-check`, and `--check` added to `just sec`
+  alongside the register and threat-model checkers.
+- Verified the pin does not break anything: `docker compose config` on both
+  files, `docker compose build portal` with a digest-pinned `FROM`, and
+  `docker pull mailhog@sha256:…` all succeed.
+- `.gitmodules` carries no `branch =` entry — that half of the original finding
+  had been fixed earlier without the record being updated. T-13 → **Fixed**.

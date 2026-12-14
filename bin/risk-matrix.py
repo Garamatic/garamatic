@@ -43,7 +43,7 @@ THREATS = [
     ("T-10", "T", "Keywords in ticket prose auto-raise priority and dispatch", "AI-08, VULN-43", "Fixed", (3, 2), (1, 1), (1, 1)),
     ("T-11", "S,T,E", "RabbitMQ guest:guest on a flat network: forged events", "VULN-07, VULN-14", "Fixed", (2, 4), (1, 4), (1, 4)),
     ("T-12", "T", "domainId concatenated into a file path", "VULN-12", "Fixed", (2, 4), (1, 4), (1, 4)),
-    ("T-13", "T", "Floating base tags; no digest pinning", "VULN-17", "Partial", (2, 4), (1, 4), (1, 4)),
+    ("T-13", "T", "Floating base tags; no digest pinning", "VULN-17", "Fixed", (2, 4), (1, 4), (1, 4)),
     ("T-14", "R", "No structured record of successful agent tool calls", "AI-09, VULN-53", "Fixed", (2, 3), (1, 3), (1, 3)),
     ("T-15", "R,T", "X-Request-ID echoed into logs unvalidated", "DAST-05", "Fixed", (2, 2), (1, 2), (1, 2)),
     ("T-16", "I", "OpenAI key in git history", "VULN-01", "Open", (3, 3), (3, 3), (1, 3)),
@@ -143,7 +143,7 @@ def check() -> list[str]:
     # findings — a stale total is a failing check, not a silent pass.
     for status in ("Fixed", "Partial", "Open"):
         n = sum(1 for s in mine.values() if s == status)
-        expected = {"Fixed": 61, "Partial": 6, "Open": 1}[status]
+        expected = {"Fixed": 62, "Partial": 5, "Open": 1}[status]
         if n != expected:
             problems.append(f"expected {expected} {status.lower()}, matrix has {n}")
     return problems

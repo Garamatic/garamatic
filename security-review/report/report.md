@@ -44,7 +44,7 @@ the rest with a concrete recommendation.
 
 | Practice | What we did | Main result |
 |---|---|---|
-| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 69 threats (14 core, 55 integration): 61 fixed, 6 partial, 1 open, 1 N/A |
+| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 69 threats (14 core, 55 integration): 62 fixed, 5 partial, 1 open, 1 N/A |
 | Risk management | Likelihood × impact (1–4 each), four bands | Inherent, current and target rating per threat |
 | Secure coding | 8 fixes implemented and tested in `agentic-service`; claims in our own draft checked against code | AI agent can no longer approve its own payments; auth fails closed |
 | SAST / DAST | semgrep, ruff, ShellCheck; OWASP ZAP 2.17.1 + 15 targeted HTTP checks; nuclei 3.11.1 over the live stack | DAST confirmed the fixes at runtime and found 6 new issues; nuclei found the Odoo database-manager takeover (T-51) |
@@ -268,7 +268,7 @@ scanning it with ZAP, and trying to log in.
 | T-10 | T | P3 triage | Keywords in ticket prose raise priority and trigger auto-dispatch | AI-08, VULN-43 | **Fixed** — prose-derived priority capped at Medium; dispatch driven by enrichment type |
 | T-11 | S, T, E | D3, all AMQP flows | RabbitMQ `guest:guest` on a published port: forged invoice or email events | VULN-07, VULN-14 | **Fixed** |
 | T-12 | T | P3 | `domainId` concatenated into a file path | VULN-12 | **Fixed** |
-| T-13 | T | Build | `:latest` image tags and a branch-tracking submodule | VULN-17 | **Partial** — tags pinned and no submodule declares `branch`; digest pinning and four floating base tags remain |
+| T-13 | T | Build | Image tags and submodule refs can move between builds | VULN-17 | **Fixed** — 33 compose images and Dockerfile bases pinned to index digests, gated offline by `bin/pin-images.py --check`; no submodule declares `branch`. Residual: refreshes are a deliberate act, not an automatic one |
 | T-14 | R | P4, D2, D5 | Successful agent tool calls leave no structured audit record | AI-09, VULN-53 | **Fixed** — every tool call writes `agent.tool_call` with subject, thread, tool, argument names and outcome; recorded on the async path LangGraph actually uses |
 | T-15 | R, T | D5 | `X-Request-ID` echoed into logs unvalidated | DAST-05 | **Fixed** |
 | T-16 | I | Repository | OpenAI API key in git history | VULN-01 | Open |
@@ -1377,6 +1377,18 @@ Three scans tell the story. On 2026-11-23 masala-web had 2 critical and portal
 none; on 2026-12-12 both had gained a `cross-spawn` critical we had not touched,
 because an advisory was published in between. That is the argument for scanning
 continuously rather than once: the same lockfile changed meaning overnight.
+
+**Determinism is part of the same chapter, and it was measured only in
+appearance.** `VULN-17` was closed on the evidence that no `:latest` tag remained
+— a grep for one string. The property that matters is whether the reference names
+the bytes, and 33 references did not: `nginx:alpine`, `odoo:17.0`,
+`rabbitmq:3-management-alpine`, `postgres:15-alpine` and every
+`FROM mcr.microsoft.com/dotnet/sdk:10.0` in nine Dockerfiles all resolve to
+whatever their maintainer published most recently. They are now pinned to their
+**index** digests, which keeps one reference valid for every architecture and so
+does not reopen VULN-19. `bin/pin-images.py --check` asserts the property offline
+and runs inside `just sec`; unpinning one compose image and one Dockerfile base
+each make it fail with the file and reference named.
 
 `handlebars` mattered most — masala-web renders its templates with it, so the
 advisory sat on the request path, not in a dev tool. `vitest` was a development

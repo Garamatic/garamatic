@@ -768,3 +768,26 @@ Honest limit worth keeping: redaction removes direct identifiers, not the prose
 that makes a ticket recognisable, and the acknowledgement is an operator's
 assertion. T-22 stays Partial for exactly that reason, and the report says so in
 §6.16 rather than claiming a threat closed because its code is.
+
+---
+
+## 2026-12-14 — The row that measured the wrong string (VULN-17 / T-13)
+
+**Scope:** image and base-image pinning across two compose files and nine
+Dockerfiles in seven repositories.
+**Deliverable:** `bin/pin-images.py`, rewritten VULN-17 row, report §7.
+
+What worked: distrusting a CLOSED row. VULN-17's evidence was "no `:latest`
+remains" — a string that had genuinely reached zero while 33 references still
+resolved by tag, including every `dotnet/sdk` base. The finding was open the whole
+time; the check was measuring the spelling of a fix rather than the property.
+
+That is now the fifth instance of one failure mode in this review (VULN-37's
+vacuous loop, AI-07's any-of-three grep, VULN-44's limiter that never ran, VULN-56's
+per-file gate) and the cheapest to prevent: point the row at the same executable
+the gate runs, so there is one implementation of the property and no way for the
+report and the gate to describe different things.
+
+Engineering note worth keeping: pin the **index** digest, not a per-platform
+manifest. Pinning `linux/arm64` would have silently undone VULN-19, which was
+found by running the stack on this machine.
