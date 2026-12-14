@@ -179,8 +179,21 @@ else
   g 'scoped_thread_id\(subject, validate_thread_id\(thread_id\)\)' "$AG/api.py" \
     || ai04_bad="$ai04_bad thread-key-not-scoped"
   # A key-only caller must be refused, not defaulted to a shared identity.
-  g 'A staff identity is required for conversations' "$AG/api.py" \
-    || ai04_bad="$ai04_bad key-only-caller-not-refused"
+  # Structural, not a sentence: this row used to grep the refusal message, and
+  # rewording it for the approval case (VULN-52) flipped AI-04 to OPEN while the
+  # control was untouched. What must hold is that a missing subject raises 403.
+  awk '
+    /^async def _current_subject/ { inb = 1 }
+    inb && /^def |^async def |^@app\./ && !/_current_subject/ { inb = 0 }
+    inb { print }
+  ' "$AG/api.py" 2>/dev/null | grep -q 'if not subject:' \
+    || ai04_bad="$ai04_bad no-subject-guard"
+  awk '
+    /^async def _current_subject/ { inb = 1 }
+    inb && /^def |^async def |^@app\./ && !/_current_subject/ { inb = 0 }
+    inb { print }
+  ' "$AG/api.py" 2>/dev/null | grep -q 'status_code=403' \
+    || ai04_bad="$ai04_bad no-403-for-key-only-caller"
   [ -f "$REPO/agentic-service/tests/test_thread_ownership.py" ] \
     || ai04_bad="$ai04_bad no-ownership-tests"
   # The issuer must be able to answer "who is this for?" without being callable

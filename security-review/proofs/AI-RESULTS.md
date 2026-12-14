@@ -423,3 +423,30 @@ mutation fails it. A count is not coverage.
   the LangGraph checkpoint writes were not exercised under concurrency.
 - Client-citizen chat: out of scope by decision (staff-only), so the portal
   session is not a thread owner.
+
+## §9 — The AI chapter reads 0 open / 9 closed (2026-12-14, wave 15)
+
+One row was fragile and the fragility was the finding. AI-04's check proved that a
+key-only caller is refused by grepping the refusal *sentence*:
+
+```bash
+g 'A staff identity is required for conversations' "$AG/api.py"
+```
+
+Rewording that message for the approval endpoints (VULN-52 — an approval is not a
+conversation) flipped AI-04 to OPEN while the control was untouched. The row now
+slices `_current_subject` and requires the shape of the guard: `if not subject:`
+and `status_code=403` inside it. Two mutations — replacing the guard with
+`if False:`, and changing the status to `500` — each flip it to OPEN; restoring
+either returns CLOSED.
+
+```text
+AI-04  Medium   OPEN    thread ownership is not enforced: no-subject-guard
+AI-04  Medium   OPEN    thread ownership is not enforced: no-403-for-key-only-caller
+AI-04  Medium   CLOSED  threads are keyed by the issuer-verified subject: …
+open=0 closed=9 skipped=0
+```
+
+The lesson is the one this review keeps relearning: a check that greps prose
+measures the prose. Where the property is a control flow decision, the check has to
+read the control flow.

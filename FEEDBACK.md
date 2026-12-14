@@ -702,6 +702,13 @@ What I got wrong first: my probe of the approval endpoints sent the key as
 conclusion from the wrong header. A 401 from the middleware and a 403 from the
 handler look like the same refusal and are different controls.
 
+The same trap, twice, in one wave: the AI-04 row proved "a key-only caller is
+refused" by grepping the refusal *sentence*. Rewording that message so it also
+fitted the approval case flipped AI-04 to OPEN with the control untouched — the
+chapter read 1 open again until I noticed. It now checks the shape of the guard
+(`if not subject:` → `status_code=403`) instead of the words around it, and two
+mutations fail it. A check that greps prose measures the prose.
+
 The repeated lesson, now enforced: the register's own table had drifted seven rows
 behind its scorecard, and its prose count had drifted again. Nothing checked the
 claim "one row per finding". `bin/check-findings-register.py` now does, in five
