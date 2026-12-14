@@ -1,0 +1,82 @@
+# VULN-63 / VULN-64 — mailing-service, measured on the running stack
+
+Date: 2026-12-14. Stack: `demo/docker-compose.yml`, container
+`garamatic_demo_mailing` rebuilt from this tree. `SENDGRID_API_KEY` is unset in the
+demo `.env`, so delivery lands in Mailhog — nothing left the machine.
+
+## Before the fix — the endpoint answered anyone
+
+```
+$ curl -s -o /tmp/a.out -w '%{http_code}' -X POST http://localhost:8087/send \
+    -H 'Content-Type: application/json' \
+    -d '{"event_type":"email.send","to_email":"victim@elsewhere.example",
+         "subject":"Your account is locked",
+         "body_html":"<p>Click https://evil.example to restore access</p>"}'
+200
+$ cat /tmp/a.out
+{"status":"sent","to":"victim@elsewhere.example"}
+```
+
+Mailhog received it, so the message was dispatched rather than merely accepted:
+
+```
+$ curl -s "http://127.0.0.1:8025/api/v2/messages"
+messages: 3698
+to: ['victim@elsewhere.example'] | subject: ['Your account is locked']
+```
+
+No credential was sent. Port `8087` was published as `0.0.0.0:8087->8080/tcp`.
+
+## After the fix — five cells, all measured
+
+```
+anonymous        -> 401  {"status":"unauthorized"}
+wrong token      -> 401  {"status":"unauthorized"}
+correct token    -> 200  {"status":"sent","to":"victim2@elsewhere.example"}
+display-name rcpt-> 400  {"status":"rejected","reason":"recipient 'Trusted <attacker@example.com>' is not a plain email address"}
+crlf subject     -> 400  {"status":"rejected","reason":"recipient or subject contains a control character"}
+```
+
+The metrics guard was moved onto the same helper and keeps working; the scrape is
+unaffected:
+
+```
+metrics no token -> 401
+metrics token    -> 200
+health           -> 200
+prometheus up: [('mailing-service', '1')]
+```
+
+## VULN-64 — the same fix, observed through the broker
+
+An event published to `event_exchange` with routing key `event.ticket.created`:
+
+```json
+{"event_type":"ticket.created","ticket_id":"T-INJ-1","customer_email":"citoyen@desgoffe.be",
+ "customer_name":"Citoyen","tenant_id":"demo","description":"<img src=x onerror=alert(1)>",
+ "priority":"high","created_at":"2026-12-14T12:00:00Z"}
+```
+
+The consumer received and dispatched it (`Event received: ticket.created`), and the
+delivered body reads:
+
+```
+<p><strong>Description:</strong> &lt;img src=x onerror=alert(1)&gt;</p>
+```
+
+A real ticket created by the running demo during the same session, whose
+description carried the same payload, produced the same escaped line — so this is
+the ordinary path, not only the crafted one.
+
+## What these measurements do not show
+
+- **No SendGrid key**, so the relay was proven by dispatch to Mailhog and by reading
+  `SendGrid:FromEmail`, not by mail arriving in an outside inbox.
+- **The tunnel was not started** (no Cloudflare credentials here), so external
+  reachability of `8087` is unproven; the published binding on every interface is.
+- **`email.send` over the broker is still unauthenticated by content.** A publisher
+  holding the shared broker credentials can mail an arbitrary address without
+  touching `POST /send`. That is why T-72 is recorded as **Partial**.
+- The render path in a real mail client was not exercised: the injected value is
+  now inert text, and the encoding is asserted rather than observed in Outlook or
+  Gmail.

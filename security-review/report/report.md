@@ -44,7 +44,7 @@ the rest with a concrete recommendation.
 
 | Practice | What we did | Main result |
 |---|---|---|
-| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 71 threats (14 core, 57 integration): 65 fixed, 4 partial, 1 open, 1 N/A |
+| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 73 threats (14 core, 59 integration): 66 fixed, 5 partial, 1 open, 1 N/A |
 | Risk management | Likelihood × impact (1–4 each), four bands | Inherent, current and target rating per threat |
 | Secure coding | 8 fixes implemented and tested in `agentic-service`; claims in our own draft checked against code | AI agent can no longer approve its own payments; auth fails closed |
 | SAST / DAST | semgrep, ruff, ShellCheck; OWASP ZAP 2.17.1 + 15 targeted HTTP checks; nuclei 3.11.1 over the live stack | DAST confirmed the fixes at runtime and found 6 new issues; nuclei found the Odoo database-manager takeover (T-51) |
@@ -169,8 +169,8 @@ Key flows for the threat analysis:
 We went through each diagram element by element and asked which STRIDE
 categories applied (spoofing, tampering, repudiation, information disclosure,
 denial of service, elevation of privilege), following the STRIDE-per-element
-approach. That produced **71 threats**: 57 from the integrations, the platform
-and the build (T-01 – T-29, plus T-44 – T-67 added by the live scans, the runtime
+approach. That produced **73 threats**: 59 from the integrations, the platform
+and the build (T-01 – T-29, plus T-44 – T-72 added by the live scans, the runtime
 waves and the build-input analysis) and 14 from the core application (T-30 – T-43).
 
 | Status | Count | Meaning |
@@ -252,6 +252,8 @@ scanning it with ZAP, and trying to log in.
 | T-69 | D | P5 health probe | The agent's health probe reported any failure of `list_tickets(limit=1)` as an outage, so a correctly refused service list made a healthy dependency report itself down | VULN-50 | **Fixed** — the probe calls the API's unauthenticated liveness route; 5xx and network errors are failures |
 | T-70 | D | Detection | The review's alert recommendations were prose: `monitoring/prometheus/prometheus.yml` carried no `rule_files`, so Prometheus had never evaluated a single rule and nothing would have said a service had stopped answering | VULN-58 | **Fixed** — seven rules loaded by the running config; a promtool unit test asserts each fires on the traffic shape it is written for and stays quiet below it; a real 401 burst fired `AuthenticationFailureSpike`. Residual: no Alertmanager receiver |
 | T-71 | S, E | P3/P5 entry | The forwarded-header trust lists were cleared and the comment claimed that silenced `X-Forwarded-For`; an empty list means trust every peer, so a caller chose the address the rate limiters partition on | VULN-62 | **Fixed** |
+| T-72 | S, E | P4 mailing-service, P5 entry | `POST /send` mailed any recipient, subject and body with no credential, from the service's configured sender, on a port published to every interface — an open relay once a SendGrid key is set | VULN-63 | **Partial** |
+| T-73 | T, I | P4 mailing-service | Transactional email HTML interpolated broker event data raw, so a citizen's ticket title became markup in mail sent under the service's own verified sender | VULN-64 | **Fixed** |
 
 
 ## 3.2 Integrations and platform (T-01 – T-29)
@@ -338,11 +340,13 @@ Current distribution: **1 Critical, 8 High, 23 Medium, 30 Low, 1 not applicable.
 | T-69 | Health probe read a refused list as an outage | Reduce | 2×2=4 | 1×2=2 | Low | 1×2=2 | Low |
 | T-70 | No alert rules loaded | Reduce (rules + unit test) | 3×2=6 | 1×2=2 | Low | 1×2=2 | Low |
 | T-71 | Forwarded headers trusted from any peer | Reduce (switch off with no proxy named) | 3×3=9 | 1×3=3 | Low | 1×3=3 | Low |
+| T-72 | `/send` relayed mail for anyone who asked | Reduce (token + address guard) | 4×4=16 | 1×4=4 | Medium | 1×4=4 | Medium |
+| T-73 | Email HTML built from unescaped event data | Reduce (encode every parameter) | 3×3=9 | 1×3=3 | Low | 1×3=3 | Low |
 
 <div class="landscape">
 <figure>
 <img src="risk-matrix.png" alt="Risk matrix, current ratings">
-<figcaption>Figure 4 — Likelihood × impact matrix for the 71 threats, current ratings. Each cell lists the threats rated there and the cell's score.</figcaption>
+<figcaption>Figure 4 — Likelihood × impact matrix for the 73 threats, current ratings. Each cell lists the threats rated there and the cell's score.</figcaption>
 </figure>
 </div>
 
@@ -1615,6 +1619,75 @@ by *user* when the caller is signed in, so the address never entered the key. Th
 claim was measured on a limiter that could not observe the property. Section 23 of
 `security-review/proofs/RUNTIME.md` records the correction.
 
+## 6.22 A service nobody had read, and the mail it sends
+
+Ten waves of review produced `VULN-01`–`VULN-62` without once opening
+`mailing-service/src`. It was scanned as a container (`trivy`), as a dependency
+graph (OSV over NuGet) and as a build input (`trivy config`), and it appeared in
+the threat model only as a box on a data-flow diagram. Reading it took an hour and
+produced two findings, because two things were true at once: it has **no test
+project**, and its only interesting surface is a route the scanners never reached.
+
+### `POST /send` relayed mail for anyone who asked (VULN-63, T-72)
+
+```csharp
+app.MapPost("/send", async (EmailSendEvent request, EmailService emailService, ...) =>
+{
+    await emailService.SendEmailAsync(request.ToEmail, request.Subject, request.BodyHtml);
+```
+
+No credential, no address validation, and `8087:8080` published on every
+interface. Measured:
+
+```
+$ curl -X POST http://localhost:8087/send -d '{"to_email":"victim@elsewhere.example",
+    "subject":"Your account is locked","body_html":"<p>Click https://evil.example</p>"}'
+200 {"status":"sent","to":"victim@elsewhere.example"}
+$ curl http://127.0.0.1:8025/api/v2/messages   # Mailhog
+to: ['victim@elsewhere.example'] | subject: ['Your account is locked']
+```
+
+The recipient, subject and body are the caller's, and the mail leaves under
+`SendGrid:FromEmail` — the sender a municipality uses for real notifications. The
+test stack sets a live SendGrid key by default, so in that configuration it is an
+open relay from a trusted domain.
+
+The route now requires `Authorization: Bearer $MAILING_SEND_TOKEN` (fixed-time
+compare, unset means refuse), and the check sits inside the route *before* the
+send. `SendEmailAsync` gained the validation that both entry points needed — a
+bare addr-spec, no CR/LF in address or subject, bounded subject and body — because
+a display name would let a caller write `"Trusted <real@example.com>"` and have
+the client show the trusted name. Measured after the change: anonymous `401`,
+wrong token `401`, correct token `200`, display-name recipient `400`, CR/LF subject
+`400`, and Prometheus still scraping through the token gate.
+
+### The email body was built from unescaped event data (VULN-64, T-73)
+
+```csharp
+description = ticket.Title;                       // ticket-masala, citizen input
+<p><strong>Description:</strong> {description}</p>  // straight into the HTML body
+```
+
+`Ticket.CreateFromPortal` sets the title from the citizen's own description (first
+50 characters) and the contract mapper publishes it on `ticket.created`, so the
+injected value reached the template unaltered. The same system's Python composer
+in `agentic-service` calls `html.escape` on every field; the C# one escaped none —
+which is what makes this a defect and not a style choice. Every string parameter
+of every builder is now encoded (25 across 7 methods), checked by
+`bin/check-mail-template-escaping.py`. Measured through the broker, with a real
+event: a title of `<img src=x onerror=alert(1)>` was delivered as
+`&lt;img src=x onerror=alert(1)&gt;`.
+
+### What this says about the method
+
+Both findings sat in a service that (a) the automated scans classified as clean,
+(b) the threat model drew as a box, and (c) had no tests to fail. The lesson is
+narrower than "read everything": a service with a single route and no suite is
+*a blind spot by construction*, because every technique used in this review
+depends on either a scanner-visible surface or a test that can go red.
+`mailing-service` now has a test project (51 tests) and two checkers in `just sec`,
+so the next wave inherits a way to fail rather than a paragraph of confidence.
+
 # 7. Dependency management (SCA)
 
 | Source | Tool | Result (2026-12-12) |
@@ -1880,12 +1953,13 @@ risk, especially where an AI model can trigger actions: we fixed the worst of
 those (agent self-approval, unauthenticated agent and MCP endpoints, fail-open
 configuration) and confirmed the fixes with automated tests and DAST.
 
-What remains is not a list of fixes. Of 59 findings, 58 are closed and one — the
+What remains is not a list of fixes. Of 64 findings, 63 are closed and one — the
 leaked key — needs an owner decision (revoke, then rewrite history), not code. Of
-71 threats, 65 are fixed, 4 partial and 1 open, and the partials are the ones code
-cannot finish: an operator's DPA assertion (T-22), prompt injection, which cannot
-be shown impossible (T-07), a malware scanner deployed rather than written (T-40),
-and a session-lifetime trade-off (T-31).
+73 threats, 66 are fixed, 5 partial and 1 open, and the partials are the ones code
+cannot finish alone: an operator's DPA assertion (T-22), prompt injection, which
+cannot be shown impossible (T-07), a malware scanner deployed rather than written
+(T-40), a broker credential boundary rather than a route guard (T-72), and a
+session-lifetime trade-off (T-31).
 
 Everything we changed compiles and 468 tests pass, the stack runs, and the
 detection rules are exercised by a unit test that fails when a threshold moves.

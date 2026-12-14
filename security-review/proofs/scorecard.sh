@@ -1283,6 +1283,30 @@ else
   open VULN-62 Medium "forwarded headers may be trusted without a named proxy:${v62_bad}"
 fi
 
+# --- VULN-63: the direct-send endpoint relayed mail for anyone who asked (T-72) ---
+# Measured on the running stack: an anonymous POST to :8087/send answered
+# {"status":"sent","to":"victim@elsewhere.example"} and Mailhog received it. The
+# property is a credential check inside the route that runs before the send, plus a
+# compose file that refuses to start without the variable; the checker asserts both,
+# and the live proof is proofs/mail-relay-closed.txt.
+if python3 "$REPO/bin/check-mail-send-auth.py" >/dev/null 2>&1; then
+  closed VULN-63 High "POST /send requires a configured bearer token, checked before the send, and both compose files force the variable to be present (measured: anonymous 401, wrong token 401, correct token 200)"
+else
+  open VULN-63 High "the direct-send endpoint may relay mail without a credential: $(python3 "$REPO/bin/check-mail-send-auth.py" 2>&1 | sed -n '2,3p' | tr '\n' ';')"
+fi
+
+# --- VULN-64: transactional email HTML interpolated event data unescaped (T-73) ---
+# A citizen's ticket title reaches EmailTemplateService through the ticket.created
+# event and was concatenated into the body verbatim, so the description arrived as
+# markup in a mail sent from the service's own verified sender. The checker requires
+# every string parameter of every builder to be encoded in its own method body; the
+# Python composer in agentic-service always escaped, this one did not.
+if python3 "$REPO/bin/check-mail-template-escaping.py" >/dev/null 2>&1; then
+  closed VULN-64 Medium "every email-template string parameter is HTML-encoded before interpolation (25 parameters across 7 builders); measured end to end, a ticket title of <img src=x onerror=alert(1)> arrived as &lt;img ...&gt;"
+else
+  open VULN-64 Medium "a transactional email template interpolates an unescaped value: $(python3 "$REPO/bin/check-mail-template-escaping.py" 2>&1 | sed -n '2,3p' | tr '\n' ';')"
+fi
+
 printf '%s\n' "----------------------------------------------------------------------------"
 printf 'open=%d closed=%d skipped=%d\n' "$OPEN" "$CLOSED" "$SKIP"
 [ "$OPEN" -gt 0 ] && printf 'open ids: %s\n' "${OPEN_IDS[*]}"

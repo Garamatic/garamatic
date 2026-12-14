@@ -15,12 +15,13 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-14): 62 findings, **1 open, 61 closed**. VULN-01 is the
+Current state (2026-12-14): 64 findings, **1 open, 63 closed**. VULN-01 is the
 last one: it needs the key revoked in the provider console and the git history
 rewritten, both of which are the repository owner's call. `scorecard.sh`
-prints `open=1 closed=55` because VULN-02 and VULN-06 share one row; the ids do
-not, and `bin/check-findings-register.py` keeps that quirk from hiding a missing
-row.
+reports the same `open=1 closed=63`: its counters count ids rather than rows, and
+the one grouped row (`VULN-02\,06`) is expanded before counting.
+`bin/check-findings-register.py` holds the two documents to each other, so a
+missing row, a missing detail section or a drifted total fails `just sec`.
 
 **VULN-19 and VULN-20 were found by running the stack, not by reading it.** On
 2026-12-13 `docker compose up` was executed end to end for the first time; both
@@ -89,7 +90,10 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-59 | High | 7.1 | An upload was validated by its **name** and stored with the multipart `Content-Type` the caller chose — the same field `Preview` consults when deciding inline rendering — so a text payload named `photo.png` was accepted and the type a later sink trusts was attacker-controlled | 4 | CLOSED (no antivirus signature scan) |
 | VULN-60 | Medium | 5.3 | Sliding expiration renewed the staff cookie on every request, so an active session never ended and a stolen cookie stayed valid for as long as the holder kept using it: the 8 h `ExpireTimeSpan` was an idle timeout wearing a lifetime's name | 4 | CLOSED (`SameSite=Lax` and `Secure`-behind-tunnel remain, T-31) |
 | VULN-61 | Low | 3.1 | The staff cookie was `SameSite=Lax`, justified in the record by the mailed magic link — a link that issues the **portal** cookie. Nothing signs staff in from another site (no external provider is registered; the login is a same-site form POST), so the cookie was being sent on cross-site top-level navigations it never needs to serve | 4 | CLOSED (the deep-link cost is stated) |
-| VULN-62 | Medium | 6.5 | Both forwarded-header trust lists were cleared, and the code comment said that made `X-Forwarded-For` inert. Measured, an empty list makes the middleware trust **every** peer, so a caller chose the client address that all partitioned rate limiters key on — the brute-force and flood budgets could be evaded by adding a header | 4 | CLOSED |
+| VULN-62 | Medium | 6.5 | Both forwarded-header trust lists were cleared, and the code comment said that made `X-Forwarded-For` inert. Measured, an empty list makes the middleware trust **every** peer, so a caller chose the client address that all partitioned rate limiters key on — the brute-force and flood budgets could be evaded by adding a header | 4 | CLOSED || VULN-63 | High | 8.2 | `POST /send` on mailing-service mailed **any recipient, subject and body** with no credential, from the service's configured sender, published on `0.0.0.0:8087` — an open relay on the demo's mail path | 1, 4 | CLOSED |
+| VULN-63 | High | 8.2 | `POST /send` on mailing-service mailed **any recipient, subject and body** with no credential, from the service's configured sender, published on `0.0.0.0:8087` — an open relay on the demo's mail path | 1, 4 | CLOSED |
+| VULN-64 | Medium | 5.4 | Transactional email HTML was built by interpolating broker event data raw: a citizen's ticket title arrived as markup in a mail sent under the service's own verified sender. The Python composer in agentic-service escaped; the C# one did not | 3, 4 | CLOSED |
+
 
 ---
 
@@ -2620,3 +2624,95 @@ that could not observe the property it was cited for. Section 23 of
 while the permissive default was restored, because I asserted the presence of
 `ForwardedHeaders.None` anywhere in the file. It now slices the empty-list branch,
 and both mutations fail.
+
+## VULN-63 — An open mail relay on a published port (T-72)
+
+**Found** by reading `mailing-service/src/MailingService/Program.cs` after the template
+question, in a service the review had only ever scanned as a container and a dependency
+graph. Routes:
+
+```csharp
+app.MapPost("/send", async (EmailSendEvent request, EmailService emailService, ...) =>
+{
+    await emailService.SendEmailAsync(request.ToEmail, request.Subject, request.BodyHtml);
+    ...
+});
+```
+
+No `[Authorize]`, no key, no address validation — and `demo/docker-compose.yml` publishes
+`8087:8080` on every interface. Measured against the running stack:
+
+```
+anonymous   -> 200 {"status":"sent","to":"victim@elsewhere.example"}
+Mailhog     -> To: victim@elsewhere.example  Subject: Your account is locked
+```
+
+The recipient, the subject and the HTML are all caller-chosen, and the mail leaves under
+this service's configured `SendGrid:FromEmail` — the same verified sender a municipality
+uses for real notifications. With a SendGrid key present, which
+`integration-tests/docker/docker-compose.test.yml` sets by default, that is an open relay
+from a trusted domain: phishing and spam credited to the organisation, and account
+suspension from the provider.
+
+### Fixed
+
+- `POST /send` requires `Authorization: Bearer $MAILING_SEND_TOKEN`, compared fixed-time
+  against the environment variable. Unset means refuse, never "serve everyone".
+- The check sits **inside** the route and **before** the send, so the property is the
+  ordering and not the presence of a line.
+- The route now logs who asked for what, returns `400` for a rejected message and `502` for
+  a failed send, instead of answering `202 queued` after catching an exception.
+- `MAILING_SEND_TOKEN` is generated by `make secrets`, required by `:?` in both compose
+  files, and presented by the integration test that uses the endpoint.
+- The `/metrics` guard was refactored onto the same `SharedToken` helper, which tightened
+  it: the scheme is now required, so the token cannot arrive under another scheme.
+
+**Verify** `bin/check-mail-send-auth.py` asserts the guard is inside the route, runs before
+the send, and that both compose files make the variable mandatory; it is called by `just sec`
+and by scorecard row `VULN-63`. Measured live: anonymous `401`, wrong token `401`, correct
+token `200`, and `/metrics` `401`/`200` with the scrape still `up` in Prometheus.
+`mailing-service/tests/MailingService.Tests` covers the token helper, including the unset
+and empty cases.
+
+## VULN-64 — Email HTML built from unescaped event data (T-73)
+
+**Found** on the same read. `EmailTemplateService` builds all seven templates with string
+interpolation, and the values arrive from broker events:
+
+```csharp
+description = ticket.Title;                                   // ticket-masala, from citizen input
+...
+<p><strong>Description:</strong> {description}</p>             // into the HTML body
+```
+
+For a portal submission `Ticket.CreateFromPortal` sets the title from the citizen's own
+description (first 50 characters), and
+`DomainEvents/DomainEventContractMapper` publishes it as `description` on
+`ticket.created`. So a description of `<img src=x onerror=alert(1)>` — or a 41-character
+`<a href="https://evil.example">ICI</a>` — became markup in a notification sent from the
+service's verified sender. The same system's Python composer in `agentic-service` calls
+`html.escape` on every field; the C# path never did, which is the asymmetry that makes
+this a defect rather than a design choice.
+
+### Fixed
+
+Every string parameter of every builder is HTML-encoded with
+`HtmlEncoder.Default.Encode` before it reaches the template. Date, decimal and integer
+parameters are untouched.
+
+**Verify** `bin/check-mail-template-escaping.py` parses the file and requires an encoding
+binding for each string parameter of each builder — 25 parameters across 7 methods — so a
+new template with a raw value fails the check. Measured end to end through the broker: a
+`ticket.created` event carrying `<img src=x onerror=alert(1)>` produced a delivered mail
+whose body reads `Description: &lt;img src=x onerror=alert(1)&gt;`.
+
+**Also true, and worth stating:** this service had **no test project at all** before this
+change. That is why both defects survived ten waves of review: they live in a worker with
+no HTTP surface the scanners reached and no suite to fail. `MailingService.Tests` now
+exists (51 tests, three mutations proving each guard).
+
+**Residual** — recorded, not closed: `email.send` still carries recipient, subject and body
+across the broker with only the broker's shared credentials as the gate, so any publisher
+holding them can mail an arbitrary address without touching `POST /send`. Per-service
+broker accounts would make that a real boundary; T-72 stays **Partial** for it.
+

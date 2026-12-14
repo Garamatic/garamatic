@@ -79,6 +79,9 @@ services:
       - SendGrid__ApiKey=${SENDGRID_API_KEY:-SG.test-key}
       - SendGrid__FromEmail=${SENDGRID_FROM_EMAIL:-test@garamatic.io}
       - SendGrid__FromName=${SENDGRID_FROM_NAME:-Garamatic Test}
+      # Unlike the demo stack this one sets a SendGrid key, so POST /send really
+      # would relay mail: it stays credential-gated here too.
+      - MAILING_SEND_TOKEN=${MAILING_SEND_TOKEN:?MAILING_SEND_TOKEN must be set (run 'make secrets')}
     networks:
       - garamatic_test_net
     depends_on:
@@ -235,6 +238,7 @@ services:
       - RABBITMQ_USER=${RABBITMQ_USER:?RABBITMQ_USER must be set (run 'make secrets')}
       - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set (run 'make secrets')}
       - MAILHOG_URL=http://mailhog:8025
+      - MAILING_SEND_TOKEN=${MAILING_SEND_TOKEN:?MAILING_SEND_TOKEN must be set (run 'make secrets')}
       - TEST_RECEIVER_URL=http://test-receiver:8080
       - SHOWCASE_URL=http://showcase:80
       - TEST_RESULTS_DIR=/test-results

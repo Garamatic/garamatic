@@ -24,6 +24,8 @@ sec:
     python3 bin/check-findings-register.py
     python3 bin/check-threat-model.py
     python3 bin/pin-images.py --check
+    python3 bin/check-mail-template-escaping.py
+    python3 bin/check-mail-send-auth.py
     bash bin/check-alert-rules.sh
     bash bin/secret-scan.sh
     bash bin/secret-scan.sh history

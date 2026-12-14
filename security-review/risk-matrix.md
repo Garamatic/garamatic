@@ -19,7 +19,7 @@ Medium / High / Critical. Bands: **1-3 Low**, **4-6 Medium**, **8-9 High**,
 Three ratings per threat: **inherent** (no controls), **current** (the
 controls verified in the code today), **target** (after the recommendations).
 
-Current distribution: Low 50, Medium 18, High 2.
+Current distribution: Low 51, Medium 19, High 2.
 
 | ID | STRIDE | Threat | Finding | Status | Inherent | Current | Target |
 |---|---|---|---|---|---|---|---|
@@ -43,6 +43,7 @@ Current distribution: Low 50, Medium 18, High 2.
 | T-42 | E | Missing role checks; anonymous SeedController | claim check T13, VULN-11, VULN-31 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-51 | S,I | Odoo master password at image default: unauthenticated dump | VULN-28 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
 | T-54 | S,E | Anonymous full CRUD on /api/v1/work-containers | VULN-31 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
+| T-72 | S,E | Unauthenticated /send relayed mail from the service's own sender | VULN-63 | Partial | 4x4=16 | 1x4=4 Medium | 1x4=4 |
 | T-01 | S | Citizen identity is any typed email | VULN-04 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
 | T-02 | S | Static gatekeeper key in public nginx image | VULN-05 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
 | T-06 | S | Approver identity from client-supplied header | DAST D-15, VULN-52 | Fixed | 2x3=6 | 1x3=3 Low | 1x3=3 |
@@ -58,6 +59,7 @@ Current distribution: Low 50, Medium 18, High 2.
 | T-48 | T,E | Container base images ship fixable advisories | VULN-25 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-49 | T,E | Python lockfile carried 97 advisories, never audited | VULN-26 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-71 | S,E | Empty forwarded-header trust list trusted every peer | VULN-62 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
+| T-73 | T,I | Email HTML interpolated broker event data unescaped | VULN-64 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-05 | S,R | Forged email From: creates a ticket as someone else | new, VULN-55 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-15 | R,T | X-Request-ID echoed into logs unvalidated | DAST-05 | Fixed | 2x2=4 | 1x2=2 Low | 1x2=2 |
 | T-19 | I | Wildcard CORS; public /metrics and /docs; no headers | VULN-08, VULN-15, VULN-29, DAST-01..06 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |

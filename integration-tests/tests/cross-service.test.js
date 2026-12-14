@@ -112,15 +112,26 @@ async function main() {
         subject: 'Integration Test Email'
       });
 
+      // POST /send relays mail to any address, so it demands a credential.
+      const sendToken = process.env.MAILING_SEND_TOKEN;
+      if (!sendToken) {
+        runner.skip('Email queuing (MAILING_SEND_TOKEN not set; /send refuses anonymous callers)');
+        return;
+      }
+
       let response;
       try {
         response = await fetchWithTimeout(`${SERVICES.mailing}/send`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${sendToken}`
+          },
           body: JSON.stringify(emailEvent)
         }, 10000);
       } catch {
         runner.skip('Email queuing (mailing service may not be configured)');
+        return;
       }
 
       runner.assertTrue(response.status === 200 || response.status === 202, 'Should queue email');

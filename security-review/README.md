@@ -104,7 +104,8 @@ team where the existing practice is already right.
 | ~~`trivy` / `syft` / `nuclei` unavailable~~ — closed: all three run from `nixpkgs` | Image-layer CVEs, SBOMs and Dockerfile misconfiguration are now measured (`just sca-images`, `just sca-iac`); `nuclei` was run over the live stack and found T-51 (Odoo). ZAP runs from its container image with the Automation Framework, and the **active** scan has now been run against both targets (0 High; injection rules clean, authenticated surface not reached — see `dast/active-scan.md`) |
 | `trivy config` does not detect docker-compose files (measured: only Dockerfile targets appear in its JSON) | Compose-level properties — published management ports, default credentials, network tiers — are asserted by `proofs/scorecard.sh` (VULN-07, VULN-14) instead |
 | Odoo 17 core not audited | ERP-side exposure assessed via our integration code and published ports only |
-| `mailing-service` submodule checked out **detached** at `41e4498` (not a branch tip) | Version drift risk; confirm intended revision |
+| `email.send` over the broker is not authenticated by content: recipient, subject and body cross the exchange with only shared broker credentials as the gate | Per-service broker accounts would make it a boundary; T-72 stays Partial |
+| Real mail-client rendering of the now-escaped values was not observed (Mailhog only) | The encoding is asserted and the delivered MIME body was read; Outlook/Gmail behaviour is out of reach here |
 | 1 semgrep parse error in `ticket-masala` | Some C# files may be partially analysed |
 | ~~No `dotnet build`~~ — closed: the .NET 10 SDK was installed | The solution builds with 0 errors and 449 tests pass; `dotnet list package --vulnerable` reports one transitive advisory (AngleSharp 0.17.1) |
 | `make up` never run end to end | The required-variable behaviour, the Odoo password rotation, the three network tiers and the magic-link round trip are verified structurally and by unit tests, not at runtime |
@@ -119,7 +120,10 @@ deterministic check.
 |---|---|---|
 | `proofs/test_vuln_02_06_auth.py` | In-process pytest proofs: `/agent/*` auth bypass (VULN-02) and fail-open config (VULN-06). No network, no LLM spend | 7 passed — the bypass reproduces |
 | `proofs/vuln_03_bundle_secret.sh` | Builds the portal with a **canary** and shows it inlined in `dist/assets/*.js` (VULN-03) | canary found in `index-DpKArOUO.js` |
-| `proofs/scorecard.sh` | One OPEN/CLOSED row per register entry, 1:1 with VULN ids | baseline `open=17`; now `open=1 closed=61` (VULN-01 owner-blocked) |
+| `proofs/scorecard.sh` | One OPEN/CLOSED row per register entry, 1:1 with VULN ids | baseline `open=17`; now `open=1 closed=63` across 64 findings (VULN-01 owner-blocked) |
+| `proofs/mail-relay-closed.txt` | VULN-63/64 measured on the rebuilt container: anonymous `/send` accepted before, 401/401/200/400/400 after, plus the escaped body a real `ticket.created` produced | 5 cells + broker round trip |
+| `mailing-service/tests/MailingService.Tests` | The service's **first** test project (51 tests): token helper, address/subject validation, and every template parameter's escaping | 51 passed; three mutations each flip |
+| `bin/check-mail-send-auth.py`, `bin/check-mail-template-escaping.py` | Structural gates in `just sec`: the `/send` guard must sit before the send and both compose files must require the variable; every string parameter of every email builder must be encoded | both clean; four mutations flip |
 | `proofs/RESULTS.md` | Verbatim captured output + reproduce commands + what the proofs do *not* show | — |
 | `proofs/RUNTIME.md` | End-to-end runs of the real stack (2026-12-13): the defects only running could find, the citizen flow proven over HTTP, segmentation with a passing control, and the documented `make up` path executed once | 26 containers up, none unhealthy; seeder `Failed: 0`; eight Prometheus targets `up` |
 | `proofs/amqp-credential-check.py` | Structural check: every compose service that declares `RabbitMQ__HostName` must also declare a user and password | clean; mutation-tested |

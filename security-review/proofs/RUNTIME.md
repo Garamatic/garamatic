@@ -1411,3 +1411,48 @@ so it never carries `Secure`), the second started two app instances concurrently
 and reported the wrong one, and the third used a relative DLL path after changing
 directory so the app never started (`http=000`). Each failure looked like a
 verdict until the raw cookie line was printed.
+
+## 24. The mail path: an open relay and an unescaped body (VULN-63, VULN-64)
+
+Measured on the rebuilt `garamatic_demo_mailing`, 2026-12-14. Full transcript:
+`mail-relay-closed.txt`.
+
+**Before.** `POST /send` with no credential, on a port published to every
+interface:
+
+```
+anonymous -> 200 {"status":"sent","to":"victim@elsewhere.example"}
+Mailhog   -> to: ['victim@elsewhere.example'] | subject: ['Your account is locked']
+```
+
+The message was dispatched, not merely accepted, and it left under the sender this
+service is configured with.
+
+**After.** Five cells, all on the same container:
+
+```
+anonymous         -> 401
+wrong token       -> 401
+correct token     -> 200
+display-name rcpt -> 400 "not a plain email address"
+crlf subject      -> 400 "contains a control character"
+metrics/health    -> 401 / 200, Prometheus still reports the target up
+```
+
+**The template fix, through the broker.** A `ticket.created` event carrying
+`<img src=x onerror=alert(1)>` was consumed (`Event received: ticket.created`) and
+delivered as `&lt;img src=x onerror=alert(1)&gt;`; a ticket the running demo created
+with the same description produced the same escaped line.
+
+**Two corrections this wave forced on me.** The first template test asserted
+`DoesNotContain("onerror=")` — the escaped text legitimately still contains that
+substring, so the assertion described the payload instead of the property; the
+checker now requires a tag opener to be absent. And the token helper accepted a
+bare `Authorization: <token>` because it stripped the scheme only when present;
+requiring `Bearer` made the check stricter, which the unset-variable test had
+already been asserting by accident.
+
+**Not shown.** No SendGrid key, so delivery was proven into Mailhog; the tunnel was
+not started, so external reachability of `8087` is unproven; `email.send` over the
+broker still carries caller-chosen recipient/subject/body behind shared broker
+credentials — T-72 stays Partial for that.
