@@ -2077,6 +2077,11 @@ ok: 4 historical hit(s), all the two dead demo literals VULN-01 removes
 ok: canary planted in a throwaway repo is reported
 ```
 
+The commit count in the range scan is the length of the branch at the moment of the
+capture and grows with every commit; the property it measures is that whatever the
+range contains is clean. The four historical hits are the two dead demo literals
+`VULN-01` is already open about, and the self-test proves the scan can still fail.
+
 The agent delegation end-to-end proof (`security-review/proofs/agent_delegation_e2e.sh`) last ran
 `pass=21 fail=0` on 2026-12-13 against the rebuilt container; it needs the running
 stack, so it is not part of the offline gate above.
