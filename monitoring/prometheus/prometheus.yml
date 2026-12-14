@@ -2,6 +2,17 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+# Detection rules (VULN-58 / T-70). Without this line Prometheus loads no rules
+# at all and every alert expression in alerts.yml would be inert text — the same
+# defect class as a rate limiter registered before routing.
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+# Delivery is deliberately not configured here. Prometheus evaluates the rules
+# and exposes them (`/api/v1/rules`, `/api/v1/alerts`, the ALERTS metric), so the
+# detection is real and testable; reaching a *human* needs an Alertmanager with a
+# receiver, which is a deployment decision (see security-review VULN-58 residual).
+
 scrape_configs:
   - job_name: 'prometheus'
     static_configs:

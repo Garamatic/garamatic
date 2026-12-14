@@ -1,0 +1,129 @@
+# Garamatic detection rules (VULN-58 / T-70).
+#
+# The review listed "no alert rules — nobody is told when something happens" as a
+# weakness and left it as advice. Dashboards help someone who is already looking;
+# these rules are the part that is supposed to notice.
+#
+# Every expression below was written against metric names *observed* in this
+# deployment, not assumed from a library's documentation:
+#
+#   up{job=...}                                      prometheus itself
+#   microsoft_aspnetcore_hosting_http_server_request_duration_count
+#       labels: http_response_status_code, http_route, error_type, job
+#   microsoft_aspnetcore_identity_aspnetcore_identity_sign_in_check_password_attempts
+#       labels: aspnetcore_identity_sign_in_result
+#   microsoft_aspnetcore_ratelimiting_aspnetcore_rate_limiting_requests
+#
+# `alerts.test.yml` is a promtool unit test: it feeds synthetic series through
+# these expressions and asserts each one fires, and stays quiet below threshold.
+# A rule nobody can trigger is decoration, so the test is part of the gate.
+
+groups:
+  - name: garamatic-availability
+    interval: 30s
+    rules:
+      - alert: GaramaticTargetDown
+        expr: up == 0
+        for: 2m
+        labels:
+          severity: critical
+          category: availability
+        annotations:
+          summary: "Scrape target {{ $labels.job }} has been down for 2 minutes"
+          description: "{{ $labels.instance }} is not answering {{ $labels.job }} health probes; check the container and its log before assuming the dashboard is right."
+          runbook: "docker compose -f demo/docker-compose.yml ps; docker logs <container> --tail 50"
+
+      - alert: GaramaticServerErrorRate
+        # 5xx share of all handled requests, per job. A ratio rather than a count:
+        # a quiet service returning three errors is a different thing from a busy
+        # one returning three thousand.
+        expr: |
+          (
+            sum by (job) (
+              rate(microsoft_aspnetcore_hosting_http_server_request_duration_count{http_response_status_code=~"5.."}[5m])
+            )
+            /
+            sum by (job) (
+              rate(microsoft_aspnetcore_hosting_http_server_request_duration_count[5m])
+            )
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          category: availability
+        annotations:
+          summary: "{{ $labels.job }} answers more than 5% of requests with 5xx"
+          description: "Sustained server errors on {{ $labels.job }}. The route and error_type labels on the underlying metric name the failing handler."
+
+      - alert: GaramaticMetricsMissing
+        # The instrumentation disappearing is a silent blindness: every other rule
+        # in this file stops being able to fire, and nothing says so.
+        expr: absent(microsoft_aspnetcore_hosting_total_requests)
+        for: 10m
+        labels:
+          severity: critical
+          category: detection
+        annotations:
+          summary: "No ASP.NET request metrics are being scraped at all"
+          description: "Every service-level rule in this group is blind while this is firing. Check the OTLP exporter configuration and the scrape credentials (METRICS_TOKEN)."
+
+  - name: garamatic-security
+    interval: 30s
+    rules:
+      - alert: AuthenticationFailureSpike
+        # 401s per job. The .NET exporter carries no client-address label, so this
+        # is aggregated rather than per-source: enough to notice credential
+        # guessing, not enough to attribute it. Stated in the register.
+        expr: |
+          sum by (job) (
+            increase(microsoft_aspnetcore_hosting_http_server_request_duration_count{http_response_status_code="401"}[5m])
+          ) > 20
+        labels:
+          severity: warning
+          category: authentication
+        annotations:
+          summary: "More than 20 authentication failures on {{ $labels.job }} in 5 minutes"
+          description: "Either credential guessing or a broken client. The login rate limiter bounds the damage; this tells someone it is happening."
+
+      - alert: LoginFailureSpike
+        # Attempts minus successes, so it does not depend on the spelling of the
+        # failure label — only on the success one, which was observed.
+        expr: |
+          (
+            sum(increase(microsoft_aspnetcore_identity_aspnetcore_identity_sign_in_check_password_attempts[15m]))
+            -
+            sum(increase(microsoft_aspnetcore_identity_aspnetcore_identity_sign_in_check_password_attempts{aspnetcore_identity_sign_in_result="success"}[15m]))
+          ) > 5
+        labels:
+          severity: warning
+          category: authentication
+        annotations:
+          summary: "More than 5 failed password checks in 15 minutes"
+          description: "Identity lockout (5 attempts, VULN-47) and the partitioned login limiter (VULN-51) are the controls; this is the signal that they are being exercised."
+
+      - alert: AuthorizationDenialSpike
+        expr: |
+          sum by (job) (
+            increase(microsoft_aspnetcore_hosting_http_server_request_duration_count{http_response_status_code="403"}[5m])
+          ) > 20
+        labels:
+          severity: warning
+          category: authorization
+        annotations:
+          summary: "More than 20 authorization denials on {{ $labels.job }} in 5 minutes"
+          description: "A signed-in caller is repeatedly asking for something they may not have. The http_route label names the endpoint."
+
+      - alert: RateLimitSaturation
+        # 429s are the limiter doing its job; a sustained rate means legitimate
+        # callers are being refused, which is an availability problem wearing a
+        # security control's clothes.
+        expr: |
+          sum by (job) (
+            increase(microsoft_aspnetcore_hosting_http_server_request_duration_count{http_response_status_code="429"}[5m])
+          ) > 50
+        labels:
+          severity: warning
+          category: availability
+        annotations:
+          summary: "Rate limiter is refusing more than 50 requests per 5 minutes on {{ $labels.job }}"
+          description: "Check whether this is a flood (VULN-54/VULN-55) or a budget set too low for real traffic — the partition key is the connection address unless ForwardedHeaders:KnownProxies names a proxy."

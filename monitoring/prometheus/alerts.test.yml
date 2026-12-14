@@ -1,0 +1,170 @@
+# promtool unit tests for alerts.yml (VULN-58).
+#
+# Run: promtool test rules alerts.test.yml
+#
+# Two kinds of case, both necessary:
+#   fires   — the expression is not decoration: feed the shape it is written for
+#             and it must produce the alert.
+#   quiet   — the same shape below the threshold must produce *nothing*, so a rule
+#             like `up < 1` that fires constantly cannot pass.
+
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  # ── a target that stops answering ─────────────────────────────────────────
+  - interval: 1m
+    input_series:
+      - series: 'up{job="ticket-masala",instance="ticket-masala:8080"}'
+        values: '0x12'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: GaramaticTargetDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: availability
+              job: ticket-masala
+              instance: ticket-masala:8080
+            exp_annotations:
+              summary: "Scrape target ticket-masala has been down for 2 minutes"
+              description: "ticket-masala:8080 is not answering ticket-masala health probes; check the container and its log before assuming the dashboard is right."
+              runbook: "docker compose -f demo/docker-compose.yml ps; docker logs <container> --tail 50"
+
+  # ── a target that is up must not alert ────────────────────────────────────
+  - interval: 1m
+    input_series:
+      - series: 'up{job="ticket-masala",instance="ticket-masala:8080"}'
+        values: '1x12'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: GaramaticTargetDown
+        exp_alerts: []
+
+  # ── sustained 5xx: 10 of every 100 handled requests ──────────────────────
+  - interval: 1m
+    input_series:
+      - series: 'microsoft_aspnetcore_hosting_http_server_request_duration_count{job="ticket-masala",instance="ticket-masala:8080",http_response_status_code="200"}'
+        values: '0+90x12'
+      - series: 'microsoft_aspnetcore_hosting_http_server_request_duration_count{job="ticket-masala",instance="ticket-masala:8080",http_response_status_code="500",http_route="api/v1/work-containers",error_type="System.ArgumentException"}'
+        values: '0+10x12'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: GaramaticServerErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              category: availability
+              job: ticket-masala
+            exp_annotations:
+              summary: "ticket-masala answers more than 5% of requests with 5xx"
+              description: "Sustained server errors on ticket-masala. The route and error_type labels on the underlying metric name the failing handler."
+
+  # ── 1 error in 100 is noise, not an incident ─────────────────────────────
+  - interval: 1m
+    input_series:
+      - series: 'microsoft_aspnetcore_hosting_http_server_request_duration_count{job="ticket-masala",instance="ticket-masala:8080",http_response_status_code="200"}'
+        values: '0+99x12'
+      - series: 'microsoft_aspnetcore_hosting_http_server_request_duration_count{job="ticket-masala",instance="ticket-masala:8080",http_response_status_code="500",http_route="api/v1/work-containers",error_type="System.ArgumentException"}'
+        values: '0+1x12'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: GaramaticServerErrorRate
+        exp_alerts: []
+
+  # ── instrumentation gone: every other rule is blind ──────────────────────
+  - interval: 1m
+    input_series:
+      - series: 'up{job="prometheus",instance="localhost:9090"}'
+        values: '1x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: GaramaticMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: detection
+            exp_annotations:
+              summary: "No ASP.NET request metrics are being scraped at all"
+              description: "Every service-level rule in this group is blind while this is firing. Check the OTLP exporter configuration and the scrape credentials (METRICS_TOKEN)."
+
+  # ── credential guessing: 60 unauthenticated requests in 5 minutes ────────
+  - interval: 1m
+    input_series:
+      - series: 'microsoft_aspnetcore_hosting_http_server_request_duration_count{job="ticket-masala",instance="ticket-masala:8080",http_response_status_code="401"}'
+        values: '0+12x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: AuthenticationFailureSpike
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              category: authentication
+              job: ticket-masala
+            exp_annotations:
+              summary: "More than 20 authentication failures on ticket-masala in 5 minutes"
+              description: "Either credential guessing or a broken client. The login rate limiter bounds the damage; this tells someone it is happening."
+
+  # ── three 401s is a mistyped key, not an attack ──────────────────────────
+  - interval: 1m
+    input_series:
+      - series: 'microsoft_aspnetcore_hosting_http_server_request_duration_count{job="ticket-masala",instance="ticket-masala:8080",http_response_status_code="401"}'
+        values: '0+1x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: AuthenticationFailureSpike
+        exp_alerts: []
+
+  # ── failed password checks: 30 attempts, 15 successes ───────────────────
+  - interval: 1m
+    input_series:
+      - series: 'microsoft_aspnetcore_identity_aspnetcore_identity_sign_in_check_password_attempts{job="ticket-masala",instance="ticket-masala:8080",aspnetcore_identity_sign_in_result="success"}'
+        values: '0+1x20'
+      - series: 'microsoft_aspnetcore_identity_aspnetcore_identity_sign_in_check_password_attempts{job="ticket-masala",instance="ticket-masala:8080",aspnetcore_identity_sign_in_result="failure"}'
+        values: '0+2x20'
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: LoginFailureSpike
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              category: authentication
+            exp_annotations:
+              summary: "More than 5 failed password checks in 15 minutes"
+              description: "Identity lockout (5 attempts, VULN-47) and the partitioned login limiter (VULN-51) are the controls; this is the signal that they are being exercised."
+
+  # ── role probing: 403s on a protected route ─────────────────────────────
+  - interval: 1m
+    input_series:
+      - series: 'microsoft_aspnetcore_hosting_http_server_request_duration_count{job="ticket-masala",instance="ticket-masala:8080",http_response_status_code="403",http_route="api/v1/work-containers"}'
+        values: '0+50x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: AuthorizationDenialSpike
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              category: authorization
+              job: ticket-masala
+            exp_annotations:
+              summary: "More than 20 authorization denials on ticket-masala in 5 minutes"
+              description: "A signed-in caller is repeatedly asking for something they may not have. The http_route label names the endpoint."
+
+  # ── a flood the limiter is absorbing ────────────────────────────────────
+  - interval: 1m
+    input_series:
+      - series: 'microsoft_aspnetcore_hosting_http_server_request_duration_count{job="ticket-masala",instance="ticket-masala:8080",http_response_status_code="429"}'
+        values: '0+100x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: RateLimitSaturation
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              category: availability
+              job: ticket-masala
+            exp_annotations:
+              summary: "Rate limiter is refusing more than 50 requests per 5 minutes on ticket-masala"
+              description: "Check whether this is a flood (VULN-54/VULN-55) or a budget set too low for real traffic — the partition key is the connection address unless ForwardedHeaders:KnownProxies names a proxy."

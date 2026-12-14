@@ -24,6 +24,7 @@ sec:
     python3 bin/check-findings-register.py
     python3 bin/check-threat-model.py
     python3 bin/pin-images.py --check
+    bash bin/check-alert-rules.sh
     bash bin/secret-scan.sh
     bash bin/secret-scan.sh history
     bash bin/secret-scan.sh --selftest
@@ -47,6 +48,12 @@ pin-images:
 
 pin-images-check:
     python3 bin/pin-images.py --check
+
+# T-70/VULN-58: the detection rules must parse *and* each must fire on the traffic
+# shape it is written for. `promtool test rules` answers the second question; a
+# rule that only parses is a paragraph with syntax.
+sec-alerts:
+    bash bin/check-alert-rules.sh
 
 # T-38/VULN-57: checks the live stack's pages against the nonce policy — every
 # data-csp-* action resolves, every inline block carries the nonce, each parses.
