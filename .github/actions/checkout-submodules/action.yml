@@ -35,7 +35,13 @@ runs:
         set -uo pipefail
         if [ -n "${SUBMODULE_TOKEN}" ]; then
           # x-access-token is the username GitHub expects for a token in a URL.
-          git config --global url."https://x-access-token:${SUBMODULE_TOKEN}@github.com/".insteadOf "git@github.com:"
+          # Both source forms are rewritten: `.gitmodules` uses HTTPS now, but a
+          # clone made before that change still carries SSH URLs, and a rewrite
+          # that only covers one of them silently leaves the other anonymous —
+          # which is exactly how the token sat unused while the job failed with
+          # "could not read Username".
+          git config --global url."https://x-access-token:${SUBMODULE_TOKEN}@github.com/".insteadOf "https://github.com/"
+          git config --global --add url."https://x-access-token:${SUBMODULE_TOKEN}@github.com/".insteadOf "git@github.com:"
         else
           git config --global url."https://github.com/".insteadOf "git@github.com:"
         fi
