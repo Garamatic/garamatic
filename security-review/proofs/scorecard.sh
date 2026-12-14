@@ -127,6 +127,27 @@ else
 fi
 
 
+# --- VULN-78: a domain refusal was answered 500 / HTML (T-87) ------------------
+# Three defects in one response: `DomainException` had no arm in the mapping, the
+# mapping itself was dead (the pipeline re-executes /Home/Error, a page that knew
+# three types and always returned HTML), and both logged a client mistake at Error.
+if python3 "$REPO/bin/check-integration-contract.py" --id VULN-78 >/dev/null 2>&1; then
+  closed VULN-78 Medium "one mapping table used by the page that actually runs: a refused transition is 409 JSON, a rule violation 422, an unmapped fault stays 500 with no internals, and client errors log at Warning"
+else
+  open VULN-78 Medium "a domain refusal is still reported as a server fault: $(python3 "$REPO/bin/check-integration-contract.py" --id VULN-78 2>&1 | head -1 | cut -c1-160)"
+fi
+
+# --- VULN-79: the second upstream-error branch answered 502 for everything (T-88)
+# The UpstreamError branch translated the upstream status; the raw HTTPStatusError
+# branch did not, and `queue_invoice` reaches the ticket API through it — so an
+# invoice for a missing ticket was a gateway fault and a retry policy would retry
+# it forever.
+if python3 "$REPO/bin/check-integration-contract.py" --id VULN-79 >/dev/null 2>&1; then
+  closed VULN-79 Low "both upstream-error branches translate through one mapper; measured: an invoice for an unknown ticket answers 404, and the mutation that restores the blanket 502 fails the suite"
+else
+  open VULN-79 Low "an upstream status is still discarded: $(python3 "$REPO/bin/check-integration-contract.py" --id VULN-79 2>&1 | head -1 | cut -c1-160)"
+fi
+
 printf '%s\n' "----------------------------------------------------------------------------"
 
 # ── VULN-01: API key in ticket-masala history ────────────────────────────────
@@ -1433,13 +1454,28 @@ else
   open VULN-75 Medium "the integration harness still cannot start: $(python3 "$REPO/bin/check-integration-harness.py" 2>&1 | head -1 | cut -c1-160)"
 fi
 
-# --- VULN-76: the suite's assertions drifted from the hardened services (T-84) -
-# With the harness finally running, 13 of 125 assertions fail — every one a
-# premise changed by a security fix (the shared API key no longer reads tickets
-# after VULN-50) or an endpoint whose response moved. Deliberately OPEN: it closes
-# when the suite is updated to the current behaviour, not by editing the
-# assertion. The failing names are listed in findings-register.md.
-open VULN-76 Medium "13 of 125 integration assertions still encode pre-hardening behaviour (measured 2026-12-14: 112 passed, 13 failed, 6 of 10 suites green)"
+# --- VULN-76: the suite spoke a retired auth model and tested stale images (T-84)
+# The row asserts the properties that made the gate blind, not the pass count: the
+# harness presents the key *and* a delegated identity, the issuer can verify the
+# token, the agentic service is configured to accept anything at all, and `make
+# test` builds the services it tests instead of reusing whatever image was cached.
+if python3 "$REPO/bin/check-integration-contract.py" --id VULN-76 >/dev/null 2>&1; then
+  closed VULN-76 Medium "the suite presents a delegated identity the issuer can verify and builds the stack it tests; measured 2026-12-14: make test exit 0, 10 of 10 suites green, 0 failing assertions"
+else
+  open VULN-76 Medium "the integration gate cannot observe the hardened contract: $(python3 "$REPO/bin/check-integration-contract.py" --id VULN-76 2>&1 | head -1 | cut -c1-160)"
+fi
+
+# --- VULN-77: the agent's REST routes shed the caller's identity (T-86) ---------
+# AI-03 bound the delegation token on the chat, thread and approval handlers only.
+# Every other route that reaches ticket-masala forwarded nothing, so the ticket API
+# answered as a bare `Service` and refused with 403 — the endpoint was dead for the
+# staff member it serves. The row slices each handler body and requires the binding
+# statement, so a comment cannot satisfy it.
+if python3 "$REPO/bin/check-integration-contract.py" --id VULN-77 >/dev/null 2>&1; then
+  closed VULN-77 Medium "the caller's delegation token is bound once, in a request-scoped middleware every route inherits, and cleared after the request; measured live: /tickets and /customers/{email}/context 200 with a token, 502 key-only"
+else
+  open VULN-77 Medium "an agent REST route still reaches the ticket API without the caller: $(python3 "$REPO/bin/check-integration-contract.py" --id VULN-77 2>&1 | head -1 | cut -c1-160)"
+fi
 
 printf '%s\n' "----------------------------------------------------------------------------"
 printf 'open=%d closed=%d skipped=%d\n' "$OPEN" "$CLOSED" "$SKIP"

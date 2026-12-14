@@ -15,10 +15,10 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-14): 76 findings, **2 open, 74 closed**. VULN-01 is the
+Current state (2026-12-14): 79 findings, **1 open, 78 closed**. VULN-01 is the
 last one: it needs the key revoked in the provider console and the git history
 rewritten, both of which are the repository owner's call. `scorecard.sh`
-reports the same `open=2 closed=74`: its counters count ids rather than rows, and
+reports the same `open=1 closed=78`: its counters count ids rather than rows, and
 the one grouped row (`VULN-02\,06`) is expanded before counting.
 `bin/check-findings-register.py` holds the two documents to each other, so a
 missing row, a missing detail section or a drifted total fails `just sec`.
@@ -105,7 +105,10 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-74 | Medium | 5.3 | The ingestion endpoint **republished any `event_type` it was handed** ("unknown types pass through"), so a key holder could assert `payment.received` or `invoice.created` — financial facts nothing there verifies — and mail went out under the transactional identity | 3, 4 | CLOSED |
 
 | VULN-75 | Medium | 5.3 | The integration harness **could not start**: its `odoo` healthcheck ran `wget`, which the `odoo:17` image does not contain, and its `ticket-masala` and `gatekeeper` services were given a broker host **with no credentials**, so ingestion could never publish. `make test` reported a dependency failure, never a test result | 2, 5 | CLOSED |
-| VULN-76 | Medium | 4.3 | With the harness finally running, **13 of 125 assertions fail against services hardened since the suite last executed**: the shared API key no longer reads tickets (VULN-50), and several suites assert endpoint responses that have changed. The suite is a gate that misreports, not one that passes | 2, 5 | **open** |
+| VULN-76 | Medium | 4.3 | The suite **spoke a retired auth model and tested cached images**: it authenticated with one shared key that *was* the identity (removed by AI-03), so it could not tell "the service refuses an unprivileged caller" from "the caller is underprivileged"; and `make test` built only the runner, so it exercised whatever image was cached — a 12:14 image while the fix was written at 21:01. Four configuration defects sat behind the two symptoms | 2, 5 | CLOSED |
+| VULN-78 | Medium | 5.3 | The structured API error handler was **registered but never invoked**: the pipeline calls `UseExceptionHandler("/Home/Error")`, which re-executes a page that knew three exception types and always answered **HTML**. So a refused state transition ("cannot transition from Pending to Completed") reached the caller as a **500** with an error-level log, which tells a retry policy to retry forever and pages somebody for a client's mistake | 4 | CLOSED |
+| VULN-79 | Low | 3.1 | The gateway mapper had **two branches and only one was corrected**: `UpstreamError` translated the upstream status, while a raw `httpx.HTTPStatusError` was answered **502 whatever the upstream said** — so an invoice request for a ticket that does not exist was reported as a gateway fault | 3, 4 | CLOSED |
+| VULN-77 | Medium | 6.5 | The agent's **REST ticket routes were dead for every staff caller**: `/tickets`, `/tickets/{id}`, `/tickets/{id}/resolve` and `/customers/{email}/context` reached ticket-masala as a bare `Service` principal, which is refused with 403 and reported as `502`. AI-03 bound the delegation token on the chat, thread and approval handlers only, and the unit suite stubs the client, so nothing caught it | 3, 4 | CLOSED |
 
 ---
 
@@ -3179,7 +3182,12 @@ security work intentionally removed, and nobody saw it drift because it could no
 **open** — closing it means updating the harness to mint a delegated identity and to send the
 tokens the hardened routes require, not editing assertions until they pass.
 
-## VULN-77 — The per-service grants were incomplete on a cold broker (T-85)
+## Cold-broker addendum to VULN-72 (T-85)
+
+This carried the heading `## VULN-77` while having no summary row — a phantom finding id that the
+register checker could not see, because it verifies that every *row* has a detail section and not
+that every section has a row. The content belongs to VULN-72's grant table, so it is titled as an
+addendum and VULN-77 is free for a real finding.
 
 After the harness work, `make up` from a clean broker left `odoo-integration` exiting:
 
@@ -3201,3 +3209,77 @@ at first boot. The grant now includes `event_exchange\.dlx` and `event_exchange\
 
 The lesson generalises past this row: an authorisation proof run against warm state tests the
 authorisation, not the bootstrap. Recorded so the next cold-start verification is not skipped.
+
+## VULN-77 — The agent's REST routes shed the caller's identity (T-86)
+
+AI-03 taught the agent to speak *for* a staff member: `AgentProxyController` mints
+a short-lived token, the agent forwards it, and `ApiKeyAuthenticationHandler` reads
+the subject out of it. It bound that token on the chat, thread and approval
+handlers — and nowhere else. Every other route that reaches ticket-masala
+forwarded nothing, so the ticket API answered as a bare `Service` principal, which
+`[Authorize(Roles = "Admin,Employee")]` refuses:
+
+```text
+GET /api/v1/work-items/93dee414-…          403   ApiKey was forbidden
+GET /customers/agentic-wf@example.com/context   502
+```
+
+So `/tickets`, `/tickets/{id}`, `/tickets/{id}/resolve` and
+`/customers/{email}/context` were dead for the staff member they exist to serve.
+The unit suite could not see it — it stubs the ticket client, so no HTTP hop ever
+happened — and the integration suite could not see it either, because it
+authenticated with the pre-AI-03 model (that is VULN-76, and the two masked each
+other).
+
+The first fix bound the token handler by handler and missed `api_create_invoice`,
+which reaches the ticket API through `get_ticket` and answered 502 for the same
+reason. Enumerating the callers was the mistake; the binding moved to a
+request-scoped middleware, which a new route inherits and nobody has to remember.
+It forwards the token and nothing else: this service cannot read it.
+
+Measured on the rebuilt container, `/tickets` and `/customers/{email}/context`
+answer **200** with a delegated identity and **502** key-only — the fail-closed
+direction, since the event consumer has no person behind it.
+
+## VULN-78 — A domain refusal was reported as a server fault (T-87)
+
+Resolving a ticket in `Pending` threw, and the caller saw:
+
+```text
+POST /api/v1/work-items/{id}/resolve   500   INTERNAL_ERROR
+DomainException: Cannot transition ticket from Pending to Completed.
+```
+
+Three things were wrong, and only the first was visible:
+
+- `DomainException` — what the aggregate actually throws — had **no arm** in the
+  error mapping. `DomainRuleException` did, which is a *different* class.
+- The mapping itself was **dead**. `AddExceptionHandler<GlobalExceptionHandler>()`
+  registers an `IExceptionHandler`, but the pipeline calls
+  `UseExceptionHandler("/Home/Error")`, which re-executes a Razor page. That page
+  knew three exception types and always returned **HTML** — an API caller got an
+  HTML body with a 500.
+- Both paths logged the refusal at **Error**, so a client's mistake paged somebody
+  and buried the faults that mattered.
+
+There is now one table (`ApiErrorMapping`) that both the registered handler and
+the page read, and the page answers JSON to an API request and the HTML view to a
+browser. `DomainException` → **409 Conflict**, `DomainRuleException` → 422,
+unmapped exceptions keep 500 and never carry their message or type. Client errors
+log at Warning.
+
+## VULN-79 — Two error branches, one of them never fixed (T-88)
+
+The gateway mapper had two translation paths. The `UpstreamError` branch used
+`_gateway_status_for` (400/404/409/422 mirrored). The raw `httpx.HTTPStatusError`
+branch answered **502 for every upstream status**. `queue_invoice` reaches the
+ticket API through the second one, so:
+
+```text
+POST /invoices/{unknown-ticket}   502   upstream_status=404
+```
+
+A caller — and, in production, a retry policy — treats 502 as worth retrying, so
+"this ticket does not exist" would be retried indefinitely. Both branches now go
+through the same mapper. The lesson is the same one as VULN-78: a correction
+applied at one of two call sites is not a correction.

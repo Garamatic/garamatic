@@ -14,7 +14,7 @@
  */
 
 import { createRequire } from 'module';
-import { TestRunner, SERVICES, fetchWithTimeout } from './lib/test-harness.js';
+import { TestRunner, SERVICES, fetchWithTimeout, randomUUID } from './lib/test-harness.js';
 
 const require = createRequire(import.meta.url);
 const { createValidatorMap } = require('../../integration-contracts/src/validator.js');
@@ -302,7 +302,13 @@ async function main() {
     await runner.it('agentic invoice.create_requested payload should match schema', async () => {
       let response;
       try {
-        response = await fetchWithTimeout(`${SERVICES.agenticService}/invoices/DRIFT-001`, {
+        // A real GUID, not a placeholder. `DRIFT-001` does not bind to the
+        // `{id:guid}` route, so the request never reached the invoice path at all:
+        // it fell through to the fallback policy, which challenged it, and the
+        // agent correctly reported an upstream 403 as 502. The test then blamed
+        // the service for not crashing (VULN-76). An unknown *valid* id exercises
+        // the contract this case is named after.
+        response = await fetchWithTimeout(`${SERVICES.agenticService}/invoices/${randomUUID()}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -314,12 +320,17 @@ async function main() {
         runner.skip('Agentic invoice drift test (service may not be running)');
       }
 
-      // The agentic service may return 404 (ticket not found) or 503 (not configured)
-      // or 500 if the ticket ID format is rejected by upstream. Skip if service is not fully wired.
-      if (response.status === 503 || response.status === 500) {
-        runner.skip('Agentic invoice drift test (Odoo bridge not configured or upstream error)');
+      // An unknown ticket is a 404 from the ticket API, mirrored as 404 here; a
+      // missing Odoo bridge is 503. Neither is a crash, and neither is a 2xx —
+      // the property is that the service answers, classifies, and does not invent
+      // a success for a ticket that does not exist.
+      if (response.status === 503) {
+        runner.skip('Agentic invoice drift test (Odoo bridge not configured)');
       }
-      runner.assertTrue(response.status < 500, 'Agentic service should not crash on invoice request');
+      runner.assertTrue(
+        response.status === 404 || response.status === 400 || response.status === 422,
+        `An invoice for an unknown ticket should be refused, not crash: got ${response.status}`
+      );
     });
   });
 

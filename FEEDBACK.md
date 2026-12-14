@@ -1142,3 +1142,46 @@ the name-not-property mistake, and both were found by mutating rather than by re
 `bin/risk-matrix.py` also carried hardcoded expected totals that every new finding broke — it
 reads them from the register now, because a gate that must be hand-edited per wave is a
 formality.
+
+## Wave: the integration gate, and three defects it was hiding (2026-12-14)
+
+**What was harder than it looked.** The finding said "13 assertions drifted". Closing it meant
+first proving that the gate could see anything at all, and it could not: the harness authenticated
+with one shared key that *was* the identity, and `make test` built only the runner, so it tested
+whatever image was cached. One run exercised a 12:14 build of `agentic-service` while the fix it
+was meant to verify was written at 21:01. Two symptoms, eleven assertions and four configuration
+defects. Four consecutive runs were needed to get from 13 failures to 0, and each run taught me
+something the code could not.
+
+**What surprised me.** The 500 on resolve was not the exception handler doing the wrong thing; it
+was the exception handler never running. `AddExceptionHandler<GlobalExceptionHandler>()` registers
+an `IExceptionHandler`, the pipeline calls `UseExceptionHandler("/Home/Error")`, and the page that
+runs knew three exception types and always answered HTML. The mapping had been dead code for
+months, and a layer below that `TicketResult.Fail(Exception)` was discarding the exception type so
+nothing downstream could classify it. Three layers, and the visible one was the least important.
+
+**What I got wrong, in order.**
+
+- I fixed VULN-77 by enumerating the handlers that reach the ticket API, and missed
+  `api_create_invoice`. The run said 502 for a route I had not read. Binding at the edge is the fix
+  that cannot be forgotten; an enumeration is a list someone will fail to extend.
+- I wrote the VULN-76 row with the pass count in the description ("9 suites green") before the run
+  that would produce it. It was 10. I also wrote "all four staff-scoped REST routes" into the
+  VULN-77 row after changing the check to assert a middleware. Both corrected; the habit is what
+  mattered — a row that quotes a measurement taken later is a guess with a number in it.
+- The VULN-78 check first asserted that the `Failure(...)` helper *existed*, and stayed green when
+  the call site reverted to a hardcoded 500. The helper existing is not the property. Third time in
+  this review that a row measured a name instead of a binding.
+- `bin/risk-matrix.py` carries its own copy of all 88 threat rows. It *does* compare them to the
+  register and fails on drift, which is why adding three findings produced six loud failures — but
+  the copy is still a copy, and it will be edited in one place and forgotten in the other.
+
+**What went right.** Reading the *response* instead of the status line, three times: the 401 with a
+`Location:` header told me the API-key scheme was never consulted; the 502 with
+`upstream_status=404` told me one of two mapper branches had been fixed and the other not; the
+`409 Conflict` in the log told me the product fix had landed and only the assertion was stale. Each
+was one curl away from a wrong conclusion.
+
+**For next time.** A test suite is a gate only if it (a) is built from the tree under test, and
+(b) speaks the current contract. Both were false here for months, and the suite's own failures were
+the reason nobody looked — the failures looked like the product's fault.

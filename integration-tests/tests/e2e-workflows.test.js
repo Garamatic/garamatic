@@ -77,25 +77,42 @@ async function main() {
         runner.skip('Agent update (ticket creation failed)');
       }
 
-      // Update ticket status
+      // View, then update — through the canonical staff routes.
+      //
+      // This step used `PATCH /api/tickets/{id}`, which is three things at once:
+      // a verb the controller never implemented, on the deprecated route, as an
+      // unauthenticated caller. It "passed" before only because the deprecated
+      // route answered 405, i.e. it asserted that nothing happened. The staff
+      // contract is `GET` to read and `PUT` to write on `/api/v1/work-items`,
+      // both scoped to the delegated subject the harness now presents.
+      const viewResponse = await fetchWithTimeout(
+        `${SERVICES.ticketMasala}/api/v1/work-items/${workflow.ticketId}`,
+        {},
+        5000
+      );
+
+      if (viewResponse.status === 404) {
+        runner.skip('Agent update (ticket not visible to the staff read route)');
+      }
+
+      runner.assertEquals(viewResponse.status, 200, 'Support agent should be able to view the ticket');
+      const ticket = await viewResponse.json();
+
       const updateResponse = await fetchWithTimeout(
-        `${SERVICES.ticketMasala}/api/tickets/${workflow.ticketId}`,
+        `${SERVICES.ticketMasala}/api/v1/work-items/${workflow.ticketId}`,
         {
-          method: 'PATCH',
+          method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: 'in_progress' })
+          body: JSON.stringify(ticket)
         },
         5000
       );
 
-      // May be 200 OK or 405 Method Not Allowed if PATCH not supported
       runner.assertTrue(
-        updateResponse.status === 200 ||
-        updateResponse.status === 204 ||
-        updateResponse.status === 405,
-        `Update should be handled, got ${updateResponse.status}`
+        updateResponse.status === 204 || updateResponse.status === 200,
+        `Update should be accepted, got ${updateResponse.status}`
       );
-      workflow.events.push('ticket_updated');
+      workflow.events.push('ticket_viewed', 'ticket_updated');
     });
 
     await runner.it('Step 4: Ticket resolution completes workflow', async () => {

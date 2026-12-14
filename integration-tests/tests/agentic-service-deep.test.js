@@ -92,9 +92,22 @@ async function main() {
         runner.skip('Resolve ticket (service not running)');
       }
 
+      // A freshly filed ticket is in a state that cannot transition to Completed,
+      // so a refusal is the *correct* answer — and since VULN-78 it arrives as 409
+      // with the domain reason, not as a 500 that reads like a server fault. The
+      // old assertion listed 200/404/503 because 500 was what it actually got, so
+      // it could never have noticed the difference between "handled" and "broken".
       runner.assertTrue(
-        response.status === 200 || response.status === 404 || response.status === 503,
-        'Should handle resolution gracefully'
+        response.status === 200 ||
+          response.status === 409 ||
+          response.status === 422 ||
+          response.status === 404 ||
+          response.status === 503,
+        `Should handle resolution gracefully, got ${response.status}`
+      );
+      runner.assertTrue(
+        response.status < 500,
+        'A refused resolution must not be reported as a server error'
       );
 
       if (response.status === 200) {

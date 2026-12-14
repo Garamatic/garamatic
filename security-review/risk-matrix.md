@@ -19,14 +19,13 @@ Medium / High / Critical. Bands: **1-3 Low**, **4-6 Medium**, **8-9 High**,
 Three ratings per threat: **inherent** (no controls), **current** (the
 controls verified in the code today), **target** (after the recommendations).
 
-Current distribution: Low 61, Medium 21, High 2.
+Current distribution: Low 65, Medium 20, High 2.
 
 | ID | STRIDE | Threat | Finding | Status | Inherent | Current | Target |
 |---|---|---|---|---|---|---|---|
 | T-16 | I | OpenAI key in git history | VULN-01 | Open | 3x3=9 | 3x3=9 High | 1x3=3 |
 | T-28 | E | One flat network: any container reaches every store | VULN-14 | Fixed | 3x4=12 | 2x4=8 High | 1x4=4 |
 | T-07 | T | Prompt injection into AI output rendered as HTML | AI-01, AI-05 | Partial | 3x3=9 | 2x3=6 Medium | 2x2=4 |
-| T-84 | T | Integration assertions encode behaviour the hardening removed | VULN-76 | Open | 3x2=6 | 3x2=6 Medium | 1x2=2 |
 | T-03 | S,E | Confused deputy: one shared agent key, no user identity | AI-03, VULN-50 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-04 | S,E | Default admin credentials on Grafana/RabbitMQ/Odoo | VULN-07 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-08 | T,E | Agent approves its own payments; grants unbounded | AI-02 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
@@ -66,7 +65,8 @@ Current distribution: Low 61, Medium 21, High 2.
 | T-76 | T,I | Invoice boundary posted unvalidated monetary values | VULN-67 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
 | T-79 | T | Unpinned in-browser Tailwind compiler and four SRI-less CDN resources on a published page | VULN-70 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-83 | D,R | The integration harness could not start (wget healthcheck, no broker credentials) | VULN-75 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
-| T-85 | D | odoo-bridge grant omitted the dead-letter exchange, so cold starts failed | VULN-77 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
+| T-85 | D | odoo-bridge grant omitted the dead-letter exchange, so cold starts failed | VULN-72 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
+| T-86 | E | Agent REST routes forwarded no caller identity: dead for every staff user | VULN-77 | Fixed | 2x3=6 | 1x3=3 Low | 1x3=3 |
 | T-05 | S,R | Forged email From: creates a ticket as someone else | new, VULN-55 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-15 | R,T | X-Request-ID echoed into logs unvalidated | DAST-05 | Fixed | 2x2=4 | 1x2=2 Low | 1x2=2 |
 | T-19 | I | Wildcard CORS; public /metrics and /docs; no headers | VULN-08, VULN-15, VULN-29, DAST-01..06 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
@@ -100,6 +100,9 @@ Current distribution: Low 61, Medium 21, High 2.
 | T-80 | T,I | garamatic-web served no security headers and published its version | VULN-71 | Fixed | 2x2=4 | 1x2=2 Low | 1x2=2 |
 | T-81 | S,E | The portal proxied the ingestion route and injected the machine key | VULN-73 | Fixed | 4x2=8 | 1x2=2 Low | 1x2=2 |
 | T-82 | T,S | The ingestion endpoint republished any event type it was handed | VULN-74 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
+| T-84 | T | Integration suite spoke a retired auth model and tested cached images | VULN-76 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
+| T-87 | R | A refused state transition reported as 500 and logged at Error | VULN-78 | Fixed | 2x3=6 | 1x2=2 Low | 1x2=2 |
+| T-88 | R | Gateway mapper: one of two branches discarded the upstream status | VULN-79 | Fixed | 2x2=4 | 1x2=2 Low | 1x2=2 |
 | T-10 | T | Keywords in ticket prose auto-raise priority and dispatch | AI-08, VULN-43 | Fixed | 3x2=6 | 1x1=1 Low | 1x1=1 |
 | T-20 | I | Raw exception text in streaming errors | AI-09 | Fixed | 3x1=3 | 1x1=1 Low | 1x1=1 |
 | T-52 | I | /metrics unauthenticated on all five back-end services | VULN-29 | Fixed | 3x1=3 | 1x1=1 Low | 1x1=1 |

@@ -41,6 +41,11 @@ services:
       - RabbitMQ__UserName=${RABBITMQ_USER:?RABBITMQ_USER must be set (run 'make secrets')}
       - RabbitMQ__Password=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set (run 'make secrets')}
       - Agentic__ApiKey=masala-test-key
+      # The signing key a delegation token is verified against (AI-03). The
+      # runner mints tokens with the same key, because ticket-masala has no
+      # token endpoint — the token is normally minted by the staff session that
+      # starts a chat, which a header-driven test cannot hold (VULN-76).
+      - Agentic__DelegationKey=${AGENTIC_DELEGATION_KEY:?AGENTIC_DELEGATION_KEY must be set (run 'make secrets')}
     volumes:
       - ../../ticket-masala/config:/app/config:ro
       - ticket_masala_data:/app/data
@@ -116,6 +121,18 @@ services:
       - ticket_api_url=http://ticket-masala:8080
       - rabbitmq_host=rabbitmq
       - ticket_api_key=masala-test-key
+      # Without this every protected route answers 503 ("API authentication is
+      # not configured") — the guard failing closed, which the suite reported as
+      # an unreachable API and nobody read as a missing variable (VULN-76).
+      - API_KEY=masala-test-key
+      - METRICS_TOKEN=masala-test-metrics-token
+      # Without broker credentials the publisher falls back to `guest`, which
+      # RabbitMQ refuses from another container: `/emails` answered 200 while the
+      # broker logged PLAIN login refused, so the suite reported a working mail
+      # path that had published nothing (the VULN-75 shape, one service over).
+      - rabbitmq_user=${RABBITMQ_USER:?RABBITMQ_USER must be set (run 'make secrets')}
+      - rabbitmq_pass=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set (run 'make secrets')}
+      - odoo_bridge_url=http://odoo-integration:8080
     networks:
       - garamatic_test_net
     command: ["python", "-m", "agentic_service.api"]
@@ -258,6 +275,12 @@ services:
       - MAILING_SEND_TOKEN=${MAILING_SEND_TOKEN:?MAILING_SEND_TOKEN must be set (run 'make secrets')}
       - TEST_RECEIVER_URL=http://test-receiver:8080
       - SHOWCASE_URL=http://showcase:80
+      # Credentials the hardened services expect. The key proves the caller; the
+      # delegation key lets the runner mint a token for the staff member it acts
+      # as, which is what the staff routes scope work to (VULN-76).
+      - AGENTIC_API_KEY=masala-test-key
+      - GATEKEEPER_API_KEY=masala-test-key
+      - AGENTIC_DELEGATION_KEY=${AGENTIC_DELEGATION_KEY:?AGENTIC_DELEGATION_KEY must be set (run 'make secrets')}
       - TEST_RESULTS_DIR=/test-results
     networks:
       - garamatic_test_net

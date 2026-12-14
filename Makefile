@@ -104,7 +104,11 @@ logs:
 test:
 	@echo "🧪 Running integration tests..."
 	@mkdir -p integration-tests/docker/test-results integration-tests/docker/test-logs
-	docker compose -f integration-tests/docker/docker-compose.test.yml build test-runner
+	@# Build every service under test, not just the runner. This recipe built
+	@# only `test-runner` and then ran `up`, so the suite exercised whatever
+	@# images happened to be cached: a fix in a service could not be observed by
+	@# the tests meant to verify it, and nothing said so (VULN-76).
+	docker compose -f integration-tests/docker/docker-compose.test.yml build
 	@# The runner is non-root; bind mounts arrive root-owned (virtiofs/colima,
 	# and fresh dirs on Linux), so hand the two writable paths to its uid first.
 	@docker compose -f integration-tests/docker/docker-compose.test.yml run --rm \

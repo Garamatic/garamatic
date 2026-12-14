@@ -18,9 +18,21 @@ async function main() {
     });
 
     await runner.it('should return API information or 404', async () => {
-      const response = await fetchWithTimeout(`${SERVICES.ticketMasala}/api/info`, {}, 10000);
-      // API info endpoint is optional - service may not have it
-      if (response.status === 404) {
+      // `redirect: 'manual'` matters: the fallback policy answers an unmatched
+      // route with a 302 to the login page, and `fetch` follows redirects by
+      // default — so the probe received the login page's HTML with status 200
+      // and failed parsing it as JSON, which read as an API defect rather than
+      // as "this endpoint does not exist" (VULN-76).
+      const response = await fetchWithTimeout(
+        `${SERVICES.ticketMasala}/api/info`,
+        { redirect: 'manual' },
+        10000
+      );
+      // `/api/info` is optional and this service does not implement it. It is
+      // also unmatched, so the fallback policy challenges it before routing
+      // reports a 404 — a 302/401 is "not implemented, and not disclosed", which
+      // is the correct answer for a route that does not exist.
+      if (response.status === 404 || response.status === 302 || response.status === 401) {
         runner.skip('API info endpoint (not implemented)');
       }
       runner.assertResponseOk(response);
@@ -108,7 +120,14 @@ async function main() {
       } catch {
         runner.skip('Agentic API endpoints (service may not be running)');
       }
-      runner.assertTrue(response.status < 500, 'Should have accessible API');
+      // The harness presents the key *and* a delegated identity, so a business
+      // read has to succeed rather than merely "not 5xx". A 403/401 here would
+      // mean the delegated-identity wiring regressed (VULN-76), and asserting
+      // `< 500` was wide enough to hide exactly that.
+      runner.assertTrue(
+        response.status === 200,
+        `Agentic ticket listing should answer 200 with a delegated identity, got ${response.status}`
+      );
     });
   });
 

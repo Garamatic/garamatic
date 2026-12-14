@@ -3,7 +3,7 @@
  * Shared utilities for all integration tests
  */
 
-import { randomUUID } from 'crypto';
+import { randomUUID, createHash, createHmac } from 'crypto';
 
 // Color codes for terminal output
 const COLORS = {
@@ -131,12 +131,76 @@ export const SERVICES = {
 };
 
 /**
+ * Credentials for the hardened services.
+ *
+ * Before AI-03/VULN-50 the shared key *was* the identity: every valid key
+ * produced a principal named `system` holding role `System`, so a key holder
+ * could read every ticket. The harness presumed that, which is why it could not
+ * see the fix — a suite that authenticates the old way keeps passing when the
+ * caller is refused exactly as intended (VULN-76).
+ *
+ * So the suite now speaks the current contract: an API key proves *the caller*,
+ * and a delegation token proves *who it is acting for* — the same pair the
+ * agentic service presents on a staff member's tool call.
+ */
+const API_KEY = process.env.AGENTIC_API_KEY || process.env.TICKET_API_KEY || 'masala-test-key';
+const DELEGATION_KEY = process.env.AGENTIC_DELEGATION_KEY || '';
+const GATEKEEPER_KEY = process.env.GATEKEEPER_API_KEY || 'masala-test-key';
+
+/** The signed-in staff member these tests act as. Stable across a run. */
+export const STAFF_SUBJECT = process.env.TEST_STAFF_SUBJECT || 'integration-tests-staff';
+export const STAFF_ROLES = 'Admin,Employee';
+
+/**
+ * Mint a delegation token the way `AgentDelegationService.CreateToken` does:
+ *
+ *     v1.<base64url("agent|<subject>|<roles>|<expiry>")>.<base64url(hmac-sha256)>
+ *
+ * The harness mints rather than asks because ticket-masala has no token-minting
+ * endpoint — the token is minted by the *staff session* that starts a chat
+ * (`AgentProxyController`), which a header-driven test can't hold. Signing it
+ * here with the issuer's key is exactly what the issuer does; it is not a bypass.
+ */
+export function mintDelegationToken({
+  subject = STAFF_SUBJECT,
+  roles = STAFF_ROLES,
+  lifetimeSeconds = 900
+} = {}) {
+  if (!DELEGATION_KEY) {
+    return null;
+  }
+
+  const key = /^[0-9a-fA-F]{64}$/.test(DELEGATION_KEY)
+    ? Buffer.from(DELEGATION_KEY, 'hex')
+    : createHash('sha256').update(DELEGATION_KEY, 'utf8').digest();
+
+  const payload = `agent|${subject}|${roles}|${Math.floor(Date.now() / 1000) + lifetimeSeconds}`;
+  const payloadBytes = Buffer.from(payload, 'utf8');
+  const signature = createHmac('sha256', key).update(payloadBytes).digest();
+  const b64 = (buf) => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+  return `v1.${b64(payloadBytes)}.${b64(signature)}`;
+}
+
+/**
  * HTTP request helper with timeout
  */
 export async function fetchWithTimeout(url, options = {}, timeout = 5000) {
   const headers = { ...options.headers };
-  if (url.startsWith(SERVICES.gatekeeper) || url.startsWith(SERVICES.ticketMasala)) {
-    headers['X-Api-Key'] ??= 'masala-test-key';
+
+  // The gatekeeper authenticates with its own key header, unchanged by AI-03.
+  if (url.startsWith(SERVICES.gatekeeper)) {
+    headers['X-Api-Key'] ??= GATEKEEPER_KEY;
+  }
+
+  // ticket-masala's agent API and the agentic service both read
+  // `Authorization: Bearer`, and both scope work to the delegated subject.
+  if (url.startsWith(SERVICES.ticketMasala) || url.startsWith(SERVICES.agenticService)) {
+    headers.Authorization ??= `Bearer ${API_KEY}`;
+    const token = mintDelegationToken();
+    if (token) {
+      headers['X-Agent-Delegation'] ??= token;
+    }
   }
 
   try {
