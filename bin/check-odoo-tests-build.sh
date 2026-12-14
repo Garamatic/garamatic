@@ -28,8 +28,21 @@ if [ -z "$DOTNET" ]; then
   exit 1
 fi
 
-out=$("$DOTNET" test "$PROJECT" --nologo 2>&1)
-status=$?
+run_suite() {
+  out=$("$DOTNET" test "$PROJECT" --nologo 2>&1)
+  status=$?
+}
+
+run_suite
+
+# A concurrent build (the scorecard runs beside other dotnet invocations) can fail on
+# file locks without anything being wrong. A compile error is unambiguous and fails
+# immediately; anything else gets one retry, because a gate that flaps is a gate people
+# learn to ignore — and this one is what proves the suite still runs at all.
+if [ "$status" -ne 0 ] && ! printf '%s' "$out" | grep -q "error CS"; then
+  sleep 2
+  run_suite
+fi
 
 if printf '%s' "$out" | grep -q "error CS"; then
   echo "FAIL: the test project does not compile" >&2

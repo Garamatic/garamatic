@@ -2804,6 +2804,13 @@ compiles and runs the suite, and reports failure — not success — when no SDK
 Mutation M6 in `proofs/mutation-odoo-money-path.sh` restores the June breakage and the
 gate fails.
 
+**One flake in the gate itself, recorded.** The first scorecard run after wiring the row
+reported `VULN-66 OPEN` while nothing was wrong: a concurrent `dotnet` invocation held the
+output directory. The gate now fails immediately on a compile error (`error CS`) and
+retries once on anything else, because a gate that flaps is one people learn to ignore —
+and this gate is the only thing proving the suite still runs. Verified stable across three
+consecutive scorecard runs, and still failing on a real compile error.
+
 ## VULN-67 — The invoice boundary took whatever money it was told (T-76)
 
 Amounts arrive on a broker message. `CreateInvoiceAsync` built the lines straight from
