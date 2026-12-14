@@ -15,7 +15,7 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-14): 58 findings, **1 open, 57 closed**. VULN-01 is the
+Current state (2026-12-14): 59 findings, **1 open, 58 closed**. VULN-01 is the
 last one: it needs the key revoked in the provider console and the git history
 rewritten, both of which are the repository owner's call. `scorecard.sh`
 prints `open=1 closed=55` because VULN-02 and VULN-06 share one row; the ids do
@@ -86,6 +86,7 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-56 | Medium | 5.3 | The model provider defaulted to `openai`, so an unset variable sent ticket and customer text to a third party; any hosted provider could be selected with no acknowledgement and nothing was minimised on the way out | 3 | CLOSED (acknowledgement is an operator assertion) |
 | VULN-57 | Medium | 5.3 | The Content Security Policy allowed `'unsafe-inline'` and `'unsafe-eval'` in `script-src`, so a stored-XSS payload in ticket prose or AI output executed anyway: the control a reviewer sees and stops looking | 4 | CLOSED (style-src keeps `'unsafe-inline'`; tracker removed, nonce verified live) |
 | VULN-58 | Medium | 5.3 | Prometheus had no `rule_files`, so none of the review's recommended alerts had ever been evaluated: the detection chapter was a paragraph, and a branch that fell over would have been noticed by a person looking | 3 | CLOSED (no Alertmanager receiver; stated) |
+| VULN-59 | High | 7.1 | An upload was validated by its **name** and stored with the multipart `Content-Type` the caller chose — the same field `Preview` consults when deciding inline rendering — so a text payload named `photo.png` was accepted and the type a later sink trusts was attacker-controlled | 4 | CLOSED (no antivirus signature scan) |
 
 ---
 
@@ -2280,6 +2281,19 @@ narrower and slower channel than script). `img-src` allows `https:`, so a payloa
 that reaches the DOM can still beacon out through an image URL if it can also
 construct one — recorded rather than claimed otherwise.
 
+**Addendum (found later, by accident).** The change from standard base64 to
+base64url left one older assertion behind: `Middleware_emits_a_per_response_nonce`
+still matched `'nonce-[A-Za-z0-9+/=]{16,}'`. A base64url nonce containing `-` or
+`_` fails that class, so the test passed or failed on whether the random nonce
+happened to contain neither — about half the time. It surfaced only because an
+unrelated run drew the unfavourable coin. The class is now `[A-Za-z0-9_-]`.
+
+This is the sixth time in this review that a *test* rather than the code was
+wrong, and the second time a green run was luck. It is worth stating plainly: a
+suite that passes 49% of the time is not a weaker signal than one that passes
+100%, it is a different signal, and it is the one that teaches people to re-run
+until green.
+
 ## VULN-58 — The detection chapter was advice, not code (T-70)
 
 **Found** while closing T-13. The report carried a table of recommended alerts —
@@ -2354,3 +2368,65 @@ Alertmanager and no receiver, which is a deployment decision (where alerts go)
 rather than code. The .NET exporter also carries no client-address label, so the
 401 and 403 rules aggregate per service: enough to notice credential guessing,
 not enough to attribute it to a source. Both are recorded in T-70's status line.
+
+## VULN-59 — Uploads were validated by name, never by content (T-40)
+
+**Found** immediately after VULN-48 was closed. That fix checked the extension
+and stored `ContentType = file.ContentType`, i.e. the value the caller wrote into
+the multipart part. Server-side validation then hung off a string the attacker
+controls, and `Preview` — which chooses inline rendering from the stored type —
+trusted it too. Nothing ever read the bytes.
+
+Two consequences, both measured before the fix:
+
+```
+upload "photo.png" containing "<script>alert(1)</script>"   -> accepted (200)
+stored ContentType for that file                            -> whatever the client sent
+```
+
+So the allowlist excluded `.html` while accepting a `.png` that *was* HTML, and
+the field deciding how it is later served was attacker-chosen.
+
+**Fixed** a name check is not a content check. `FileContentInspector` reads the
+header and answers two questions:
+
+- **Does the content match the extension?** PNG `89 50 4E 47…`, JPEG `FF D8 FF`,
+  GIF `GIF8`, WebP `RIFF….WEBP`, PDF `%PDF-`, OOXML (`.docx`/`.xlsx`) `PK\x03\x04`,
+  and text (no NUL, no control characters) for `.txt`/`.csv` only.
+- **What is the true MIME type to store?** `DetectContentType` derives it from
+  the bytes and the controller stores *that*, so the value `Preview` consults
+  can no longer be chosen by the uploader.
+
+Executable containers (`MZ`, `ELF`, Mach-O 32/64/fat) are refused outright,
+whatever the name claims — that is the case an extension allowlist cannot see.
+
+The text cases matter as much as the binary ones: HTML is text, so `.txt`/`.csv`
+accept text and are served as `text/plain` with a download name, while every
+binary extension rejects it. A `.txt` carrying NUL bytes is refused.
+
+**Verify** `UploadAndCsrfSecurityTests` covers: matching content accepted per
+format (PNG/PDF/JPEG/GIF/OOXML/text), text rejected under every binary extension,
+executable signatures rejected under image, text, PDF and CSV names, binary
+rejected under `.txt`, PNG bytes rejected as `.pdf`/`.docx`, and
+`DetectContentType` ignoring a client that claims `text/html` for real PNG bytes.
+Scorecard row `VULN-59` requires the inspector to exist, the validator to call
+it, the controller to store the sniffed type, and the executable check to be
+present; removing any one flips it to OPEN.
+
+**Live**, on the rebuilt image through the portal API:
+
+```
+fake.png (HTML payload)          -> 400 "The content of 'fake.png' is plain text
+                                        but the extension expects image/png"
+real.png (PNG bytes, client says text/html) -> 200
+/app/App_Data/Uploads/portal     -> one file, GUID.png, header 89 50 4E 47, no script markup
+```
+
+**Correction to my own test first.** The prior accept-case sent the literal text
+`data` under every allowed extension and asserted it passed — it asserted that
+the defect was present, the same shape as VULN-33 and the old `system-email`
+test. It now supplies real signatures per format.
+
+**Residual** no antivirus/malware signature scan (ClamAV or a scanner API):
+content-type confusion and executable smuggling are now blocked, a genuinely
+malicious *valid* PDF or OOXML document is not. T-40 stays **Partial** for that.

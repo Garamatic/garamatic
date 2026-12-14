@@ -854,6 +854,30 @@ else
   open VULN-48 High "file upload validation or storage hardening incomplete:${v48_bad}"
 fi
 
+# --- VULN-59: uploads validated by name, never by content (T-40) -------------
+# VULN-48 checked the extension and stored the multipart Content-Type the caller
+# chose — the same field Preview consults when deciding inline rendering. So a
+# text payload named photo.png was accepted, and the type a later sink trusts
+# was attacker-controlled. The bytes are the only input worth believing.
+v59_bad=""
+validator="$REPO/ticket-masala/src/TicketMasala.Web/Utilities/SecurityValidationAttributes.cs"
+inspector="$REPO/ticket-masala/src/TicketMasala.Web/Utilities/FileContentInspector.cs"
+[ -f "$inspector" ] || v59_bad="$v59_bad no-content-inspector"
+grep -q 'FileContentInspector\.Validate(file)' "$validator" 2>/dev/null \
+  || v59_bad="$v59_bad validator-does-not-inspect-content"
+grep -q 'FileContentInspector\.DetectContentType(file)' "$att_ctrl" 2>/dev/null \
+  || v59_bad="$v59_bad stored-type-is-client-supplied"
+grep -q 'IsExecutable' "$inspector" 2>/dev/null \
+  || v59_bad="$v59_bad executable-content-not-rejected"
+grep -q 'SafeFileUpload_RejectsExecutableContent' \
+  "$REPO/ticket-masala/src/TicketMasala.Tests/Security/UploadAndCsrfSecurityTests.cs" 2>/dev/null \
+  || v59_bad="$v59_bad no-executable-content-test"
+if [ -z "$v59_bad" ]; then
+  closed VULN-59 High "uploads are validated by content as well as extension: the bytes must match the extension, executable containers are refused outright, and the stored MIME type is sniffed rather than taken from the client"
+else
+  open VULN-59 High "upload content is not inspected:${v59_bad}"
+fi
+
 # --- VULN-49: unguarded MVC POST actions without CSRF token (T-34) ----------
 # Eight MVC [HttpPost] actions (including Admin UsersController.ToggleLock,
 # caught by reflection) lacked [ValidateAntiForgeryToken].

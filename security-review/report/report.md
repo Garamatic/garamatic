@@ -212,7 +212,7 @@ Numbered to match the claim check: T-30 is the draft's T1, T-43 its T14.
 | T-37 | I | P3 attachments, AI roadmap | IDOR: another customer's data by id | `CanView` on ticket detail and AI summary; `CanBeViewedBy` + `IsPublic` on attachment upload/download/preview; `CanAccessProject` on `Details`/`GenerateAiRoadmap` and staff-only `Edit` (VULN-46, 14 unit tests) | — | **Fixed** |
 | T-38 | I, T | P3 views | Stored XSS in ticket prose and AI output | Razor encoding for prose; AI output sanitised at all three sinks (AI-01); CSP carries a per-response nonce with no `'unsafe-inline'`/`'unsafe-eval'` and 31 inline handlers became dispatched actions (VULN-57) | `img-src https:` still permits beaconing; `style-src` keeps `'unsafe-inline'` | **Fixed** |
 | T-39 | I | P3 errors | Stack traces in production | Developer page only in Development | — | **Fixed** |
-| T-40 | T, I | P3 uploads | Harmful or oversized uploads | `SafeFileUpload` (10 MB + extension allowlist) enforced on portal and ticket attachments; portal uploads moved from `wwwroot` to `App_Data/Uploads/portal` with generated names; `Preview` forces download for unsafe MIME types (VULN-48) | Antivirus / malware scan | **Partial** |
+| T-40 | T, I | P3 uploads | Harmful or oversized uploads | `SafeFileUpload` (10 MB + extension allowlist) enforced on portal and ticket attachments, and the **bytes are inspected**: content must match the extension, executable containers are refused, and the stored MIME type is sniffed instead of taken from the client (VULN-48, VULN-59); portal uploads under `App_Data` with generated names; `Preview` forces download for unsafe types | Antivirus / signature scanning of a well-formed malicious document | **Partial** |
 | T-41 | D | P3 | Request flooding | A partitioned global budget on every request (VULN-54), plus stricter per-action limits on ticket creation, uploads, portal submission and the AI routes (VULN-44, VULN-45) | — | **Fixed** — no endpoint can be left un-throttled by omission; 39 `[HttpPost]` actions had no limit before the global limiter. Residual: behind the tunnel the partition is the proxy address until it is named in `ForwardedHeaders:KnownProxies` |
 | T-42 | E | P3 | Missing role checks | Fallback policy unconditional (VULN-31); `SeedController` carries `[Authorize(Roles = "Admin")]` with the destructive actions removed (VULN-11, scorecard-asserted) | — | **Fixed** |
 | T-43 | E | D1 | Over-privileged database account | **N/A**: production runs SQLite, which has no database users | Equivalent control: non-root container user, restrictive permissions on `/app/data` | **N/A** |
@@ -493,7 +493,7 @@ reading would have produced.
 | Verified portal session | Magic link → `PortalSessionService` (HMAC) → HttpOnly cookie; tickets read the cookie | T-01 | applied, 15 tests |
 | Random portal customer password | 32 random bytes instead of the literal `Portal@123` | T-04 | applied |
 | Turn on lockout | `lockoutOnFailure: true` in `Login.cshtml.cs:135,169` | T-30 | applied (VULN-47) |
-| Validate uploads | Apply `[SafeFileUpload(10, ".png", ".jpg", ".pdf", …)]`; store portal uploads under `App_Data` | T-40 | applied (VULN-48; malware scan residual) |
+| Validate uploads | Apply `[SafeFileUpload(10, ".png", ".jpg", ".pdf", …)]`; store portal uploads under `App_Data` | T-40 | applied (VULN-48, VULN-59 — content inspected, not just named; malware scan residual) |
 | Check access on download | Call `CanBeViewedBy` + `IsPublic` in attachment upload/download/preview | T-37 | applied (VULN-46, 9 tests) |
 | Ownership on AI roadmap | `CanAccessProject` on `Details`/`GenerateAiRoadmap` and staff-only `Edit` | T-37, T-03 | applied (VULN-46, 5 tests) |
 | Safe AI rendering | `content.textContent = data.summary` (or DOMPurify) | T-38, T-07 | applied — `renderAiMarkdown` (marked → DOMPurify) at all three sinks |
@@ -1744,7 +1744,7 @@ risk, especially where an AI model can trigger actions: we fixed the worst of
 those (agent self-approval, unauthenticated agent and MCP endpoints, fail-open
 configuration) and confirmed the fixes with automated tests and DAST.
 
-What remains is not a list of fixes. Of 58 findings, 57 are closed and one — the
+What remains is not a list of fixes. Of 59 findings, 58 are closed and one — the
 leaked key — needs an owner decision (revoke, then rewrite history), not code. Of
 70 threats, 64 are fixed, 4 partial and 1 open, and the partials are the ones code
 cannot finish: an operator's DPA assertion (T-22), prompt injection, which cannot

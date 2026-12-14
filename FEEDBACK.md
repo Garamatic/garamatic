@@ -891,3 +891,28 @@ digest caught them immediately.
 Both are recorded in the register under VULN-58 rather than quietly repaired,
 because "the gate I added last wave accepted malformed input" is the more useful
 sentence.
+
+## Wave 17 — an allowlist that checked a spelling, and a test decided by a coin
+
+VULN-48 closed the upload gap by checking the extension. Reading it again the
+next wave, the check was on a string and the stored `Content-Type` was whatever
+the caller wrote into the multipart part — and that stored value is exactly what
+`Preview` consults when choosing to render inline. So the uploader decided how
+their own file would be served, and `<script>alert(1)</script>` named
+`photo.png` was accepted. The bytes were never read by anything.
+
+Content inspection now answers both questions: does the content match the
+extension, and what is the true type to store. Executable containers are refused
+whatever the name says, because that is the case an extension allowlist
+structurally cannot see.
+
+The more useful defect came from an unrelated run. `Middleware_emits_a_per_
+response_nonce` still asserted the standard-base64 alphabet after the nonce moved
+to base64url, so it passed only when the random nonce contained neither `-` nor
+`_` — roughly half the time. It went green through several waves by luck, and it
+went red here for a reason that had nothing to do with what I was changing.
+
+That is the sixth time in this review that the test was wrong rather than the
+code. It is worth naming: a suite that passes half the time is not a weak signal,
+it is a different one, and it is the signal that teaches people to re-run until
+green.

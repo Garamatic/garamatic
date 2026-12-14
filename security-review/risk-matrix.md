@@ -39,7 +39,7 @@ Current distribution: Low 49, Medium 18, High 2.
 | T-31 | S | Session cookie: SameSite=Lax, 8 h sliding lifetime | claim check T2 | Partial | 2x4=8 | 1x4=4 Medium | 1x4=4 |
 | T-32 | S | Password-reset abuse | claim check T3 | Fixed | 2x4=8 | 1x4=4 Medium | 1x4=4 |
 | T-33 | T | SQL injection through search and filters | claim check T4 | Fixed | 2x4=8 | 1x4=4 Medium | 1x4=4 |
-| T-40 | T,I | Unvalidated uploads, anonymous portal upload into wwwroot | claim check T11, VULN-48 | Partial | 3x4=12 | 1x4=4 Medium | 1x4=4 |
+| T-40 | T,I | Unvalidated uploads, anonymous portal upload into wwwroot | claim check T11, VULN-48, VULN-59 | Partial | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-42 | E | Missing role checks; anonymous SeedController | claim check T13, VULN-11, VULN-31 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-51 | S,I | Odoo master password at image default: unauthenticated dump | VULN-28 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
 | T-54 | S,E | Anonymous full CRUD on /api/v1/work-containers | VULN-31 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
