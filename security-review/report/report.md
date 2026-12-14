@@ -17,18 +17,18 @@ date: "January 2027"
 | 1. Introduction | 4 |
 | 2. Data flow diagram | 6 |
 | 3. Threat modeling | 10 |
-| 4. Risk assessment | 18 |
-| 5. Secure coding | 22 |
-| 6. Security testing | 27 |
-| 7. Dependency management (SCA) | 38 |
-| 8. Secrets management | 40 |
-| 9. Logging and monitoring | 42 |
-| 10. What we did not apply, and why | 43 |
-| 11. Conclusion | 45 |
-| Team contributions | 46 |
-| References | 47 |
-| Appendix A — Reproducing the evidence | 48 |
-| Appendix B — Verification of the first-draft mitigation claims | 49 |
+| 4. Risk assessment | 19 |
+| 5. Secure coding | 23 |
+| 6. Security testing | 28 |
+| 7. Dependency management (SCA) | 40 |
+| 8. Secrets management | 42 |
+| 9. Logging and monitoring | 44 |
+| 10. What we did not apply, and why | 45 |
+| 11. Conclusion | 47 |
+| Team contributions | 48 |
+| References | 49 |
+| Appendix A — Reproducing the evidence | 50 |
+| Appendix B — Verification of the first-draft mitigation claims | 51 |
 
 </div>
 
@@ -44,7 +44,7 @@ the rest with a concrete recommendation.
 
 | Practice | What we did | Main result |
 |---|---|---|
-| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 67 threats (14 core, 53 integration): 52 fixed, 8 partial, 6 open, 1 N/A |
+| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 69 threats (14 core, 55 integration): 56 fixed, 8 partial, 4 open, 1 N/A |
 | Risk management | Likelihood × impact (1–4 each), four bands | Inherent, current and target rating per threat |
 | Secure coding | 8 fixes implemented and tested in `agentic-service`; claims in our own draft checked against code | AI agent can no longer approve its own payments; auth fails closed |
 | SAST / DAST | semgrep, ruff, ShellCheck; OWASP ZAP 2.17.1 + 15 targeted HTTP checks; nuclei 3.11.1 over the live stack | DAST confirmed the fixes at runtime and found 6 new issues; nuclei found the Odoo database-manager takeover (T-51) |
@@ -169,7 +169,7 @@ Key flows for the threat analysis:
 We went through each diagram element by element and asked which STRIDE
 categories applied (spoofing, tampering, repudiation, information disclosure,
 denial of service, elevation of privilege), following the STRIDE-per-element
-approach. That produced **67 threats**: 53 from the integrations, the platform
+approach. That produced **69 threats**: 55 from the integrations, the platform
 and the build (T-01 – T-29, plus T-44 – T-67 added by the live scans, the runtime
 waves and the build-input analysis) and 14 from the core application (T-30 – T-43).
 
@@ -248,6 +248,8 @@ scanning it with ZAP, and trying to log in.
 | T-65 | D | P3 agent chat | Every chat message returned **400 “Model override is not allowed”**: the page always sends the selected model and the allowlist was empty | VULN-42 | **Fixed** |
 | T-66 | T | P1 `/api/portal/submit` | A citizen submission carried its own priority: the view model bound `PriorityScore` and `Submit` filed the ticket with it | VULN-43 | **Fixed** |
 | T-67 | D | P3 middleware | `UseRateLimiter()` was registered before `UseRouting()`, so no endpoint was selected and no policy was read: every budget was inert | VULN-44 | **Fixed** |
+| T-68 | D | P3 sign-in | The sign-in page and the credential POST shared one per-address rate-limit bucket, so a handful of reloads left the form answering 429 to everyone at that address | VULN-51 | **Fixed** |
+| T-69 | D | P5 health probe | The agent's health probe reported any failure of `list_tickets(limit=1)` as an outage, so a correctly refused service list made a healthy dependency report itself down | VULN-50 | **Fixed** — the probe calls the API's unauthenticated liveness route; 5xx and network errors are failures |
 
 
 ## 3.2 Integrations and platform (T-01 – T-29)
@@ -256,7 +258,7 @@ scanning it with ZAP, and trying to log in.
 |:-----|:---------|:---------------|:---------------------------------------------|:----------------|:---------|
 | T-01 | S | E1, F1, F3 | A citizen "logs in" by typing any email; the portal fetches that address's tickets | VULN-04 | **Fixed** |
 | T-02 | S | F2, P2 | `demo-api-key` baked into the public nginx image | VULN-05 | **Fixed** |
-| T-03 | S, E | F13, F17b | Every agent and MCP call reaches ticket-masala with one shared key; no end-user identity reaches the tools | AI-03 | Open |
+| T-03 | S, E | F13, F17b | Every agent and MCP call reaches ticket-masala with one shared key; no end-user identity reaches the tools | AI-03, VULN-50 | **Fixed** — every tool call carries a signed subject |
 | T-04 | S, E | F24, P10 | Default admin credentials on Grafana, RabbitMQ and Odoo | VULN-07 | **Fixed** |
 | T-05 | S, R | F8, E3 | Forged `From:` creates a ticket in someone else's name (no SPF/DKIM/DMARC check) | new | Open |
 | T-06 | S | P4 `/approvals/{id}/approve` | Approver identity comes from a client-supplied `X-Approver-Id` header | DAST D-15 | Open |
@@ -271,7 +273,7 @@ scanning it with ZAP, and trying to log in.
 | T-15 | R, T | D5 | `X-Request-ID` echoed into logs unvalidated | DAST-05 | **Fixed** |
 | T-16 | I | Repository | OpenAI API key in git history | VULN-01 | Open |
 | T-17 | I | P1 bundle | `VITE_PORTAL_SECRET` compiled into the browser bundle | VULN-03 | **Fixed** |
-| T-18 | I | P4 tools, P3 roadmap | Cross-tenant read: tools take the customer email from the model; the roadmap has no ownership check | AI-03, VULN-46 | Open — the roadmap half is fixed; the tool identity is not |
+| T-18 | I | P4 tools, P3 roadmap | Cross-tenant read: tools take the customer email from the model; the roadmap has no ownership check | AI-03, VULN-46, VULN-50 | **Fixed** — roadmap ownership enforced; the agent is staff-only and every call is attributable |
 | T-19 | I | P3, P4, P10, F25 | Wildcard CORS; public `/metrics` and `/docs`; missing security headers | VULN-08, VULN-15, VULN-29, DAST-01..06 | **Fixed** — CORS restricted, headers added and measured live, `/docs` key-gated, `/metrics` token-gated; peer reachability accepted |
 | T-20 | I | P4 errors | Raw exception text in streaming error events | AI-09 | **Fixed** |
 | T-21 | I | Repository | Committed `.vs/` artefacts including session keys | VULN-13 | **Fixed** |
@@ -318,7 +320,7 @@ Current distribution: **1 Critical, 8 High, 23 Medium, 30 Low, 1 not applicable.
 | T-40 | Unvalidated uploads | Reduce | 3×4=12 | 1×4=4 | Medium | 1×4=4 | Medium |
 | T-38 | Stored XSS in ticket prose and AI output | Reduce | 3×3=9 | 2×3=6 | Medium | 1×3=3 | Low |
 | T-16 | API key in git history | Reduce, residual accepted | 3×3=9 | 3×3=9 | High | 1×3=3 | Low |
-| T-18 | Cross-tenant read via tools and roadmap | Reduce | 3×3=9 | 2×3=6 | Medium | 1×3=3 | Low |
+| T-18 | Cross-tenant read via tools and roadmap | Reduce | 3×3=9 | 1×3=3 | Low | 1×3=3 | Low |
 | T-07 | Prompt injection into rendered output | Reduce, residual accepted | 3×3=9 | 2×3=6 | Medium | 2×2=4 | Medium |
 | T-47 | CDN scripts without SRI | Reduce | 3×3=9 | 1×3=3 | Low | 1×3=3 | Low |
 | T-51 | Odoo master password at the image default | Reduce | 4×4=16 | 1×4=4 | Medium | 1×4=4 | Medium |
@@ -329,12 +331,14 @@ Current distribution: **1 Critical, 8 High, 23 Medium, 30 Low, 1 not applicable.
 | T-56 | Authorisation-inert test harness | Reduce (test without the auth stub) | 2×2=4 | 1×2=2 | Low | 1×2=2 | Low |
 | T-30 | Brute force with lockout switched off | Reduce | 3×4=12 | 1×4=4 | Medium | 1×4=4 | Medium |
 | T-42 | Missing role checks | Reduce | 3×4=12 | 1×4=4 | Medium | 1×4=4 | Medium |
-| T-03 | Confused deputy: shared agent key | Reduce | 3×4=12 | 2×4=8 | High | 1×4=4 | Medium |
+| T-03 | Confused deputy: shared agent key | Reduce | 3×4=12 | 1×4=4 | Medium | 1×4=4 | Medium |
+| T-68 | Sign-in page reloads spent the attempt budget | Reduce | 3×2=6 | 1×2=2 | Low | 1×2=2 | Low |
+| T-69 | Health probe read a refused list as an outage | Reduce | 2×2=4 | 1×2=2 | Low | 1×2=2 | Low |
 
 <div class="landscape">
 <figure>
 <img src="risk-matrix.png" alt="Risk matrix, current ratings">
-<figcaption>Figure 4 — Likelihood × impact matrix for the 67 threats, current ratings. Each cell lists the threats rated there and the cell's score.</figcaption>
+<figcaption>Figure 4 — Likelihood × impact matrix for the 69 threats, current ratings. Each cell lists the threats rated there and the cell's score.</figcaption>
 </figure>
 </div>
 
@@ -1010,11 +1014,12 @@ through `SetPriorityScore`, and the controller files portal submissions at a nam
 constant. Auto-dispatch turned out to be triggered by the enrichment type rather
 than by the score, which is why AI-08 drops to Low.
 
-**What is still open.** AI-03 (Critical): no caller identity reaches the tool
-layer, so every tool runs as one shared API key — closing it needs a delegation
-model the backend does not have. AI-04 (Medium): threads have no owner. AI-07 is
-closed by §6.10, which is a story in itself: the budget could not be added until
-the rate limiter was wired somewhere it could see an endpoint.
+**What is still open.** AI-04 (Medium): threads have no owner, so `thread_id` is
+caller-supplied and one staff member can resume another's conversation. It is no
+longer blocked on AI-03 — the subject now exists — but binding threads to it is a
+separate change. AI-07 is closed by §6.10, which is a story in itself: the budget
+could not be added until the rate limiter was wired somewhere it could see an
+endpoint. AI-03, the last Critical, is closed by §6.11.
 
 **Evidence.** `../proofs/ai_scorecard.sh` reports 7 closed / 2 open / 0 skipped, and
 every new row was mutation-tested: reinstating the `<iframe srcdoc>` sink, the
@@ -1081,6 +1086,85 @@ header through three addresses answers `429` every time. The cost is that behind
 the tunnel every caller shares the proxy's partition. The list is configurable
 (`ForwardedHeaders:KnownProxies`, default empty) so a deployment can name its
 proxy; until it does, the header stays ignored rather than trusted.
+
+## 6.11 Who a tool call is made for
+
+The last Critical in the review was not a scanner finding. It came from reading
+one authentication handler:
+
+```csharp
+new Claim(ClaimTypes.NameIdentifier, "system"),
+new Claim(ClaimTypes.Role, "System")
+```
+
+Every valid `Agentic:ApiKey` produced that principal. One shared credential, one
+invented user, complete access to every ticket, and an audit trail that recorded
+`system` as the actor for anything the agent did. The chat page made the shape
+obvious: `AgentProxyController` authenticated a real staff session and then passed
+on nothing but the key, because the key was the only identity the other side
+understood.
+
+**The fix is a subject that travels with the call.** The proxy mints a 15-minute
+HMAC-SHA256 token binding `subject | roles | expiry` — the same construction as the
+portal session, with its own key and the kind inside the signed payload, so a
+portal login token cannot be replayed as a delegation. The agent binds it to the
+request (a `ContextVar`, so the 14 tool signatures are untouched) and a request
+hook on the ticket client forwards it on every call, retries included. On the
+receiving side the handler verifies it and builds the principal from what it
+signed.
+
+**The measurement.** `../proofs/agent_delegation_e2e.sh`, 14 checks, all passing
+against the running stack:
+
+```text
+key only, list every work item        403      staff token, list every work item   200
+key only, read one by id              404      token with no roles                 403
+key only, create a work item          403      expired token                       401
+wrong key                             401      token signed with another key       401
+```
+
+The three checks that matter are the last ones, because they run the real page: a
+staff login, the chat POST with its antiforgery token, and the agent's actual tool
+call (`get_customer_context`, then `list_customer_tickets` returning all 22 seeded
+tickets). Before the change that call was answered as `system`; now it is answered
+as the member who asked.
+
+**Two things the change broke, and one it forced into the open.**
+
+- The background event consumer needs recipient details to compose notifications.
+  The key alone is therefore a `Service` principal with no access to the general
+  work-item DTO; notification lookup uses a separate projection containing only
+  the id, customer email/name and title.
+- The health probe called `list_tickets(limit=1)` and reported any failure as an
+  outage, so a correctly refused list made a healthy dependency report itself down
+  (T-69). The first repair treated a 401/403 as "reachable", which kept the error
+  log filling every five seconds and hid a genuine outage among its noise; the
+  probe now calls the API's unauthenticated liveness route instead.
+- The CSRF invariant written two waves earlier excluded `AgentProxyController`
+  explicitly — and never needed to, because the test only walks `Controller`
+  subclasses and that controller derives from `ControllerBase`. The chat POST, which
+  can create and resolve tickets through its tools, had no token. It has one now,
+  and the invariant's exclusion is gone.
+
+## 6.12 A lockout wearing a control's clothes
+
+Running the proof three times in a row produced:
+
+```text
+login page: 429
+```
+
+The `login` rate-limit policy partitioned on the client address and was applied to
+the page, so page loads and credential posts shared one bucket. Six reloads of the
+sign-in form spent it, and the next visitor from that address could not reach the
+form at all. Behind the tunnel, every citizen shares an address.
+
+The policy now keys on `address:METHOD` and gives page loads twenty times the
+attempt budget: guessing a password is a POST and keeps the strict cap, reloading a
+form is not and cannot spend it. The rule is a pure function
+(`LoginRateLimitPolicy`) so it can be asserted without a running app, and the live
+check is two consecutive runs of the delegation proof — twelve page loads and two
+logins — both passing, where before the second was refused.
 
 # 7. Dependency management (SCA)
 
@@ -1427,23 +1511,23 @@ Actual output on 2026-12-13, at the state this report describes:
 
 ```text
 $ just sec
-open=1 closed=31 skipped=0
+open=1 closed=49 skipped=0
 open ids: VULN-01
 
 $ just ai-sec
-open=4 closed=0 skipped=5
-open ids: AI-01 AI-03 AI-05 AI-08
+open=1 closed=8 skipped=0
+open ids: AI-04
 
 $ just sec-proofs
 12 passed
 
-$ just dast-quick
-pass=8 fail=5 info=2
+$ security-review/proofs/agent_delegation_e2e.sh
+pass=14 fail=0
 ```
 
 | Artefact | Path |
 |---|---|
-| Findings register (VULN-01…18) | `security-review/findings-register.md` |
+| Findings register (VULN-01…51) | `security-review/findings-register.md` |
 | AI / agent findings (AI-01…09) | `security-review/ai-agentic-findings.md` |
 | Threat model, DFDs, 29-threat register | `security-review/threat-model/` |
 | DAST plans, scripts, results | `security-review/dast/` |

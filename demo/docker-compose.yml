@@ -75,6 +75,10 @@ services:
       - OPENAI_API_KEY=${LLAMA_API_KEY:?LLAMA_API_KEY must be set (run 'make secrets')}
       - OpenAI__Provider=llamacpp
       - Agentic__ApiKey=${AGENTIC_API_KEY:?AGENTIC_API_KEY must be set}
+      # Signs the per-request proof of which staff member a tool call is
+      # made for (AI-03). Distinct from the API key: that one identifies the
+      # agent, this one identifies the user the agent speaks for.
+      - Agentic__DelegationKey=${AGENTIC_DELEGATION_KEY:?AGENTIC_DELEGATION_KEY must be set (run 'make secrets')}
       # Where the server-side proxy reaches the agent. ApiUrl stays the
       # browser-facing value for local runs; the browser itself no longer talks to
       # the agent at all.
@@ -192,7 +196,9 @@ services:
     environment:
       - LLAMA_ARG_HOST=0.0.0.0
       - LLAMA_ARG_PORT=8080
-      - LLAMA_ARG_CTX_SIZE=4096
+      # 8192: the staff chat sends ~4.8k tokens (14 tool schemas + system prompt
+      # + customer context) and 4096 truncated the stream mid tool-call.
+      - LLAMA_ARG_CTX_SIZE=${LLAMA_CTX_SIZE:-8192}
     command: >
       -hf unsloth/Qwen3.5-2B-GGUF:UD-Q4_K_XL --alias qwen3.5:2b-q4_K_M
       --jinja

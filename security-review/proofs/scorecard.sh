@@ -851,6 +851,61 @@ else
   open VULN-49 Medium "MVC CSRF invariant test missing:${v49_bad}"
 fi
 
+# --- VULN-50: the shared agent key is not a user identity (AI-03 / T-03) -----
+# Every tool call reached ticket-masala with one shared key and was answered as a
+# fixed `system` principal holding role `System`: any key holder read and wrote
+# every citizen's tickets, and the audit trail named nobody. The staff proxy now
+# mints a short-lived signed token naming the member it acts for. Key-only callers
+# cannot use the full work-item read; the notification consumer has a narrow
+# recipient projection.
+v50_bad=""
+deleg="$REPO/ticket-masala/src/TicketMasala.Web/Security/AgentDelegationService.cs"
+handler="$REPO/ticket-masala/src/TicketMasala.Web/Security/ApiKeyAuthenticationHandler.cs"
+proxy="$REPO/ticket-masala/src/TicketMasala.Web/Controllers/AgentProxyController.cs"
+workitems="$REPO/ticket-masala/src/TicketMasala.Web/Controllers/Api/V1/WorkItemsController.cs"
+[ -f "$deleg" ] && grep -q 'CreateToken' "$deleg" && grep -q 'TryValidate' "$deleg" \
+  || v50_bad="$v50_bad no-delegation-service"
+grep -q 'NameIdentifier, "system"' "$handler" 2>/dev/null \
+  && v50_bad="$v50_bad handler-still-mints-a-system-user"
+grep -q 'TryValidate' "$handler" 2>/dev/null \
+  || v50_bad="$v50_bad handler-does-not-verify-a-subject"
+grep -q 'TryAddWithoutValidation(IAgentDelegationService.HeaderName' "$proxy" 2>/dev/null \
+  || v50_bad="$v50_bad proxy-does-not-send-a-token"
+staff_actions=$(grep -c 'Roles = "Admin,Employee"' "$workitems" 2>/dev/null || echo 0)
+[ "$staff_actions" -ge 5 ] \
+  || v50_bad="$v50_bad service-key-reaches-staff-actions(${staff_actions}/5)"
+[ -f "$REPO/security-review/proofs/agent_delegation_e2e.sh" ] \
+  || v50_bad="$v50_bad no-end-to-end-proof"
+if [ -z "$v50_bad" ]; then
+  closed VULN-50 Critical "tool calls carry the staff member (signed subject+roles, 15 min, verified per request); key-only reads are limited to the notification recipient projection; 14-check live proof"
+else
+  open VULN-50 Critical "the agent still has no caller identity:${v50_bad}"
+fi
+
+# --- VULN-51: the sign-in page spent the login-attempt budget -----------------
+# One per-address bucket served page loads and attempts alike, so six reloads of
+# /Identity/Account/Login answered 429 to everything afterwards — measured while
+# running the delegation proof. A shared address (household, office, or everything
+# behind the tunnel) could not sign in at all.
+v51_bad=""
+policy="$REPO/ticket-masala/src/TicketMasala.Web/Infrastructure/RateLimiting/LoginRateLimitPolicy.cs"
+[ -f "$policy" ] || v51_bad="$v51_bad no-login-policy"
+grep -q 'PageLoadMultiplier' "$policy" 2>/dev/null \
+  || v51_bad="$v51_bad page-loads-not-separated"
+grep -q 'IsPost' "$policy" 2>/dev/null \
+  || v51_bad="$v51_bad attempts-not-distinguished"
+grep -q 'method.ToUpperInvariant()' "$policy" 2>/dev/null \
+  || v51_bad="$v51_bad partition-key-ignores-method"
+grep -q 'LoginRateLimitPolicy.Partition' "$REPO/ticket-masala/src/TicketMasala.Web/Extensions/WebApplicationBuilderExtensions.cs" 2>/dev/null \
+  || v51_bad="$v51_bad policy-not-wired"
+[ -f "$REPO/ticket-masala/src/TicketMasala.Tests/Security/LoginRateLimitTests.cs" ] \
+  || v51_bad="$v51_bad no-tests"
+if [ -z "$v51_bad" ]; then
+  closed VULN-51 Medium "page loads and login attempts have separate per-address budgets; an attempt keeps the configured cap, a reload cannot spend it"
+else
+  open VULN-51 Medium "the sign-in page can still be locked out by its own reloads:${v51_bad}"
+fi
+
 printf '%s\n' "----------------------------------------------------------------------------"
 printf 'open=%d closed=%d skipped=%d\n' "$OPEN" "$CLOSED" "$SKIP"
 [ "$OPEN" -gt 0 ] && printf 'open ids: %s\n' "${OPEN_IDS[*]}"

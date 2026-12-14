@@ -15,7 +15,7 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-13): **1 open, 43 closed**. VULN-01 is the last one: it
+Current state (2026-12-13): **1 open, 49 closed**. VULN-01 is the last one: it
 needs the key revoked in the provider console and the git history rewritten, both
 of which are the repository owner's call.
 
@@ -70,6 +70,8 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-43 | Medium | 5.3 | A citizen submission could set its own priority: `Submit` bound `model.PriorityScore` and filed the ticket with it, so a crafted POST produced a demande at any priority it chose | 1, 4 | CLOSED |
 | VULN-44 | Medium | 6.5 | Every rate-limit policy was decorative: `UseRateLimiter()` was registered before `UseRouting()`, so no endpoint was selected and no `[EnableRateLimiting]` attribute was ever read | 2, 4 | CLOSED |
 | VULN-45 | Medium | 5.3 | The flood-prone writes had no budget even once the middleware worked: citizen submission (reachable without an account), attachment upload and ticket creation | 2, 4 | CLOSED |
+| VULN-50 | Critical | 9.1 | Every agent tool call arrived as one shared key and a fixed `system` principal: any key holder read and wrote every citizen's ticket, and no subject was recorded | 3, 4 | CLOSED |
+| VULN-51 | Medium | 5.3 | The sign-in page and login attempts shared one rate-limit bucket, so six reloads of the page locked sign-in out for that address | 2, 4 | CLOSED |
 
 ---
 
@@ -1816,3 +1818,106 @@ so any future unguarded MVC POST fails the test suite.
 
 **Verify** `dotnet test` (412 tests) passes; scorecard row `VULN-49` checks for
 the reflection invariant test. T-34 moves to **Fixed**.
+
+## VULN-50 — One shared key, one invented user: no tool call had a caller
+
+**Found** by reading the authentication handler once the AI chapter was the last
+thing open (AI-03 / T-03). `ApiKeyAuthenticationHandler` answered *every* valid
+`Agentic:ApiKey` with the same principal:
+
+```csharp
+new Claim(ClaimTypes.NameIdentifier, "system"),
+new Claim(ClaimTypes.Role, "System")
+```
+
+So the key proved that the agent was calling and simultaneously asserted that it
+was everybody. Any holder of that one credential could list, create, update and
+delete every ticket on the instance, and the audit trail recorded `system` as the
+actor. The staff chat page was worse than that: `AgentProxyController` did check a
+real Identity session before forwarding — and then discarded it, because the only
+thing it passed on was the key.
+
+**Fixed** as a chain, because a link missing anywhere reopens it:
+
+- **`Security/AgentDelegationService.cs`** — mints a 15-minute HMAC-SHA256 token
+  binding `subject | roles | expiry`, with the kind inside the signed payload so a
+  portal login token (same construction, different key) can never be replayed as a
+  delegation. Unset key ⇒ refuses to mint and accepts nothing.
+- **`ApiKeyAuthenticationHandler`** — key, then token. A valid token makes the
+  principal the staff member it names, with the roles captured at mint time
+  (demotion therefore takes effect at the next message). A token that is present
+  but invalid is refused outright; it never degrades to the service principal.
+- **`AgentProxyController`** — mints one token per request and sends it in
+  `X-Agent-Delegation`. It also now requires the antiforgery token on the chat
+  POST and the thread DELETE, which the earlier CSRF invariant had silently
+  excluded (`ControllerBase` is not `Controller`, so the reflection test never saw
+  it).
+- **`agentic-service`** — `delegation.py` holds the token in a `ContextVar`, so the
+  binding is per request by construction; a request hook on the ticket client
+  forwards it on every call, including retries. 14 tool signatures unchanged.
+- **`WorkItemsController`** — list, create, update, delete and resolve require
+  `Admin,Employee`, as does the full `GET {id}`. Only
+  `GET {id}/notification-recipient` (roles `Service,Admin,Employee`) stays open to
+  a service principal, and it returns a projection rather than the ticket.
+
+**What "no token" now means.** Key alone is a `Service` principal: not a user and
+with no staff role. It cannot use the general work-item read. The background
+notification consumer has a separate `notification-recipient` endpoint that
+returns only the ticket id, customer email/name and title it needs to address a
+message. Notification delivery must use that narrow endpoint; the general ticket
+DTO remains staff-only.
+
+**Verify** `proofs/agent_delegation_e2e.sh` — 15 checks, all passing:
+
+```
+key only, list every work item                403    staff token, list every work item  200
+key only, read a full work item by id         403    token with no roles                403
+key only, notification-only read, unknown id  404    expired token                      401
+key only, create a work item                  403    token signed with another key      401
+wrong key                                     401    staff login                        302
+chat POST without an antiforgery token        400    chat POST without a session        302
+delegated chat completed (attempt 1/3)        yes    no authorisation error             yes
+chat POST without a session           302      delegated chat completed            yes
+a ticket tool ran under the delegation yes     no authorisation error              yes
+```
+
+The last three are the point: the real staff page, through the real proxy, with the
+agent's real tool call (`get_customer_context`, `list_customer_tickets` — 22 seeded
+tickets returned) succeeding. Unit tests: 14 in `AgentDelegationTests` (round trip,
+expiry, tampered subject, tampered role, foreign key, portal-token replay, garbage,
+unconfigured, key-only principal, forged token, wrong key, duplicate header) and 11
+in `agentic-service/tests/test_delegation.py`.
+
+**Residual** the token is purpose-bound and short-lived, not single-use and not
+audience-restricted beyond the service it is sent to. `AI-04` (threads have no
+owner) is now unblocked but still open: `thread_id` is caller-supplied, so one
+staff member can resume another's conversation. The MCP surface has no staff
+session, so its cross-customer tool now fails closed (`get_customer_context` →
+403) — recorded, not hidden.
+
+## VULN-51 — The sign-in page spent the login-attempt budget
+
+**Found** by trying to run the delegation proof three times in a row: the fourth
+attempt to *load* the page answered `429`.
+
+```
+login page: 429
+```
+
+One per-address sliding window served both the `GET` of
+`/Identity/Account/Login` and the `POST` of a credential. Six reloads spent the
+budget, so the next visitor from that address could not reach the form at all —
+and behind the tunnel every citizen shares one address.
+
+**Fixed** with `Infrastructure/RateLimiting/LoginRateLimitPolicy.cs`: the partition
+key is `address:METHOD` and page loads get `PermitLimit × 20`. Attempts keep the
+configured cap, so guessing is unchanged; a reload cannot spend it.
+
+**Verify** row VULN-51 (policy present, method in the key, page/attempt split,
+wired in the builder, tests present) — mutation-tested: dropping the method from
+the key, or un-wiring the policy, both flip it to OPEN. `LoginRateLimitTests` pins
+the pure rule. Live: two consecutive runs of the delegation proof (12 sign-in page
+loads, 2 logins) both pass; before the split the second run was refused.
+
+**Residual** page loads are still capped per address, just at a higher number; a
+determined reload loop will eventually see 429s.

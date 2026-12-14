@@ -41,6 +41,7 @@ stops the stack instead of silently starting with a known password.
 | Portal ticket lookup | `PORTAL_SECRET` | injected by the portal nginx proxy; never shipped to the browser |
 | Portal login links | `PORTAL_SESSION_KEY` | signs the emailed login token and the session cookie; `make secrets` generates 32 bytes |
 | Agentic service / MCP | `AGENTIC_API_KEY` | required; the service fails closed without it |
+| Agent tool calls | `AGENTIC_DELEGATION_KEY` | signs the token that says *which staff member* an agent tool call is made for; 32 bytes, `make secrets` generates it. Distinct from `AGENTIC_API_KEY`, which only identifies the service |
 
 ## Services that deliberately have no login
 

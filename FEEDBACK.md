@@ -627,3 +627,38 @@ and the appendix now says which date its verdicts describe.
 
 **Counts** — 67 threats, 52 fixed / 8 partial / 6 open / 1 N/A, register =
 matrix = report, `--strict` exits 1 on VULN-01 alone.
+
+## Wave 17 — the handler that invented a user (2026-12-13)
+
+The last Critical was one line in an authentication handler: every valid API key
+became `new Claim(ClaimTypes.NameIdentifier, "system")`. Nothing was exploitable
+by an outsider; the defect was that the platform could not tell which staff
+member an agent action belonged to, which makes every authorization decision
+downstream (and every audit line) a fiction.
+
+**The shape of the fix** — the staff proxy already authenticated a real session
+before forwarding, so the subject existed and was discarded. Minting a short-lived
+signed statement of "agent X acting for staff member Y with roles Z" and having
+the API-key handler read it costs one file per service. OAuth2 would be the same
+guarantee with more moving parts; I kept the HMAC token and wrote down why.
+
+**Where I nearly got it wrong** — my first design made a key-only caller fail
+outright. Running the consumer showed it needs one ticket by id to compose a
+notification, so a hard refusal would have silently stopped delivery. The
+key-only path is now a `Service` principal scoped to that single read. The
+finding is that the fix had to be measured against the system, not reasoned from
+the threat.
+
+**The mutation logs earn their place** — one mutation removed only one of the two
+chat binding sites and the row correctly stayed CLOSED; the other removed an
+import that was no longer used and the presence grep still passed. Both were
+rewritten to assert the wiring, and both wrong attempts stay in
+`proofs/mutation-vuln-50-51.log`. A check that passes on a leftover is not a check.
+
+**The CSRF invariant had a hole too** — the assembly-wide reflection test skipped
+everything not derived from `Controller`, so `ControllerBase`-derived API
+controllers were never covered. Removing the dead `AgentProxyController` exclusion
+surfaced it.
+
+**Counts** — threats 69, 56 fixed / 8 partial / 4 open / 1 N/A; register 1 open,
+49 closed (VULN-01, owner-blocked); AI track 1 open, 8 closed (AI-04).

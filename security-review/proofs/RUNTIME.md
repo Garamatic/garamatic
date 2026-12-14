@@ -1011,3 +1011,134 @@ reading a constant back to itself.
 **Not verified** the trusted-proxy path end to end: no request in this demo
 arrives through a proxy the app is configured to trust, so the header-honoured
 behaviour is covered by the options test only.
+
+## 21. Who a tool call is made for — wave 14 (2026-12-13)
+
+Closing AI-03 with a real delegation token, verified against the running stack.
+The point of this wave is that the *identity* changed, not just a header: the
+same chat produced a tool call that used to be answered as `system`.
+
+### The measurement
+
+`../proofs/agent_delegation_e2e.sh`, verbatim in
+`../proofs/results-agent-delegation-e2e.txt`:
+
+```text
+PASS key only, list every work item                       403
+PASS key only, read one work item by id                   404
+PASS key only, create a work item                         403
+PASS wrong key                                            401
+
+PASS staff token, list every work item                    200
+PASS token with no roles, list every work item            403
+PASS expired token                                        401
+PASS token signed with another key                        401
+
+PASS staff login                                          302
+PASS chat POST without an antiforgery token               400
+PASS chat POST without a session                          302
+PASS delegated chat reached the agent and completed       yes
+PASS a ticket tool ran under the delegated identity       yes
+PASS no authorisation error in the stream                 yes
+
+pass=14 fail=0
+```
+
+The tool call itself, captured from the stream as `gustave@desgoffe.gov`:
+
+```text
+event: tool_call
+data: {"tool": "get_customer_context", "args": {"customer_email": "demo@example.com"}}
+event: tool_result
+data: {"result": "... |"total_tickets": 22, "open_tickets": 0 ..."}
+event: tool_call
+data: {"tool": "list_customer_tickets", "args": {"customer_email": "demo@example.com", "status": "open"}}
+event: tool_result
+data: {"result": "... "count": 22 ...}
+```
+
+`list_customer_tickets` hits `GET /api/v1/work-items`, which a service principal
+is refused (403, measured twice above). It returned 22 tickets, so the call was
+authorised as the staff member.
+
+### Two consequences measured, not assumed
+
+- **Background notifications still work.** A portal submission after the change
+  produced `notification.queued recipient=demo@example.com` and a matching
+  `notification.result status=queued` in the consumer, and the service principal
+  read that single ticket by id (`200`) while still being refused the list
+  (`403`).
+- **The health probe had been conflating reachability with authorisation.** Its
+  `list_tickets(limit=1)` probe logged
+  `service.list_tickets.failed ... 403 Forbidden` and reported the dependency as
+  failing. `/health` now returns
+  `{"status":"healthy","services":{"ticket_api":"connected",...}}` because the
+  probe asks whether the API answered, not whether it will list data (T-69).
+
+### The lockout this uncovered
+
+Running the proof repeatedly produced `login page: 429` — page loads and credential
+posts shared one per-address bucket. Split by method (`LoginRateLimitPolicy`), two
+consecutive full runs now pass; before, the second was refused.
+
+### Not covered
+
+The MCP surface has no staff session, so `get_customer_context` there now fails
+closed (403). That is the finding being closed rather than a regression to
+paper over, and it is recorded in the register. `AI-04` (thread ownership) is
+unblocked by the subject now existing, and still open.
+
+### Correction, same session (the probe and the e2e)
+
+Re-running the proof before committing found the health repair above was half a
+fix. Counting a 401/403 as "connected" made the status line read correctly while
+the probe kept calling a business endpoint every five seconds and logging
+`service.list_tickets.failed ... 403` each time — measured at twelve error lines
+per minute. A dependency that answers correctly produced constant errors, and a
+real outage would have been one line among them. The probe now calls the API's
+own unauthenticated liveness route (`GET /health`), outside `_call_port` so it is
+neither logged as a failure nor retried into the circuit breaker. Measured after:
+`{"status":"healthy","services":{"ticket_api":"connected",...}}`, and **0**
+`list_tickets.failed` lines in sixty seconds where there had been twelve.
+`TestHealthProbe` now asserts the probe's URL, so reverting to the business call
+fails the test (verified: 3 failures, then restored).
+
+The e2e then failed differently, and honestly. The demo model is a 2B quantised
+Qwen with `LLAMA_ARG_CTX_SIZE=4096`; the staff chat sends about 4.8k tokens of
+tool schemas and customer context, and the stream died mid tool-call with
+`exceeds the available context size (4096 tokens)`. It had passed twice earlier
+for the same reason it now failed: the seed data had grown by one ticket. The
+demo context is now 8192 (`LLAMA_CTX_SIZE`), which is a configuration limit, not
+a property of the delegation chain.
+
+With that fixed the chat loops instead — the 2B model sometimes keeps calling
+tools until LangGraph's 6-step `recursion_limit` — and a manual run of the same
+request completed on the first attempt. That is model non-determinism, so the
+check now makes up to three attempts and prints which one succeeded
+(`delegated chat completed (attempt 1/3)`); a rising number is the signal that
+the demo model, not the chain, is failing. The security assertions — a tool ran
+under the delegated identity, no authorisation error in the stream — are
+unchanged and run on whichever attempt produced the stream. Two consecutive runs
+after the change: **pass=15 fail=0** and **pass=15 fail=0**, both completing on
+attempt 1/3.
+
+### The budget the proof spends, found by spending it
+
+Verifying repeatedly then produced `429` on the login POST — five successes and
+then nothing, from 23:46 to 23:47. That is `RateLimit:Login:PermitLimit` (5 per
+15 minutes per address) doing its job: the proof signs in once per run, so five
+runs exhaust the budget for the whole address. The script had reported this as
+`could not read the login antiforgery token`, which reads like a delegation
+failure and is not one. It now exits **3** with the reason, for both the page GET
+and the POST, so a spent budget is never mistaken for a broken chain. The five
+permits that had been consumed freed together 15 minutes after the first, and two
+runs then passed back to back.
+
+The secret scan then failed on the new script, and the honest answer was not the
+one I reached for first: I assumed the `Authorization: Bearer $AGENTIC_API_KEY`
+line was the finding and allowlisted the variable. It was not — the finding was
+`Bearer definitely-not-the-key`, the deliberate wrong key the proof has to send
+to show it is refused. `definitely-not-the-key` is now allowlisted, anchored, and
+a canary proves the gate still fires: a file containing
+`Authorization: Bearer sk-live-...` inside the tree is reported (1 finding), and
+removing it returns "no leaks found".

@@ -1,0 +1,23 @@
+── 1. The key alone ─────────────────────────────────────────────────────
+PASS key only, list every work item                       403
+PASS key only, read a full work item by id                403
+PASS key only, notification-only read of unknown id       404
+PASS key only, create a work item                         403
+PASS wrong key                                            401
+
+── 2. A delegated staff identity ────────────────────────────────────────
+PASS staff token, list every work item                    200
+PASS token with no roles, list every work item            403
+PASS expired token                                        401
+PASS token signed with another key                        401
+
+── 3. The real staff chat, end to end ───────────────────────────────────
+PASS staff login                                          302
+PASS chat POST without an antiforgery token               400
+PASS chat POST without a session                          302
+PASS delegated chat completed (attempt 1/3)               yes
+PASS a ticket tool ran under the delegated identity       yes
+PASS no authorisation error in the stream                 yes
+
+──────────────────────────────────────────────────────────────────────────
+pass=15 fail=0

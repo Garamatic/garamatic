@@ -41,4 +41,8 @@ regexes = [
   # image's own `/etc/environment`, matched here only because the generic api-key
   # rule keys on the `_KEY=` shape.
   '''7169605F62C751356D054A26A821E680E5FA6305''',
+  # The delegation proof must send a key that is *wrong* to show that it is
+  # refused. It is a deliberate fixture, worthless if published, and anchored so
+  # that a real key on the same line is still reported.
+  '''^definitely-not-the-key$''',
 ]

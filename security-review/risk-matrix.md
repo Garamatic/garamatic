@@ -19,21 +19,20 @@ Medium / High / Critical. Bands: **1-3 Low**, **4-6 Medium**, **8-9 High**,
 Three ratings per threat: **inherent** (no controls), **current** (the
 controls verified in the code today), **target** (after the recommendations).
 
-Current distribution: Low 38, Medium 25, High 3.
+Current distribution: Low 41, Medium 25, High 2.
 
 | ID | STRIDE | Threat | Finding | Status | Inherent | Current | Target |
 |---|---|---|---|---|---|---|---|
 | T-16 | I | OpenAI key in git history | VULN-01 | Open | 3x3=9 | 3x3=9 High | 1x3=3 |
-| T-03 | S,E | Confused deputy: one shared agent key, no user identity | AI-03 | Open | 3x4=12 | 2x4=8 High | 1x4=4 |
 | T-28 | E | One flat network: any container reaches every store | VULN-14 | Fixed | 3x4=12 | 2x4=8 High | 1x4=4 |
 | T-05 | S,R | Forged email From: creates a ticket as someone else | new | Open | 3x2=6 | 3x2=6 Medium | 2x2=4 |
 | T-06 | S | Approver identity from client-supplied header | DAST D-15 | Open | 2x3=6 | 2x3=6 Medium | 1x3=3 |
 | T-07 | T | Prompt injection into AI output rendered as HTML | AI-01, AI-05 | Partial | 3x3=9 | 2x3=6 Medium | 2x2=4 |
 | T-09 | T | Client-chosen threads replayed into later prompts | AI-04 | Partial | 3x3=9 | 2x3=6 Medium | 1x3=3 |
 | T-14 | R | No structured record of successful agent tool calls | AI-09 | Partial | 2x3=6 | 2x3=6 Medium | 1x3=3 |
-| T-18 | I | Cross-tenant read via agent tools (roadmap half fixed) | AI-03, VULN-46 | Open | 3x3=9 | 2x3=6 Medium | 1x3=3 |
 | T-22 | I | Ticket data sent to a third-party LLM provider | new | Open | 2x3=6 | 2x3=6 Medium | 1x3=3 |
 | T-38 | I,T | Stored XSS in ticket prose and AI output | AI-01, claim check T9 | Partial | 3x3=9 | 2x3=6 Medium | 1x3=3 |
+| T-03 | S,E | Confused deputy: one shared agent key, no user identity | AI-03, VULN-50 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-04 | S,E | Default admin credentials on Grafana/RabbitMQ/Odoo | VULN-07 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-08 | T,E | Agent approves its own payments; grants unbounded | AI-02 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-11 | S,T,E | RabbitMQ guest:guest on a flat network: forged events | VULN-07, VULN-14 | Fixed | 2x4=8 | 1x4=4 Medium | 1x4=4 |
@@ -54,6 +53,7 @@ Current distribution: Low 38, Medium 25, High 3.
 | T-01 | S | Citizen identity is any typed email | VULN-04 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
 | T-02 | S | Static gatekeeper key in public nginx image | VULN-05 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
 | T-17 | I | Portal secret compiled into the browser bundle | VULN-03 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
+| T-18 | I | Cross-tenant read via agent tools and the AI roadmap | AI-03, VULN-46, VULN-50 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-34 | T | CSRF: no global anti-forgery filter | claim check T5, VULN-49 | Fixed | 2x3=6 | 1x3=3 Low | 1x3=3 |
 | T-35 | T | Over-posting through bound models | claim check T6 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-37 | I | IDOR: attachment download and AI roadmap without access checks | claim check T8, VULN-46 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
@@ -82,6 +82,8 @@ Current distribution: Low 38, Medium 25, High 3.
 | T-64 | D | Staff agent chat broke when the agent key was required | VULN-41 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-65 | D | Agent rejects the model the chat page always sends | VULN-42 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-67 | D | Rate limiting registered before routing, so no policy applied | VULN-44 | Fixed | 3x2=6 | 1x2=2 Low | 1x1=1 |
+| T-68 | D | Sign-in page reloads spent the login-attempt budget | VULN-51 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
+| T-69 | D | Health probe read a refused list as an outage | VULN-50 | Fixed | 2x2=4 | 1x2=2 Low | 1x2=2 |
 | T-10 | T | Keywords in ticket prose auto-raise priority and dispatch | AI-08, VULN-43 | Fixed | 3x2=6 | 1x1=1 Low | 1x1=1 |
 | T-20 | I | Raw exception text in streaming errors | AI-09 | Fixed | 3x1=3 | 1x1=1 Low | 1x1=1 |
 | T-52 | I | /metrics unauthenticated on all five back-end services | VULN-29 | Fixed | 3x1=3 | 1x1=1 Low | 1x1=1 |

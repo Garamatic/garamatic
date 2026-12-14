@@ -108,21 +108,39 @@ else
   open AI-02 High "an LLM-callable approve_request exists, a grant ignores action/amount, or a financial tool ships without an approval threshold"
 fi
 
-# ── AI-03: no caller identity reaches the tools (confused deputy) ───────────
-# Every tool handler takes `service` and tool kwargs only: there is no
-# user_id / role / claims parameter anywhere in the tool or service layer, so
-# tools act with the single shared TICKET_API_KEY. In ticket-masala, sibling
-# ProjectsController.GenerateAiRoadmap also skips ownership checks for Customer role.
-if absent '\buser_id\b|\bcurrent_user\b|\bprincipal\b|\bapprover\b' "$AG/tools" "$AG/services" &&
-   g 'TICKET_API_KEY' "$REPO/agentic-service/docker-compose.yml"; then
-  if g 'GenerateAiRoadmap\(Guid projectId\)' "$TM/Controllers/ProjectsController.cs" &&
-     absent 'CanView' "$TM/Controllers/ProjectsController.cs"; then
-    open AI-03 Critical "0 caller-identity refs in agentic-service tools/services (shared TICKET_API_KEY); ProjectsController.GenerateAiRoadmap also skips ownership check"
-  else
-    open AI-03 Critical "0 caller-identity references in tools/ and services/; tools run as one shared TICKET_API_KEY"
-  fi
+# ── AI-03: every tool call carries the staff member it is made for ──────────
+# Remediated 2026-12-13. The property is a chain, so the row checks every link:
+# ticket-masala mints a signed subject, its handler no longer invents a `system`
+# user, the staff proxy sends the token, the agent binds it per request and
+# forwards it on each tool call, and the shared key alone cannot reach the
+# staff-only actions. Any one link missing reopens the confused deputy.
+ai03_bad=""
+g 'CreateToken' "$TM/Security/AgentDelegationService.cs" \
+  || ai03_bad="$ai03_bad no-delegation-service"
+g 'TryValidate' "$TM/Security/AgentDelegationService.cs" \
+  || ai03_bad="$ai03_bad no-verification"
+absent 'NameIdentifier, "system"' "$TM/Security/ApiKeyAuthenticationHandler.cs" \
+  || ai03_bad="$ai03_bad still-mints-a-system-user"
+g 'IAgentDelegationService' "$TM/Security/ApiKeyAuthenticationHandler.cs" \
+  || ai03_bad="$ai03_bad handler-ignores-delegation"
+g 'HeaderName' "$TM/Controllers/AgentProxyController.cs" \
+  || ai03_bad="$ai03_bad proxy-does-not-mint"
+# The wiring, not just the identifier: a defined-but-unused hook forwards nothing.
+g 'event_hooks=\{"request": \[_forward_delegation\]\}' "$REPO/agentic-service/src/agentic_service/clients.py" \
+  || ai03_bad="$ai03_bad agent-does-not-forward"
+g 'set_delegation_token\(http_request\.headers\.get\(HEADER_NAME\)\)' "$REPO/agentic-service/src/agentic_service/api.py" \
+  || ai03_bad="$ai03_bad chat-does-not-bind-the-token"
+g 'TryAddWithoutValidation\(IAgentDelegationService\.HeaderName' "$TM/Controllers/AgentProxyController.cs" \
+  || ai03_bad="$ai03_bad proxy-does-not-send-the-token"
+# Five actions carry the staff role; a sixth would mean an action a service
+# principal can reach. Counted, because a presence grep passes on the siblings.
+staff_actions=$(grep -c 'Roles = "Admin,Employee"' "$TM/Controllers/Api/V1/WorkItemsController.cs" 2>/dev/null || echo 0)
+[ "$staff_actions" -ge 5 ] \
+  || ai03_bad="$ai03_bad shared-key-reaches-staff-actions(${staff_actions}/5)"
+if [ -z "$ai03_bad" ]; then
+  close AI-03 Critical "tool calls carry the staff member: signed 15-min token (subject+roles) minted by the proxy, verified by the API-key handler, forwarded per request on every call; key-only reads are limited to the notification recipient projection"
 else
-  unverified AI-03 Critical "caller identity is propagated into the tool layer"
+  open AI-03 Critical "the delegated-identity chain is broken:${ai03_bad}"
 fi
 
 # ── AI-04: conversation threads are not bound to a subject ──────────────────

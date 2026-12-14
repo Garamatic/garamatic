@@ -33,7 +33,7 @@ OUT_PNG = ROOT / "security-review/report/risk-matrix.png"
 THREATS = [
     ("T-01", "S", "Citizen identity is any typed email", "VULN-04", "Fixed", (4, 3), (1, 3), (1, 3)),
     ("T-02", "S", "Static gatekeeper key in public nginx image", "VULN-05", "Fixed", (4, 3), (1, 3), (1, 3)),
-    ("T-03", "S,E", "Confused deputy: one shared agent key, no user identity", "AI-03", "Open", (3, 4), (2, 4), (1, 4)),
+    ("T-03", "S,E", "Confused deputy: one shared agent key, no user identity", "AI-03, VULN-50", "Fixed", (3, 4), (1, 4), (1, 4)),
     ("T-04", "S,E", "Default admin credentials on Grafana/RabbitMQ/Odoo", "VULN-07", "Fixed", (3, 4), (1, 4), (1, 4)),
     ("T-05", "S,R", "Forged email From: creates a ticket as someone else", "new", "Open", (3, 2), (3, 2), (2, 2)),
     ("T-06", "S", "Approver identity from client-supplied header", "DAST D-15", "Open", (2, 3), (2, 3), (1, 3)),
@@ -48,7 +48,7 @@ THREATS = [
     ("T-15", "R,T", "X-Request-ID echoed into logs unvalidated", "DAST-05", "Fixed", (2, 2), (1, 2), (1, 2)),
     ("T-16", "I", "OpenAI key in git history", "VULN-01", "Open", (3, 3), (3, 3), (1, 3)),
     ("T-17", "I", "Portal secret compiled into the browser bundle", "VULN-03", "Fixed", (4, 3), (1, 3), (1, 3)),
-    ("T-18", "I", "Cross-tenant read via agent tools (roadmap half fixed)", "AI-03, VULN-46", "Open", (3, 3), (2, 3), (1, 3)),
+    ("T-18", "I", "Cross-tenant read via agent tools and the AI roadmap", "AI-03, VULN-46, VULN-50", "Fixed", (3, 3), (1, 3), (1, 3)),
     ("T-19", "I", "Wildcard CORS; public /metrics and /docs; no headers", "VULN-08, VULN-15, VULN-29, DAST-01..06", "Fixed", (3, 2), (1, 2), (1, 2)),
     ("T-20", "I", "Raw exception text in streaming errors", "AI-09", "Fixed", (3, 1), (1, 1), (1, 1)),
     ("T-21", "I", "Committed .vs/ artifacts with session keys", "VULN-13", "Fixed", (3, 2), (1, 2), (1, 2)),
@@ -98,6 +98,8 @@ THREATS = [
     ("T-65", "D", "Agent rejects the model the chat page always sends", "VULN-42", "Fixed", (3, 2), (1, 2), (1, 2)),
     ("T-66", "T", "A citizen submission carries its own priority", "VULN-43", "Fixed", (3, 2), (1, 1), (1, 1)),
     ("T-67", "D", "Rate limiting registered before routing, so no policy applied", "VULN-44", "Fixed", (3, 2), (1, 2), (1, 1)),
+    ("T-68", "D", "Sign-in page reloads spent the login-attempt budget", "VULN-51", "Fixed", (3, 2), (1, 2), (1, 2)),
+    ("T-69", "D", "Health probe read a refused list as an outage", "VULN-50", "Fixed", (2, 2), (1, 2), (1, 2)),
 ]
 
 BANDS = [(12, "Critical", "#d94a3d"), (8, "High", "#e8823a"), (4, "Medium", "#e5cf6a"), (0, "Low", "#6fbf73")]
@@ -141,7 +143,7 @@ def check() -> list[str]:
     # findings — a stale total is a failing check, not a silent pass.
     for status in ("Fixed", "Partial", "Open"):
         n = sum(1 for s in mine.values() if s == status)
-        expected = {"Fixed": 52, "Partial": 8, "Open": 6}[status]
+        expected = {"Fixed": 56, "Partial": 8, "Open": 4}[status]
         if n != expected:
             problems.append(f"expected {expected} {status.lower()}, matrix has {n}")
     return problems

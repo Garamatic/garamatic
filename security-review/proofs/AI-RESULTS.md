@@ -307,3 +307,59 @@ ai-summary statuses: 404 404 404 404 404 404 404 404 404 404 429 429
 
 AI-03 (Critical) and AI-04 (Medium) are untouched by this: no caller identity
 reaches the tool layer, and threads have no owner. Both need a delegation model.
+
+## 9. AI-03 — the caller identity (2026-12-13)
+
+The last Critical. It was not a scanner finding; it was one handler that answered
+every valid API key with `new Claim(ClaimTypes.NameIdentifier, "system")`.
+
+### What the row asserts
+
+The finding is a chain, so the row checks every link rather than one identifier:
+the delegation service exists and verifies, the handler no longer invents a
+`system` user and consults the service, the staff proxy sends the token, the agent
+wires the forwarding hook, both chat handlers bind the token, and five
+`WorkItemsController` actions still carry the staff role (counted, because a
+presence grep passes on the siblings).
+
+### Current output
+
+```text
+$ bash security-review/proofs/ai_scorecard.sh
+
+AI-01  High      CLOSED   3 sinks render through ai-render.js (marked → DOMPurify); ...
+AI-02  High      CLOSED   approve_request is not a registered tool; ...
+AI-03  Critical  CLOSED   tool calls carry the staff member: signed 15-min token
+                          (subject+roles) minted by the proxy, verified by the
+                          API-key handler, forwarded per request on every call; a
+                          key-only caller is a Service principal limited to the
+                          notification-recipient projection of one work item
+AI-04  Medium    OPEN     threads are unscoped: caller-supplied thread_id,
+                          list/get/delete return every thread
+AI-05  High      CLOSED   keyword denylist removed; captured text framed as data
+AI-06  Critical  CLOSED   MCP publishes no host port, requires the key, 503 unset
+AI-07  Low       CLOSED   both AI generation endpoints carry the 'ai' policy
+AI-08  Low       CLOSED   prose-derived priority capped at the Medium band
+AI-09  Medium    CLOSED   approvals record approver_id, single-use, logged
+-------------------------------------------------------------------------------
+open=1 closed=8 skipped=0
+open ids: AI-04
+```
+
+### Mutation-tested
+
+`mutation-vuln-50-51.log` records each link removed in turn: the forwarding hook,
+the chat binding, the proxy's header line and one staff-only role check. Every one
+flips AI-03 (or VULN-50) to OPEN and is restored.
+
+Two of those mutations were wrong on the first attempt and the log keeps them: one
+removed a single occurrence of the binding when there are two, and an earlier
+presence-grep passed on an unused import. A check that only notices the last of
+several call sites is not a check; both were rewritten to assert the wiring.
+
+### What is still open
+
+AI-04 (Medium). The subject now exists, so it is no longer blocked — binding a
+thread to it is a separate change (`thread_store.py` schema, plus the agent cache,
+which is keyed by `thread_id` and would otherwise let one caller resume another's
+cached agent).
