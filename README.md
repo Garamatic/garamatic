@@ -419,6 +419,13 @@ just ci-fast   # everything except the Docker integration suite
 gh workflow list
 ```
 
+**One setting is required before the pipelines can pass.** Four submodules are
+private repositories (`mailing-service`, `odoo-integration`, `garamatic-web`,
+`integration-contracts`), and a runner cannot clone those anonymously. Add a
+repository secret named `SUBMODULE_TOKEN` holding a token with read access to
+them — or make the four public. Without it, every job stops at its checkout with
+an error that says exactly that, rather than git's "could not read Username".
+
 > **Previously documented:** three files named `ci-dev.yml`, `ci-test.yml` and
 > `ci-prod.yml`. None of them ever existed — the table described an intention,
 > not the repository — and `just ci`, which was supposed to be the local

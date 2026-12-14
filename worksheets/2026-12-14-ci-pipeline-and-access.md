@@ -123,6 +123,41 @@ convert them in this wave because each conversion is a row that has to be
 re-mutation-tested, and an untested conversion is the thing this review keeps
 finding.
 
+## Synced to origin, and two more defects that only running could find
+
+The commits were published: the six submodule commits went out on a
+`security-hardening` branch in each repository (no default branch moved — a
+submodule pointer only needs the commit to be *reachable*, and pushing to `main`
+would have been a change nobody asked for), the meta-repo went to `main`, and
+`dev`/`test`/`acc` were created from it. Every one of the seven pins was then
+proved fetchable anonymously by fetching it by SHA into an empty repository.
+
+Publishing made the pipelines actually run, and they found two things
+`bin/check-workflows.py` could not, because both are properties of the runner's
+state rather than of the files:
+
+1. **A local action cannot be a job's first step.** All six jobs failed in nine
+   seconds with *"Can't find 'action.yml' … Did you forget to run
+   actions/checkout before running your local action?"* — the composite did its
+   own checkout, against a repository not yet on disk. Each job now runs
+   `actions/checkout@v4` first (unshallow in the security job, since the secret
+   gate reads history), then the composite rewrites the SSH submodule URLs. The
+   checker gained the ordering rule and a mutation test for it.
+2. **Four submodules are private.** `mailing-service`, `odoo-integration`,
+   `garamatic-web` and `integration-contracts` cannot be cloned anonymously, so
+   the second run died on `could not read Username for 'https://github.com'`.
+   The composite now accepts a `SUBMODULE_TOKEN` and reports the missing
+   credential as an instruction instead of a git prompt failure.
+
+`bin/check-workflows.py` also had to be corrected: its `just`/`make` target check
+matched prose inside an error message ("… or make them public") and failed on the
+wording of the very message it was validating. Targets must now be in command
+position; mutation-tested both ways.
+
+**Blocking, and it needs a decision:** the pipelines are correct and red until
+either a `SUBMODULE_TOKEN` repository secret exists with read access to those
+four repositories, or the four are made public. Both are publishing decisions.
+
 ## Decisions
 
 - **Nothing pushes and nothing deploys from a pipeline.** Deployment stays the
