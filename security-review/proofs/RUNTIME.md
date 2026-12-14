@@ -1489,3 +1489,55 @@ machine over the real invoice service and asserts that no RPC happens.
 **Not shown.** No second replica, so the gate's cross-process limit is argued, not
 measured. The DLQ entry and invoice 25 are left in the demo data as evidence rather than
 re-seeded away.
+
+## 26. The two static sites: headers that never reached the assets (VULN-69 … VULN-71)
+
+`masala-web` and `garamatic-web` have no request handler, so every previous pass — SAST,
+DAST, SCA, image scan, IaC scan — had nothing to say about them. The controls on a service
+like this live in the server config, and that had not been read.
+
+Measured on the running containers (`docker ps`: `garamatic_demo_masala_web` :8091,
+`garamatic_demo_garamatic_web` :8090):
+
+```text
+GET :8091/                      -> X-Frame-Options, X-Content-Type-Options, X-XSS-Protection
+GET :8091/assets/main-*.js      -> (no security header at all)
+GET :8090/                      -> (no security header at all)
+GET :8090/script.js             -> (no security header at all)
+Server header, both             -> nginx/1.27.5
+```
+
+`masala-web`'s cache location set its own `Cache-Control`; nginx replaces rather than
+merges `add_header`, so exactly the responses carrying the site's JavaScript and CSS lost
+every server-level header. The portal had the same defect (VULN-23) — this service was
+never checked. `garamatic-web`'s config declared no header at all.
+
+`masala-web/config-viewer.html` ships (it is a Vite input) and loaded
+`cdn.tailwindcss.com` — an unpinned in-browser compiler — plus four cdnjs resources with no
+`integrity`, on a site with no CSP.
+
+After the fix, the same probes:
+
+```text
+GET :8091/ and /assets/main-*.js -> XFO, nosniff, CSP, Referrer-Policy, COOP, CORP,
+                                    Permissions-Policy, HSTS;  Server: nginx
+GET :8091/health                 -> Content-Type text/plain + the same header set
+GET :8090/ and /script.js        -> the same header set;  Server: nginx
+```
+
+CSP enforcement was checked in headless Chromium rather than inferred from the header, since
+a policy that blocks the page's own modules still returns 200:
+
+```text
+/config-viewer.html -> placeholder replaced, Prism highlighted (<span class="token comment">),
+                       rendered by the bundled module and the SRI-pinned CDN script
+/                   -> reveal module ran (class added), 0 CSP violations in the log
+garamatic-web /     -> #uptime filled ("UPTIME: 805d 19:55:15"), 0 CSP violations
+```
+
+Two defects in the checker itself, both found before it was trusted: it parsed one
+`location` block out of three (resuming on a closing brace dropped the nesting depth), and
+its server scope was truncated by a comment containing the word "location". It now fails if
+the number of blocks it parsed differs from the number declared, so a partial parse cannot
+report CLOSED — and that coverage check immediately surfaced `location /health`, which
+shadowed the header set with an `add_header Content-Type` of its own.

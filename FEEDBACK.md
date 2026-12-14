@@ -1051,3 +1051,34 @@ The transferable lesson is the one from `mailing-service`: a suite that cannot b
 indistinguishable from a suite that passes, in every report that cites it. Confirming the
 build failure against unmodified `HEAD` in a throwaway worktree — rather than inferring it
 from a diff — is what made the claim safe to write down.
+
+## 2026-12-14 — the services a scanner had nothing to say about
+
+`masala-web` and `garamatic-web` are nginx images serving built HTML, so SAST, DAST, SCA,
+the image scan and the IaC scan all had nothing to report on them. That is not the same as
+having nothing wrong: the controls on a service like this live in the server config, and
+nobody had read it.
+
+Three findings, all measured by curl against the running containers. `masala-web` answered
+`/` with XFO, nosniff and X-XSS-Protection and `/assets/main-*.js` with **none of them** —
+nginx replaces inherited `add_header` directives when a location declares its own, and the
+cache location existed to add `Cache-Control`. `garamatic-web` declared no header at all.
+`config-viewer.html` shipped an unpinned in-browser Tailwind compiler and four SRI-less
+CDN resources on a site with no CSP.
+
+The transferable part is what happened to the checker. Its first version reported
+`VULN-69` **closed** while inspecting one `location` block out of three: it resumed on a
+block's closing brace, which dropped the nesting depth and hid every later block. A second
+bug truncated the server scope at a comment containing the word "location". Neither was
+findable by reading, and the mutation test that was supposed to catch this had itself been
+run against the broken parser, so it "passed". The checker now compares the number of
+blocks it parsed against the number the file declares and fails on a mismatch — and that
+coverage assertion immediately found a fourth instance of the same defect, in
+`location /health`.
+
+Two smaller ones from the same pass: a test that matched the *text* `cdn.tailwindcss.com`
+failed on the comment explaining its removal (it now matches the tag), and a `prettier
+--write` on `tailwind.config.js` reformatted 119 lines of a file that was not clean at
+`HEAD`, which I reverted and reapplied as 16 lines. The habit worth keeping is the same
+each time: run the check against the defect, not against a description of it.
+

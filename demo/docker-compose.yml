@@ -476,8 +476,9 @@ services:
     container_name: garamatic_demo_masala_web
     ports:
       - "8091:8080"
-    environment:
-      - MASALA_TENANT_ID=desgoffe
+    # MASALA_TENANT_ID used to be set here, but only a nginx config template
+    # that nothing copied ever read it: the image serves a single built site,
+    # not /tenants/<id>. Removed with the dead template.
     networks:
       - garamatic_edge
     healthcheck:

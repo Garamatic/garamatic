@@ -12,9 +12,9 @@ Target: this repository — the Garamatic municipal citizen-portal ecosystem.
 | `agentic-service` | Python 3.13, FastAPI + LangChain + MCP, LLM via OpenRouter/OpenAI/llama.cpp | yes |
 | `odoo-integration` | ASP.NET Core, Odoo 17 JSON-RPC bridge | yes |
 | `mailing-service` | ASP.NET Core + SendGrid | yes |
-| `masala-web` | Node/Express + Handlebars (hbs) | yes |
+| `masala-web` | Vite + Handlebars (hbs) build served by nginx | yes — pages, server config, live headers, and the CSP exercised in a browser (2026-12-14) |
 | `integration-contracts` | JSON schemas + JS contract validators | yes |
-| `garamatic-web` | static marketing site | yes (config only) |
+| `garamatic-web` | static site served by nginx | yes — client script, server config and live headers (2026-12-14) |
 | `demo`, `integration-tests`, `monitoring`, `scripts` | compose, seed data, test harness, Grafana/Loki/Prometheus/Tempo | yes |
 | Home servers (`acerpepe`, `liedelpi`) | deployment targets, not in this repo | **out of scope** |
 | Odoo 17 upstream core | third-party product | excluded (only our integration code) |

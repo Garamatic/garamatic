@@ -1351,6 +1351,38 @@ else
   open VULN-68 Medium "retry decisions may still depend on message text: $(python3 "$REPO/bin/check-odoo-money-path.py" --id VULN-68 2>&1 | sed -n '2,3p' | tr '\n' ';')"
 fi
 
+# --- VULN-69: masala-web assets shipped with no security header (T-78) --------
+# nginx does not merge add_header: the cache location set Cache-Control, so every
+# /assets/*.js answered with no nosniff, no X-Frame-Options and no CSP while `/` had
+# them all (measured). The row asserts the property — every header declared at server
+# level is repeated in any location that declares one of its own — instead of grepping
+# for a header name, which is how this class of defect has passed a check before.
+if python3 "$REPO/bin/check-web-headers.py" --id VULN-69 >/dev/null 2>&1; then
+  closed VULN-69 Medium "masala-web repeats the full header set in every location that sets add_header, and does not publish the nginx version"
+else
+  open VULN-69 Medium "masala-web headers do not reach every response: $(python3 "$REPO/bin/check-web-headers.py" --id VULN-69 2>&1 | head -1 | cut -c1-160)"
+fi
+
+# --- VULN-70: third-party script on a published page with no constraint (T-79) -
+# config-viewer.html loaded cdn.tailwindcss.com — an unpinned in-browser compiler — plus
+# four cdnjs resources with no integrity attribute, on a site with no CSP. The row checks
+# what makes a policy possible: no inline <script>, no on* handler, no Tailwind CDN tag,
+# and SRI on every cdnjs resource.
+if python3 "$REPO/bin/check-web-headers.py" --id VULN-70 >/dev/null 2>&1; then
+  closed VULN-70 Medium "masala-web ships no inline script or handler, compiles Tailwind at build time, and integrity-pins every cdnjs resource"
+else
+  open VULN-70 Medium "masala-web pages carry inline code or an unpinned CDN resource: $(python3 "$REPO/bin/check-web-headers.py" --id VULN-70 2>&1 | head -1 | cut -c1-160)"
+fi
+
+# --- VULN-71: garamatic-web served no security header at all (T-80) -----------
+# The image's nginx.conf set none: no CSP, no nosniff, no X-Frame-Options, and it
+# published its version in the Server header.
+if python3 "$REPO/bin/check-web-headers.py" --id VULN-71 >/dev/null 2>&1; then
+  closed VULN-71 Low "garamatic-web sets the header set on every response and does not publish the nginx version"
+else
+  open VULN-71 Low "garamatic-web headers are missing or shadowed: $(python3 "$REPO/bin/check-web-headers.py" --id VULN-71 2>&1 | head -1 | cut -c1-160)"
+fi
+
 printf '%s\n' "----------------------------------------------------------------------------"
 printf 'open=%d closed=%d skipped=%d\n' "$OPEN" "$CLOSED" "$SKIP"
 [ "$OPEN" -gt 0 ] && printf 'open ids: %s\n' "${OPEN_IDS[*]}"

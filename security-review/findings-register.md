@@ -15,7 +15,7 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-14): 68 findings, **1 open, 67 closed**. VULN-01 is the
+Current state (2026-12-14): 71 findings, **1 open, 70 closed**. VULN-01 is the
 last one: it needs the key revoked in the provider console and the git history
 rewritten, both of which are the repository owner's call. `scorecard.sh`
 reports the same `open=1 closed=67`: its counters count ids rather than rows, and
@@ -97,6 +97,9 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-66 | Medium | 4.8 | The invoice pipeline's test project **had not compiled since June** — two interface members were added and the fake implementing them was never updated — so none of its tests ran and the money path had none of its own | 2, 4 | CLOSED |
 | VULN-67 | Medium | 6.5 | The invoice boundary accepted any monetary value from a broker message and **posted it**: negative unit prices, €0 totals, VAT typed as a percentage, four extra zeroes, with auto-posting on by default | 3, 4 | CLOSED |
 | VULN-68 | Medium | 4.3 | Retryability was decided by **matching words in an exception message that interpolates Odoo's own error text**, so a deterministic rejection containing "connection" was retried and a genuine timeout worded differently was dead-lettered | 3, 4 | CLOSED |
+| VULN-69 | Medium | 5.3 | `masala-web` served **every `/assets/*.js` and `/assets/*.css` with no security header** — nginx replaces rather than merges `add_header`, and the cache location declared its own `Cache-Control`, so nosniff, X-Frame-Options and CSP were dropped for the whole static half of the site | 4, 5 | CLOSED |
+| VULN-70 | Medium | 5.3 | `config-viewer.html` loaded `cdn.tailwindcss.com` — an **unpinned in-browser compiler** — plus four cdnjs resources with no `integrity`, on a site with no CSP: third-party script execution on a published page, with nothing constraining it | 2, 5 | CLOSED |
+| VULN-71 | Low | 3.1 | `garamatic-web` set **no security headers at all** and published its nginx version in the `Server` header | 2, 4 | CLOSED |
 
 
 ---
@@ -2865,3 +2868,102 @@ state machine reads the flag and inspects no text.
 mentioning a connection is **not** retried, and a transient failure worded plainly **is**.
 Mutation M5 (restoring the word list) fails three tests and flips row `VULN-68`.
 
+## VULN-69 — The static half of masala-web shipped with no security header (T-78)
+
+The site is an nginx image serving a built Vite bundle, so the reviewable surface is the
+server config. `/` answered with `X-Frame-Options`, `nosniff` and `X-XSS-Protection`;
+`/assets/main-*.js` answered with **none of them**, measured on the running container:
+
+```
+GET /                      -> X-Frame-Options, X-Content-Type-Options, X-XSS-Protection
+GET /assets/main-DgZSyuTM.js -> (nothing)
+```
+
+The cause is a property of nginx that reads as a detail: a `location` that sets **any**
+`add_header` replaces the whole inherited set instead of merging with it. The cache
+location existed to add `Cache-Control`, so it silently removed every server-level header
+for exactly the responses that carry the site's JavaScript and CSS. The portal hit the same
+trap in VULN-23; nobody had looked at this service.
+
+The site also had no CSP, no `Referrer-Policy`, no `Permissions-Policy`, no HSTS, and
+published `nginx/1.27.5` in the `Server` header.
+
+### Fixed
+
+Every header is now repeated in the location that declares one of its own, `server_tokens
+off` is set, and the full set is present at server level. `location /health` used
+`add_header Content-Type text/plain` — the same defect in miniature, found by the new
+checker, not by reading — and now uses `default_type`, which sets the type without
+affecting inherited headers.
+
+A second, unrelated defect surfaced while editing the same file: `404.html` linked
+`/assets/index.css`, which nothing has ever built, so the 404 page shipped unstyled and
+requested a stylesheet that 404s. It now links the compiled stylesheet like the other pages.
+
+**Verify** `python3 bin/check-web-headers.py --id VULN-69` — parses the config, requires
+the server-level set in every location that declares a header, and fails if the number of
+location blocks it parsed differs from the number declared (a checker that reads a subset
+must not report CLOSED). Six mutations flip these rows, including removing one
+`add_header` from the asset location and restoring the `/health` shadowing.
+
+## VULN-70 — An unpinned compiler and four unpinned scripts on a published page (T-79)
+
+`config-viewer.html` is a build input (`vite.config.js` lists it), so it ships and is
+reachable at `/config-viewer.html` on the demo. It loaded:
+
+```
+cdn.tailwindcss.com/ajax/libs...            <script src="https://cdn.tailwindcss.com">   (no version, no integrity)
+cdnjs .../prism/1.29.0/prism.min.js         version-pinned, no integrity
+cdnjs .../prism/1.29.0/components/...js     version-pinned, no integrity
+cdnjs .../font-awesome/6.5.1/css/all.css    version-pinned, no integrity
+cdnjs .../prism/1.29.0/themes/...css        version-pinned, no integrity
+```
+
+`cdn.tailwindcss.com` is not a versioned asset — it is a JIT compiler that runs in the
+visitor's browser. Whatever that host serves executes with the page's origin, and the site
+had no CSP to constrain where a script may come from. That is the supply-chain shape the
+report already argues against elsewhere, on the one service nobody had opened.
+
+The viewer's logic and its single `onclick` were inline, which is what forces
+`script-src 'unsafe-inline'`; 11 more inline handlers sat in `src/partials/nav.hbs`.
+
+### Fixed
+
+- Tailwind is compiled at build time (`/src/input.css`, with the `slate.850/900/950` steps
+  the inline config used to declare moved into `tailwind.config.js`); the CDN tag is gone.
+- Viewer logic moved to `src/config-viewer.js`; the copy button uses `data-copy-json`.
+- The 11 nav handlers became `data-set-lang` / `data-set-theme`, handled by one delegated
+  listener in `main.js`. The `window.setTheme` / `window.setLang` globals existed only to
+  serve inline handlers and are removed.
+- Every cdnjs resource carries `integrity="sha384-…"` and `crossorigin="anonymous"`.
+  Invariance was tested before pinning them: each file was fetched with a browser
+  User-Agent and with `curl`, and each pair was byte-identical — SRI on a resource that
+  varies by UA fails closed and would have broken the page.
+- The CSP is now `script-src 'self' https://cdnjs.cloudflare.com` with **no**
+  `'unsafe-inline'`; `style-src` keeps one, because the pages legitimately use `<style>`
+  blocks and `style=` attributes (the same choice the portal's policy documents).
+
+**Verify** `python3 bin/check-web-headers.py --id VULN-70`, plus `npm test` in
+`masala-web`: 29 tests, including a structural suite that fails on any inline `<script>`,
+any `on*` handler, any Tailwind CDN tag, or any cdnjs resource without SRI. Its first
+version matched the *text* `cdn.tailwindcss.com` and failed on the comment explaining the
+removal — the check now matches the tag.
+
+## VULN-71 — garamatic-web served no security headers at all (T-80)
+
+The image copies a `nginx.conf` that declared no header of any kind and no
+`server_tokens`, so every response carried the nginx version and nothing else. There is no
+server-side code in this service (23 files: HTML, CSS, one client script), and the script
+writes only to `textContent` and static `innerHTML` strings, so the exposure was the
+missing controls rather than an exploitable path.
+
+### Fixed
+
+The full set is applied at server level — no location sets `add_header`, so nothing can
+shadow it — with `server_tokens off`, and the 50x page is `internal` rather than served on
+request.
+
+**Verify** `python3 bin/check-web-headers.py --id VULN-71`; live, `GET /` and
+`GET /script.js` both return the header set and `Server: nginx`. The page's script was run
+under the policy in headless Chromium: `#uptime` filled (`UPTIME: 805d 19:55:15`) and no
+CSP violation was logged.

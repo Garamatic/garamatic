@@ -17,18 +17,18 @@ date: "January 2027"
 | 1. Introduction | 4 |
 | 2. Data flow diagram | 6 |
 | 3. Threat modeling | 10 |
-| 4. Risk assessment | 23 |
-| 5. Secure coding | 27 |
-| 6. Security testing | 32 |
-| 7. Dependency management (SCA) | 53 |
-| 8. Secrets management | 55 |
-| 9. Logging and monitoring | 57 |
-| 10. What we did not apply, and why | 59 |
-| 11. Conclusion | 61 |
-| Team contributions | 62 |
-| References | 63 |
-| Appendix A — Reproducing the evidence | 64 |
-| Appendix B — Verification of the first-draft mitigation claims | 66 |
+| 4. Risk assessment | 24 |
+| 5. Secure coding | 28 |
+| 6. Security testing | 33 |
+| 7. Dependency management (SCA) | 54 |
+| 8. Secrets management | 56 |
+| 9. Logging and monitoring | 58 |
+| 10. What we did not apply, and why | 60 |
+| 11. Conclusion | 62 |
+| Team contributions | 63 |
+| References | 65 |
+| Appendix A — Reproducing the evidence | 66 |
+| Appendix B — Verification of the first-draft mitigation claims | 68 |
 
 </div>
 
@@ -44,7 +44,7 @@ the rest with a concrete recommendation.
 
 | Practice | What we did | Main result |
 |---|---|---|
-| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 77 threats (16 core, 61 integration): 70 fixed, 5 partial, 1 open, 1 N/A |
+| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 80 threats (16 core, 64 integration): 73 fixed, 5 partial, 1 open, 1 N/A |
 | Risk management | Likelihood × impact (1–4 each), four bands | Inherent, current and target rating per threat |
 | Secure coding | 8 fixes implemented and tested in `agentic-service`; claims in our own draft checked against code | AI agent can no longer approve its own payments; auth fails closed |
 | SAST / DAST | semgrep, ruff, ShellCheck; OWASP ZAP 2.17.1 + 15 targeted HTTP checks; nuclei 3.11.1 over the live stack | DAST confirmed the fixes at runtime and found 6 new issues; nuclei found the Odoo database-manager takeover (T-51) |
@@ -258,6 +258,9 @@ scanning it with ZAP, and trying to log in.
 | T-75 | D, R | P2 detectability | The invoice test project stopped compiling in June and nothing constructed the state machine, so the money path had no working tests | VULN-66 | **Fixed** |
 | T-76 | T, I | P2 invoice boundary | Monetary values arrived on a broker message and were posted unvalidated: negative prices, €0 totals, VAT typed as a percentage | VULN-67 | **Fixed** |
 | T-77 | R, D | P2 retry decisions | Retryability was inferred from words in an exception message that carries Odoo's own error text | VULN-68 | **Fixed** |
+| T-78 | T, I | P3 static site | nginx replaces rather than merges `add_header`, so `masala-web`'s cache location dropped every security header from its JavaScript and CSS; the site had no CSP, no `Referrer-Policy`, no HSTS and published its version | VULN-69 | **Fixed** |
+| T-79 | T | P3 static site | `masala-web/config-viewer.html` loaded an unpinned in-browser Tailwind compiler and four cdnjs resources with no `integrity`, with no CSP to constrain them; 12 inline handlers forced any policy to allow `'unsafe-inline'` | VULN-70 | **Fixed** |
+| T-80 | T, I | P3 static site | `garamatic-web` declared no security header of any kind and published its nginx version | VULN-71 | **Fixed** |
 
 
 ## 3.2 Integrations and platform (T-01 – T-29)
@@ -350,6 +353,9 @@ Current distribution: **1 Critical, 8 High, 23 Medium, 30 Low, 1 not applicable.
 | T-75 | Invoice tests did not compile for six months | Reduce (build gate in `just sec`) | 3×3=9 | 1×3=3 | Low | 1×3=3 | Low |
 | T-76 | Unvalidated money posted to the ledger | Reduce (boundary validation) | 4×3=12 | 1×3=3 | Low | 1×3=3 | Low |
 | T-77 | Retry decided by message wording | Reduce (typed flag) | 3×2=6 | 1×2=2 | Low | 1×2=2 | Low |
+| T-78 | masala-web assets served with no security header | Reduce (repeat headers) | 3×2=6 | 1×2=2 | Low | 1×2=2 | Low |
+| T-79 | Unpinned compiler and SRI-less CDN scripts | Reduce (build-time CSS, SRI, CSP) | 3×3=9 | 1×3=3 | Low | 1×3=3 | Low |
+| T-80 | garamatic-web served no security headers | Reduce (header set) | 2×2=4 | 1×2=2 | Low | 1×2=2 | Low |
 
 <div class="landscape">
 <figure>
@@ -2043,9 +2049,9 @@ risk, especially where an AI model can trigger actions: we fixed the worst of
 those (agent self-approval, unauthenticated agent and MCP endpoints, fail-open
 configuration) and confirmed the fixes with automated tests and DAST.
 
-What remains is not a list of fixes. Of 68 findings, 67 are closed and one — the
+What remains is not a list of fixes. Of 71 findings, 70 are closed and one — the
 leaked key — needs an owner decision (revoke, then rewrite history), not code. Of
-77 threats, 70 are fixed, 5 partial and 1 open, and the partials are the ones code
+80 threats, 73 are fixed, 5 partial and 1 open, and the partials are the ones code
 cannot finish alone: an operator's DPA assertion (T-22), prompt injection, which
 cannot be shown impossible (T-07), a malware scanner deployed rather than written
 (T-40), a broker credential boundary rather than a route guard (T-72), and a
@@ -2073,6 +2079,45 @@ assignment recommends three members; we are two, because this audit is an
 assignment on its own rather than a continuation of the group that built the
 system. The distinction matters for the tables below: contribution to the
 *codebase* and contribution to the *audit* are not the same thing.
+
+## 6.24 The two services nobody had opened
+
+`masala-web` and `garamatic-web` are nginx images serving built HTML: no request handler,
+so no injection surface for a scanner to find, and both had been through the supply-chain
+and image scans. What had never been read is the server config — which is where the
+controls live on a service like this.
+
+Three findings, all measured on the running containers rather than argued:
+
+```
+GET :8091/                     -> X-Frame-Options, X-Content-Type-Options, X-XSS-Protection
+GET :8091/assets/main-*.js     -> (no security header at all)
+GET :8090/  (garamatic-web)    -> (no security header at all), Server: nginx/1.27.5
+```
+
+The first is nginx's `add_header` inheritance: the cache location declared its own
+`Cache-Control` and thereby dropped everything the server block set, for exactly the
+responses carrying the site's JavaScript. The portal hit the same trap earlier; nothing had
+looked at this service. The third finding is simply an empty config.
+
+`masala-web/config-viewer.html` ships on the published site and loaded `cdn.tailwindcss.com` — an
+unpinned compiler that runs in the visitor's browser — plus four cdnjs resources with no
+`integrity`, on a site with no CSP. Twelve inline handlers across the pages and partials
+would have forced `script-src 'unsafe-inline'` in any policy that tried to constrain them.
+
+All three are fixed and the policy is real: `script-src 'self'
+https://cdnjs.cloudflare.com` with no `'unsafe-inline'`, Tailwind compiled at build time,
+every cdnjs resource SRI-pinned after proving the files are byte-identical regardless of
+User-Agent (a resource that varies by UA would fail closed and break the page).
+
+Verified by running the pages under the delivered policy in headless Chromium, because a
+header and a policy are not the same claim: the viewer's module executed and Prism
+highlighted the output (`token comment` markup in the rendered DOM), and garamatic-web's
+script filled `#uptime` — with no CSP violation logged on either. `bin/check-web-headers.py`
+is the gate, and it fails if it parsed fewer `location` blocks than the file declares,
+because a checker that reads a subset reports CLOSED for code it never saw. That is not
+theoretical: the first version of this checker reported `VULN-69` closed while inspecting
+one block out of three.
 
 ## Work items
 
@@ -2148,11 +2193,11 @@ Actual output on 2026-12-14, at the state this report describes:
 
 ```text
 $ just sec
-open=1 closed=67 skipped=0
+open=1 closed=70 skipped=0
 open ids: VULN-01
-ok: 68 findings, scorecard = register = detail sections
-ok: 77 threats, **70 fixed**, **5 partial**, **1 open**, **1 not applicable**
-ok: STRIDE coverage S 16, T 21, R 7, I 20, D 18, E 19
+ok: 71 findings, scorecard = register = detail sections
+ok: 80 threats, **73 fixed**, **5 partial**, **1 open**, **1 not applicable**
+ok: STRIDE coverage S 16, T 24, R 7, I 22, D 18, E 19
 ok: register = risk matrix = report
 ok: every image reference is pinned to a digest
 ok: 25 template parameters are HTML-encoded before interpolation
@@ -2160,11 +2205,11 @@ ok: /send requires a configured bearer token before it sends, in both stacks
 ok: a per-ticket gate serialises the deduplication check and the invoice creation
 ok: the invoice boundary refuses malformed money before Odoo sees it, and zero is distinct from negative
 ok: retryability is read from the exception's flag, not matched against the message
-ok: Passed!  - Failed:     0, Passed:    67, Total:    67 - OdooIntegration.Worker.Tests.dll
+ok: Passed!  - Failed:     0, Passed:    67, Skipped:     0, Total:    67, Duration: 365 ms - OdooIntegration.Worker.Tests.dll (net10.0)
 ok: 7 alert rules parse and each is covered by a promtool unit test
-ok: no secret in 5 deliverable commits
-ok: 4 historical hit(s), all the two dead demo literals VULN-01 removes
-ok: canary planted in a throwaway repo is reported
+ok: no secret in 7 deliverable commits
+ok: 4 historical hit(s), all the two dead demo literals VULN-01 removes (history rewrite still outstanding)
+ok: canary planted in a throwaway repo is reported (1 finding(s))
 ```
 
 The commit count in the range scan is the length of the branch at the moment of the

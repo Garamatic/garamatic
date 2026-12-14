@@ -19,7 +19,7 @@ Medium / High / Critical. Bands: **1-3 Low**, **4-6 Medium**, **8-9 High**,
 Three ratings per threat: **inherent** (no controls), **current** (the
 controls verified in the code today), **target** (after the recommendations).
 
-Current distribution: Low 54, Medium 20, High 2.
+Current distribution: Low 57, Medium 20, High 2.
 
 | ID | STRIDE | Threat | Finding | Status | Inherent | Current | Target |
 |---|---|---|---|---|---|---|---|
@@ -63,6 +63,7 @@ Current distribution: Low 54, Medium 20, High 2.
 | T-73 | T,I | Email HTML interpolated broker event data unescaped | VULN-64 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-75 | D,R | Invoice test suite had not compiled since June | VULN-66 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-76 | T,I | Invoice boundary posted unvalidated monetary values | VULN-67 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
+| T-79 | T | Unpinned in-browser Tailwind compiler and four SRI-less CDN resources on a published page | VULN-70 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-05 | S,R | Forged email From: creates a ticket as someone else | new, VULN-55 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-15 | R,T | X-Request-ID echoed into logs unvalidated | DAST-05 | Fixed | 2x2=4 | 1x2=2 Low | 1x2=2 |
 | T-19 | I | Wildcard CORS; public /metrics and /docs; no headers | VULN-08, VULN-15, VULN-29, DAST-01..06 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
@@ -92,6 +93,8 @@ Current distribution: Low 54, Medium 20, High 2.
 | T-69 | D | Health probe read a refused list as an outage | VULN-50 | Fixed | 2x2=4 | 1x2=2 Low | 1x2=2 |
 | T-70 | D | No alert rules: Prometheus loaded none, so nobody was told | VULN-58 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-77 | R,D | Retryability decided by matching words in the message | VULN-68 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
+| T-78 | T,I | masala-web assets served with no security header (add_header inheritance) | VULN-69 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
+| T-80 | T,I | garamatic-web served no security headers and published its version | VULN-71 | Fixed | 2x2=4 | 1x2=2 Low | 1x2=2 |
 | T-10 | T | Keywords in ticket prose auto-raise priority and dispatch | AI-08, VULN-43 | Fixed | 3x2=6 | 1x1=1 Low | 1x1=1 |
 | T-20 | I | Raw exception text in streaming errors | AI-09 | Fixed | 3x1=3 | 1x1=1 Low | 1x1=1 |
 | T-52 | I | /metrics unauthenticated on all five back-end services | VULN-29 | Fixed | 3x1=3 | 1x1=1 Low | 1x1=1 |
