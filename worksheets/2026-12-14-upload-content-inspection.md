@@ -47,6 +47,29 @@ Files changed: `Utilities/FileContentInspector.cs` (new),
   code in this repo, and a stub would be decorative. T-40 stays Partial and says
   so.
 
+## Addendum — the serving path, and a stale record
+
+Storing a sniffed type only helps new rows. Rows written before the change carry
+whatever the uploader claimed, and `Preview` decided inline rendering from that
+column — so the fix had left its own weakest link in place. `Preview` and
+`Download` now re-derive the type from the stored file, and an extension this
+application does not accept is always a download.
+
+Two behaviour notes: HTML stored under a `.png` is now served as `text/plain`
+(visible text, not markup), and a `.html` attachment is a download even when its
+content is text.
+
+**T-31's record was stale** and is corrected: `SecurePolicy` is `Always` in
+Production and `SameAsRequest` otherwise, not "only in Production". The honest
+residual is that behind the tunnel the app sees HTTP until the proxy is named in
+`ForwardedHeaders:KnownProxies`, so `SameAsRequest` emits no `Secure`.
+
+**Two more of my own checks were wrong first**: one scorecard condition grepped
+for the identifier `extensionAccepted`, which `= true` also satisfies, and my
+first Download test used a stored type that already matched the content, so it
+could not have detected Download trusting the column. Both pinned, both now
+mutation-proven.
+
 ## Next
 
 - **VULN-01** — revoke the OpenAI key, then `just sec-rewrite-plan`. Owner-gated.

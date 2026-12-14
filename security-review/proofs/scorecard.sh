@@ -872,10 +872,16 @@ grep -q 'IsExecutable' "$inspector" 2>/dev/null \
 grep -q 'SafeFileUpload_RejectsExecutableContent' \
   "$REPO/ticket-masala/src/TicketMasala.Tests/Security/UploadAndCsrfSecurityTests.cs" 2>/dev/null \
   || v59_bad="$v59_bad no-executable-content-test"
+# The serving path must not trust the stored column either: rows written before
+# content inspection carry the uploader's claim, which was attacker-chosen.
+served=$(grep -c 'DetectContentType(stream, doc.FileName)' "$att_ctrl" 2>/dev/null || true)
+[ "${served:-0}" -ge 2 ] || v59_bad="$v59_bad serving-path-trusts-stored-type($served/2)"
+grep -q 'extensionAccepted = FileContentInspector.CanonicalContentType(doc.FileName)' "$att_ctrl" 2>/dev/null \
+  || v59_bad="$v59_bad unknown-extension-rendered-inline"
 if [ -z "$v59_bad" ]; then
-  closed VULN-59 High "uploads are validated by content as well as extension: the bytes must match the extension, executable containers are refused outright, and the stored MIME type is sniffed rather than taken from the client"
+  closed VULN-59 High "uploads are validated by content as well as extension (executable containers refused), the stored MIME type is sniffed, and the serving path re-derives the type from the file instead of trusting a column that pre-fix rows filled with the uploader's claim"
 else
-  open VULN-59 High "upload content is not inspected:${v59_bad}"
+  open VULN-59 High "upload content is not inspected, or the serving path trusts a stale type:${v59_bad}"
 fi
 
 # --- VULN-49: unguarded MVC POST actions without CSRF token (T-34) ----------

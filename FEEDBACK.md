@@ -916,3 +916,20 @@ That is the sixth time in this review that the test was wrong rather than the
 code. It is worth naming: a suite that passes half the time is not a weak signal,
 it is a different one, and it is the signal that teaches people to re-run until
 green.
+
+## Wave 18 — the fix's own blind spot
+
+Storing a sniffed MIME type fixes uploads from now on and does nothing for the
+rows already in the database, which carry what the uploader sent. `Preview` was
+still choosing inline rendering from that column, so the wave that closed the
+upload hole had left its weakest link exactly where it started. The serving path
+now re-derives the type from the file.
+
+Worth keeping: three of my own checks were wrong before the code was. One
+scorecard condition grepped for the identifier `extensionAccepted`, which
+`var extensionAccepted = true;` satisfies; my Download test seeded a stored type
+that already matched the content, so it could not detect Download trusting the
+column; and my first "make Preview trust the column" mutation landed in `Download`
+because both functions contain the same line. Each was caught only by mutating,
+and each mutation had to be rewritten once to be a real mutation.
+

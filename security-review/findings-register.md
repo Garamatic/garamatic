@@ -2422,6 +2422,27 @@ real.png (PNG bytes, client says text/html) -> 200
 /app/App_Data/Uploads/portal     -> one file, GUID.png, header 89 50 4E 47, no script markup
 ```
 
+**The serving path, which the fix left behind.** Storing a sniffed type only
+helps rows written *after* the change. Rows written before it carry whatever the
+uploader claimed, and `Preview` chose inline rendering from that column — so a
+pre-fix `photo.png` row with a stored `image/png` was still rendered on the
+strength of a value nobody had verified. `Preview` and `Download` now re-derive
+the type from the stored file (`DetectContentType(Stream, fileName)`), and an
+extension this application does not accept is always a download, whatever the
+bytes say.
+
+Two consequences worth stating plainly: HTML content stored under a `.png` is
+now served as `text/plain` — visible text, not markup — rather than as the image
+the column claimed; and a `.html` attachment is a download even when its content
+is plain text.
+
+**What this is not proven against, live.** The serving path is covered by unit
+tests and by four mutations (Preview on the column, Download on the column,
+extension gate removed, unsanitised download name). It is *not* demonstrated over
+HTTP, because no view links attachments at all — reaching `Preview` needs a
+document id the UI never exposes — and the upload endpoint now refuses to create
+the mismatched row the case is about. Live cover here is the upload path only.
+
 **Correction to my own test first.** The prior accept-case sent the literal text
 `data` under every allowed extension and asserted it passed — it asserted that
 the defect was present, the same shape as VULN-33 and the old `system-email`
