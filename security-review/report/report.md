@@ -17,18 +17,18 @@ date: "January 2027"
 | 1. Introduction | 4 |
 | 2. Data flow diagram | 6 |
 | 3. Threat modeling | 10 |
-| 4. Risk assessment | 19 |
-| 5. Secure coding | 23 |
-| 6. Security testing | 28 |
-| 7. Dependency management (SCA) | 41 |
-| 8. Secrets management | 43 |
-| 9. Logging and monitoring | 45 |
-| 10. What we did not apply, and why | 46 |
-| 11. Conclusion | 48 |
-| Team contributions | 49 |
-| References | 50 |
-| Appendix A — Reproducing the evidence | 51 |
-| Appendix B — Verification of the first-draft mitigation claims | 52 |
+| 4. Risk assessment | 20 |
+| 5. Secure coding | 24 |
+| 6. Security testing | 29 |
+| 7. Dependency management (SCA) | 42 |
+| 8. Secrets management | 44 |
+| 9. Logging and monitoring | 46 |
+| 10. What we did not apply, and why | 48 |
+| 11. Conclusion | 50 |
+| Team contributions | 51 |
+| References | 52 |
+| Appendix A — Reproducing the evidence | 53 |
+| Appendix B — Verification of the first-draft mitigation claims | 54 |
 
 </div>
 
@@ -44,7 +44,7 @@ the rest with a concrete recommendation.
 
 | Practice | What we did | Main result |
 |---|---|---|
-| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 69 threats (14 core, 55 integration): 57 fixed, 7 partial, 4 open, 1 N/A |
+| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 69 threats (14 core, 55 integration): 60 fixed, 5 partial, 3 open, 1 N/A |
 | Risk management | Likelihood × impact (1–4 each), four bands | Inherent, current and target rating per threat |
 | Secure coding | 8 fixes implemented and tested in `agentic-service`; claims in our own draft checked against code | AI agent can no longer approve its own payments; auth fails closed |
 | SAST / DAST | semgrep, ruff, ShellCheck; OWASP ZAP 2.17.1 + 15 targeted HTTP checks; nuclei 3.11.1 over the live stack | DAST confirmed the fixes at runtime and found 6 new issues; nuclei found the Odoo database-manager takeover (T-51) |
@@ -213,7 +213,7 @@ Numbered to match the claim check: T-30 is the draft's T1, T-43 its T14.
 | T-38 | I, T | P3 views | Stored XSS in ticket prose and AI output | Razor output encoding for ordinary fields | Render AI output with `textContent` or DOMPurify; CSP without `'unsafe-inline'` / `'unsafe-eval'` | **Partial** — AI output sanitised at all three sinks; CSP unchanged |
 | T-39 | I | P3 errors | Stack traces in production | Developer page only in Development | — | **Fixed** |
 | T-40 | T, I | P3 uploads | Harmful or oversized uploads | `SafeFileUpload` (10 MB + extension allowlist) enforced on portal and ticket attachments; portal uploads moved from `wwwroot` to `App_Data/Uploads/portal` with generated names; `Preview` forces download for unsafe MIME types (VULN-48) | Antivirus / malware scan | **Partial** |
-| T-41 | D | P3 | Request flooding | Rate limiter registered, applied to 5 endpoints | Per-user limits on ticket creation, uploads and the AI routes | **Partial** — policies now take effect; AI generation, portal submission, upload and ticket creation carry partitioned budgets; comments, search and import remain un-throttled |
+| T-41 | D | P3 | Request flooding | A partitioned global budget on every request (VULN-54), plus stricter per-action limits on ticket creation, uploads, portal submission and the AI routes (VULN-44, VULN-45) | — | **Fixed** — no endpoint can be left un-throttled by omission; 39 `[HttpPost]` actions had no limit before the global limiter. Residual: behind the tunnel the partition is the proxy address until it is named in `ForwardedHeaders:KnownProxies` |
 | T-42 | E | P3 | Missing role checks | Fallback policy unconditional (VULN-31); `SeedController` carries `[Authorize(Roles = "Admin")]` with the destructive actions removed (VULN-11, scorecard-asserted) | — | **Fixed** |
 | T-43 | E | D1 | Over-privileged database account | **N/A**: production runs SQLite, which has no database users | Equivalent control: non-root container user, restrictive permissions on `/app/data` | **N/A** |
 
@@ -261,7 +261,7 @@ scanning it with ZAP, and trying to log in.
 | T-03 | S, E | F13, F17b | Every agent and MCP call reaches ticket-masala with one shared key; no end-user identity reaches the tools | AI-03, VULN-50 | **Fixed** — every tool call carries a signed subject |
 | T-04 | S, E | F24, P10 | Default admin credentials on Grafana, RabbitMQ and Odoo | VULN-07 | **Fixed** |
 | T-05 | S, R | F8, E3 | Forged `From:` creates a ticket in someone else's name (no SPF/DKIM/DMARC check) | new | Open |
-| T-06 | S | P4 `/approvals/{id}/approve` | Approver identity comes from a client-supplied `X-Approver-Id` header | DAST D-15 | Open |
+| T-06 | S | P4 `/approvals/{id}/approve` | Approver identity comes from a client-supplied `X-Approver-Id` header | DAST D-15, VULN-52 | **Fixed** — approve and reject take the approver from the delegated subject; the header is deleted, a key-only caller gets 403, and a rejection records `rejected_by` |
 | T-07 | T | F8 → F9 → F10 | Prompt injection steers the AI summary; output rendered through `marked` into `innerHTML` | AI-01, AI-05 | **Partial** — output sanitised (DOMPurify allowlist) and captured text framed as data; steering remains |
 | T-08 | T, E | P4 tools | Agent could approve its own payments and reuse a grant for any amount | AI-02 | **Fixed** |
 | T-09 | T | P4, D2 | Client-chosen threads are replayed into later prompts | AI-04 | **Fixed** |
@@ -269,7 +269,7 @@ scanning it with ZAP, and trying to log in.
 | T-11 | S, T, E | D3, all AMQP flows | RabbitMQ `guest:guest` on a published port: forged invoice or email events | VULN-07, VULN-14 | **Fixed** |
 | T-12 | T | P3 | `domainId` concatenated into a file path | VULN-12 | **Fixed** |
 | T-13 | T | Build | `:latest` image tags and a branch-tracking submodule | VULN-17 | **Partial** — tags pinned and no submodule declares `branch`; digest pinning and four floating base tags remain |
-| T-14 | R | P4, D2, D5 | Successful agent tool calls leave no structured audit record | AI-09 | **Partial** |
+| T-14 | R | P4, D2, D5 | Successful agent tool calls leave no structured audit record | AI-09, VULN-53 | **Fixed** — every tool call writes `agent.tool_call` with subject, thread, tool, argument names and outcome; recorded on the async path LangGraph actually uses |
 | T-15 | R, T | D5 | `X-Request-ID` echoed into logs unvalidated | DAST-05 | **Fixed** |
 | T-16 | I | Repository | OpenAI API key in git history | VULN-01 | Open |
 | T-17 | I | P1 bundle | `VITE_PORTAL_SECRET` compiled into the browser bundle | VULN-03 | **Fixed** |
@@ -452,8 +452,9 @@ model override only from an allow-list, agent cache capped at 20.
 **7. No raw exception text to clients (AI-09):** streaming errors now return
 `"Agent failed"` plus a request id.
 
-**8. Approver identity recorded (AI-09, partial):** `approver_id` column; taken
-from `X-Approver-Id` (see T-06 in the register).
+**8. Approver identity recorded (AI-09, VULN-52):** `approver_id` and
+`rejected_by` columns, both taken from the delegated subject; a caller that
+presents only the shared key is refused with `403`.
 
 **Evidence:** `agentic-service/tests/test_approval_security.py`,
 `agentic-service/tests/test_auth_security.py`, `agentic-service/tests/test_ai07_bounds.py`; `security-review/proofs/`
@@ -1217,6 +1218,58 @@ thread key — each flip it to OPEN.
 mint a token for any subject. That is the trust anchor by definition; the point is
 that a caller cannot supply it.
 
+## 6.14 Three controls that were consulting the caller
+
+The last wave of findings had a single theme: each control asked the request who
+it was instead of asking the issuer.
+
+**An approval was signed with the caller's own name (VULN-52, T-06).**
+`POST /approvals/{id}/approve` read the approver from `X-Approver-Id`, defaulting
+to the literal `api-operator`. Any key holder could therefore attribute a decision
+to anyone, which defeats the point of a human-approval gate. Approve and reject now
+take the actor from the delegated subject and refuse (`403`) a caller without one;
+rejections record `rejected_by` and `rejected_at` as well.
+
+**Successful tool calls left no trace (VULN-53, T-14).** The agent's audit hook had
+never run. `SafeToolNode` overrode `_run_one(call, config)`, but the installed
+LangGraph calls `_arun_one(call, input_type, tool_runtime)` on the async path, so
+the "malformed-call protection" was dead code and no successful call wrote
+anything. Both hooks are now overridden against the real signature and emit
+`agent.tool_call`; a test asserts the signature matches the installed `ToolNode`,
+so a dependency bump fails the suite instead of silently disabling the audit again.
+Measured live:
+
+```text
+agent.tool_call subject=f894cf0e-... thread_id=<subject>:proof-... tool=get_customer_context outcome=ok
+```
+
+**Thirty-nine write actions had no budget (VULN-54, T-41).** The claim "rate
+limits cover five endpoints" was accurate, and it was also the whole exposure:
+every other `[HttpPost]` — search, import, comments, notifications — was
+unlimited. A single partitioned `GlobalLimiter` now covers every request, keyed by
+`user:<id>` or `ip:<address>`, so a new action is throttled by default rather than
+by remembering to decorate it. The stricter per-endpoint policies stay. Measured
+live with 200 concurrent requests to `/health`:
+
+```text
+33 x 200, 167 x 429
+```
+
+The residual is the one already recorded against T-41: behind the tunnel the
+partition is the proxy address until the proxy is named in
+`ForwardedHeaders:KnownProxies`, so per-caller budgets are per-tunnel until then.
+
+**A fourth defect came out of the documentation.** The register's table had seven
+fewer rows than the scorecard had findings — VULN-46 to VULN-49 and VULN-52 to
+VULN-54 each had a detail section and a scorecard row but no table row — and the
+prose count of closed findings had drifted from the table underneath it. The
+scorecard's own header claims "one row per finding"; nothing checked that.
+`bin/check-findings-register.py` now does, in five ways: ids in the scorecard must
+appear in the table, table rows must appear in the scorecard, each needs a detail
+section, the severity must agree, and the stated count must match the table. It
+runs as part of `just sec`, and four mutations (delete a row, change a severity,
+rename a section heading, edit the count) each make it exit 1.
+
 # 7. Dependency management (SCA)
 
 | Source | Tool | Result (2026-12-12) |
@@ -1407,7 +1460,7 @@ history) and `RequireConfirmedEmail` was enabled (`VULN-16`).
 | **No alert rules** (no Prometheus rules, no Grafana contact points) | Nobody is told when something happens; dashboards only help someone already looking |
 | Lockout disabled (T-30) | Fixed (VULN-47): `lockoutOnFailure: true` now activates the 5-attempt lockout and its log line |
 | agentic-service does not log rejected authentication | Credential guessing against the agent leaves no trace |
-| Successful agent tool calls not logged | An action triggered by prompt injection looks like a human action (AI-09) |
+| Agent tool calls logged without argument values | Fixed (VULN-53): every call writes `agent.tool_call` with subject, tool, thread, argument *names* and outcome. Values are deliberately absent — they carry customer data — so reconstructing an action needs the ticket, not the log |
 | `X-Request-ID` accepted unvalidated (DAST-05) | Log forging; correlation ids can be spoofed |
 | Email addresses in log lines (login, customer creation) | Personal data in logs without a retention limit — GDPR concern |
 | No Loki retention configured | Logs kept indefinitely |
@@ -1562,7 +1615,7 @@ Actual output on 2026-12-13, at the state this report describes:
 
 ```text
 $ just sec
-open=1 closed=49 skipped=0
+open=1 closed=52 skipped=0
 open ids: VULN-01
 
 $ just ai-sec

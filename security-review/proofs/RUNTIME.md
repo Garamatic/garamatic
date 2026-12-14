@@ -1172,3 +1172,69 @@ Two things worth recording:
   and curl sent no token — antiforgery, not ownership. The check now fetches the
   second session's own token first. A 400 would have been reported as "the other
   user could not delete it", which is the right conclusion for the wrong reason.
+
+## §22 — Who decided, what was done, and what it cost to ask (2026-12-14, wave 15)
+
+`agentic-service` and `ticket-masala` were rebuilt from the commit under test and
+probed directly, because all three findings in this wave are about *who a request
+claims to be* — a class of defect that unit tests can only check against the
+assumption it was written with.
+
+**An approval needs a person, not a key.** Both decision endpoints, called with the
+shared key and no delegation token:
+
+```text
+$ curl -X POST localhost:3001/approvals/proof-nt/approve -H "Authorization: Bearer $AGENTIC_API_KEY"
+{"detail":{"error":"A staff identity is required for this request","request_id":"d6e39d5f…"}}
+403
+$ curl -X POST localhost:3001/approvals/proof-nt/reject  -H "Authorization: Bearer $AGENTIC_API_KEY"
+403
+```
+
+The `X-Approver-Id` header is refused the same way — there is nothing left to read
+it. A first probe returned `401` for both, which looked like the same answer and
+was not: the key had been sent as `X-API-Key` instead of `Authorization: Bearer`,
+so the middleware refused the request before any handler ran. Recorded because
+"401" and "403" are one character apart in a report and mean different controls.
+
+**Thirty-nine endpoints gained a budget, and a page load does not spend it.** With
+the global limiter deployed, 200 concurrent requests to `/health`:
+
+```text
+run 1:  62 x 200, 138 x 429
+run 2:   8 x 200, 192 x 429      (bucket still draining from run 1)
+```
+
+Ordinary traffic is not collateral: six simulated page loads — 30 requests for
+`css/bundle.css`, the tenant logo, `style.css`, `site.js` and the login page —
+returned `30 x 200`. The bucket is 50 tokens with 10 replenished every 10 s and a
+queue of 5, so browsing fits and a flood does not.
+
+**A tool call now names its caller.** Signed in as the seeded admin, one message
+through the staff proxy, which mints the delegation token:
+
+```text
+agent.tool_call arg_keys=['customer_email'] duration_ms=5.3 error= outcome=ok
+  subject=f894cf0e-7ef4-4dc4-9dd4-792abb00e439
+  thread_id=f894cf0e-7ef4-4dc4-9dd4-792abb00e439:proof-nt-3 tool=get_customer_context
+agent.tool_call arg_keys=['customer_email'] duration_ms=3.3 error= outcome=ok
+  subject=f894cf0e-…:proof-nt-3 tool=list_customer_tickets
+```
+
+The subject is the staff member's, the thread key is scoped by it (AI-04), and the
+argument *names* are recorded while the values — a customer's address — are not.
+
+**The scorecard row can fail.** Restoring the header read in `api_approve` flipped
+the row:
+
+```text
+VULN-52  Medium   OPEN    an approval can still be attributed to a name the caller supplied: header-still-read
+VULN-52  Medium   CLOSED  the approver and the rejecter are the delegated subject; X-Approver-Id is gone…
+```
+
+**The register now has a gate of its own.** Seven findings (VULN-46–49, VULN-52–54)
+had a scorecard row and a detail section but no row in the register table, and the
+prose count had drifted from the table. `bin/check-findings-register.py`, run by
+`just sec`, checks the scorecard, the table and the detail sections against each
+other and reports `ok: 54 findings`; deleting a row, changing a severity, renaming
+a section heading or editing the count each make it exit 1.

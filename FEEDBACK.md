@@ -680,3 +680,31 @@ Also worth recording: `get_messages` threw `no such table: checkpoints` for a
 thread with metadata and no checkpoint blob. It surfaced because the test database
 has no LangGraph tables — an accident that happened to model a real state (a
 stream that died before its first checkpoint).
+
+## Wave 18 — three controls that consulted the caller (2026-12-14)
+
+What worked: VULN-50 gave the stack a subject, and the next three findings were
+all the same sentence in different places — a control reading the request instead
+of the issuer. Once `_current_subject` was the one place a person is decided,
+VULN-52 was a two-line change and an inverted test. Building the identity first
+turned three problems into one.
+
+What the proof found that the review had not: `SafeToolNode` had never run. It
+overrode `_run_one(call, config)`; the installed LangGraph calls
+`_arun_one(call, input_type, tool_runtime)` on the async path. The protection
+existed only in the file. That is the fourth finding in this review that was a
+control-shaped comment rather than a control, and the fix is a test that compares
+the override signature with the installed `ToolNode`, so the next dependency bump
+fails loudly instead of quietly.
+
+What I got wrong first: my probe of the approval endpoints sent the key as
+`X-API-Key` and read `401`, which I initially wrote down as `403` — the right
+conclusion from the wrong header. A 401 from the middleware and a 403 from the
+handler look like the same refusal and are different controls.
+
+The repeated lesson, now enforced: the register's own table had drifted seven rows
+behind its scorecard, and its prose count had drifted again. Nothing checked the
+claim "one row per finding". `bin/check-findings-register.py` now does, in five
+ways, as part of `just sec`. This is the fifth wave where a document asserted
+something its own instrument did not measure; the pattern is that prose written by
+the same person who wrote the code needs a machine to disagree with it.

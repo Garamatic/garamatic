@@ -36,7 +36,7 @@ THREATS = [
     ("T-03", "S,E", "Confused deputy: one shared agent key, no user identity", "AI-03, VULN-50", "Fixed", (3, 4), (1, 4), (1, 4)),
     ("T-04", "S,E", "Default admin credentials on Grafana/RabbitMQ/Odoo", "VULN-07", "Fixed", (3, 4), (1, 4), (1, 4)),
     ("T-05", "S,R", "Forged email From: creates a ticket as someone else", "new", "Open", (3, 2), (3, 2), (2, 2)),
-    ("T-06", "S", "Approver identity from client-supplied header", "DAST D-15", "Open", (2, 3), (2, 3), (1, 3)),
+    ("T-06", "S", "Approver identity from client-supplied header", "DAST D-15, VULN-52", "Fixed", (2, 3), (1, 3), (1, 3)),
     ("T-07", "T", "Prompt injection into AI output rendered as HTML", "AI-01, AI-05", "Partial", (3, 3), (2, 3), (2, 2)),
     ("T-08", "T,E", "Agent approves its own payments; grants unbounded", "AI-02", "Fixed", (3, 4), (1, 4), (1, 4)),
     ("T-09", "T", "Client-chosen threads replayed into later prompts", "AI-04", "Fixed", (3, 3), (1, 3), (1, 3)),
@@ -44,7 +44,7 @@ THREATS = [
     ("T-11", "S,T,E", "RabbitMQ guest:guest on a flat network: forged events", "VULN-07, VULN-14", "Fixed", (2, 4), (1, 4), (1, 4)),
     ("T-12", "T", "domainId concatenated into a file path", "VULN-12", "Fixed", (2, 4), (1, 4), (1, 4)),
     ("T-13", "T", "Floating base tags; no digest pinning", "VULN-17", "Partial", (2, 4), (1, 4), (1, 4)),
-    ("T-14", "R", "No structured record of successful agent tool calls", "AI-09", "Partial", (2, 3), (2, 3), (1, 3)),
+    ("T-14", "R", "No structured record of successful agent tool calls", "AI-09, VULN-53", "Fixed", (2, 3), (1, 3), (1, 3)),
     ("T-15", "R,T", "X-Request-ID echoed into logs unvalidated", "DAST-05", "Fixed", (2, 2), (1, 2), (1, 2)),
     ("T-16", "I", "OpenAI key in git history", "VULN-01", "Open", (3, 3), (3, 3), (1, 3)),
     ("T-17", "I", "Portal secret compiled into the browser bundle", "VULN-03", "Fixed", (4, 3), (1, 3), (1, 3)),
@@ -71,7 +71,7 @@ THREATS = [
     ("T-38", "I,T", "Stored XSS in ticket prose and AI output", "AI-01, claim check T9", "Partial", (3, 3), (2, 3), (1, 3)),
     ("T-39", "I", "Stack traces in error responses", "claim check T10", "Fixed", (3, 2), (1, 2), (1, 2)),
     ("T-40", "T,I", "Unvalidated uploads, anonymous portal upload into wwwroot", "claim check T11, VULN-48", "Partial", (3, 4), (1, 4), (1, 4)),
-    ("T-41", "D", "Flooding of ticket, upload and AI routes", "claim check T12, VULN-44", "Partial", (2, 2), (2, 2), (2, 2)),
+    ("T-41", "D", "Flooding of ticket, upload and AI routes", "claim check T12, VULN-44, VULN-54", "Fixed", (2, 2), (1, 2), (1, 2)),
     ("T-42", "E", "Missing role checks; anonymous SeedController", "claim check T13, VULN-11, VULN-31", "Fixed", (3, 4), (1, 4), (1, 4)),
     ("T-43", "E", "Over-privileged database account", "claim check T14", "N/A", (0, 0), (0, 0), (0, 0)),
     ("T-54", "S,E", "Anonymous full CRUD on /api/v1/work-containers", "VULN-31", "Fixed", (4, 4), (1, 4), (1, 4)),
@@ -143,7 +143,7 @@ def check() -> list[str]:
     # findings — a stale total is a failing check, not a silent pass.
     for status in ("Fixed", "Partial", "Open"):
         n = sum(1 for s in mine.values() if s == status)
-        expected = {"Fixed": 57, "Partial": 7, "Open": 4}[status]
+        expected = {"Fixed": 60, "Partial": 5, "Open": 3}[status]
         if n != expected:
             problems.append(f"expected {expected} {status.lower()}, matrix has {n}")
     return problems

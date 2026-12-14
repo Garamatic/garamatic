@@ -906,6 +906,80 @@ else
   open VULN-51 Medium "the sign-in page can still be locked out by its own reloads:${v51_bad}"
 fi
 
+# --- VULN-52: the approver came from a request header (T-06) ------------------
+# /approvals/{id}/approve read X-Approver-Id and defaulted to "api-operator", so
+# any key holder could approve a payment and sign a colleague's name to it. The
+# approver is now the delegated subject, and a caller without one is refused.
+AG="$REPO/agentic-service/src/agentic_service"
+v52_bad=""
+[ -f "$AG/api.py" ] || v52_bad="$v52_bad no-api"
+# Code-shaped patterns, not the bare string: the docstring explains what was
+# removed and would otherwise make the row fail on its own explanation.
+grep -qE 'headers\.get\("X-Approver-Id"' "$AG/api.py" 2>/dev/null \
+  && v52_bad="$v52_bad header-still-read"
+grep -qE 'or "api-operator"' "$AG/api.py" 2>/dev/null \
+  && v52_bad="$v52_bad default-approver-still-exists"
+# Both decisions must resolve a subject; one occurrence would leave the other open.
+resolved=$(awk '/async def api_approve\(/,/^@app\./' "$AG/api.py" 2>/dev/null | grep -c '_current_subject(rid)')
+[ "$resolved" -ge 1 ] || v52_bad="$v52_bad approve-without-subject"
+resolved=$(awk '/async def api_reject\(/,/^@app\./' "$AG/api.py" 2>/dev/null | grep -c '_current_subject(rid)')
+[ "$resolved" -ge 1 ] || v52_bad="$v52_bad reject-without-subject"
+grep -q 'rejected_by' "$AG/approval.py" 2>/dev/null \
+  || v52_bad="$v52_bad rejection-not-attributed"
+[ -f "$REPO/agentic-service/tests/test_approval_identity.py" ] \
+  || v52_bad="$v52_bad no-tests"
+if [ -z "$v52_bad" ]; then
+  closed VULN-52 Medium "the approver and the rejecter are the delegated subject; X-Approver-Id is gone, a key-only caller gets 403, and the rejection records who decided"
+else
+  open VULN-52 Medium "an approval can still be attributed to a name the caller supplied:${v52_bad}"
+fi
+
+# --- VULN-53: no record of a successful tool call (T-14) ----------------------
+# An action taken because a doctored ticket asked for it looked exactly like one
+# a staff member asked for. Every call now writes agent.tool_call with the
+# subject, the tool and the argument NAMES. The override has to match the
+# installed ToolNode signature, or it is dead code that reads like a control —
+# which is what it was (written against (call, config), called with three args).
+v53_bad=""
+[ -f "$AG/agent.py" ] || v53_bad="$v53_bad no-agent"
+awk '/class SafeToolNode/,/^def create_agent/' "$AG/agent.py" 2>/dev/null | grep -q 'async def _arun_one' \
+  || v53_bad="$v53_bad async-path-not-overridden"
+awk '/class SafeToolNode/,/^def create_agent/' "$AG/agent.py" 2>/dev/null | grep -q '"agent.tool_call"' \
+  || v53_bad="$v53_bad no-audit-record"
+awk '/class SafeToolNode/,/^def create_agent/' "$AG/agent.py" 2>/dev/null | grep -q 'current_subject' \
+  || v53_bad="$v53_bad record-does-not-name-a-person"
+grep -q 'arg_keys' "$AG/agent.py" 2>/dev/null || v53_bad="$v53_bad no-argument-shape"
+[ -f "$REPO/agentic-service/tests/test_tool_audit.py" ] || v53_bad="$v53_bad no-tests"
+if [ -z "$v53_bad" ]; then
+  closed VULN-53 Medium "every tool call writes a structured record naming the delegated subject, the tool, the argument names and the outcome, on the async path LangGraph actually uses"
+else
+  open VULN-53 Medium "a tool call can still leave no attributable record:${v53_bad}"
+fi
+
+# --- VULN-54: operations with no budget at all (T-41) -------------------------
+# Per-action attributes only cover the actions somebody remembered: 39 POST
+# actions carried none, and the named "api"/"general" limiters were referenced by
+# nothing — the same decorative budget VULN-44 found. A global, partitioned
+# limiter cannot be forgotten, and a named limiter with no attribute is now dead
+# configuration that fails the test suite.
+v54_bad=""
+builder="$REPO/ticket-masala/src/TicketMasala.Web/Extensions/WebApplicationBuilderExtensions.cs"
+grep -q 'options.GlobalLimiter' "$builder" 2>/dev/null \
+  || v54_bad="$v54_bad no-global-limiter"
+grep -q 'GlobalRateLimitPolicy.Partition' "$builder" 2>/dev/null \
+  || v54_bad="$v54_bad global-limiter-not-partitioned"
+[ -f "$REPO/ticket-masala/src/TicketMasala.Web/Infrastructure/RateLimiting/GlobalRateLimitPolicy.cs" ] \
+  || v54_bad="$v54_bad no-policy"
+grep -q 'AddTokenBucketLimiter("general"' "$builder" 2>/dev/null \
+  && v54_bad="$v54_bad dead-named-limiter-still-there"
+[ -f "$REPO/ticket-masala/src/TicketMasala.Tests/Security/GlobalRateLimitTests.cs" ] \
+  || v54_bad="$v54_bad no-tests"
+if [ -z "$v54_bad" ]; then
+  closed VULN-54 Medium "every request carries a partitioned global budget, so an endpoint cannot be un-throttled by being forgotten; the dead named limiters are gone and a test keeps them gone"
+else
+  open VULN-54 Medium "an operation can still run without a budget:${v54_bad}"
+fi
+
 printf '%s\n' "----------------------------------------------------------------------------"
 printf 'open=%d closed=%d skipped=%d\n' "$OPEN" "$CLOSED" "$SKIP"
 [ "$OPEN" -gt 0 ] && printf 'open ids: %s\n' "${OPEN_IDS[*]}"

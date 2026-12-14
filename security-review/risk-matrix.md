@@ -19,16 +19,14 @@ Medium / High / Critical. Bands: **1-3 Low**, **4-6 Medium**, **8-9 High**,
 Three ratings per threat: **inherent** (no controls), **current** (the
 controls verified in the code today), **target** (after the recommendations).
 
-Current distribution: Low 42, Medium 24, High 2.
+Current distribution: Low 45, Medium 21, High 2.
 
 | ID | STRIDE | Threat | Finding | Status | Inherent | Current | Target |
 |---|---|---|---|---|---|---|---|
 | T-16 | I | OpenAI key in git history | VULN-01 | Open | 3x3=9 | 3x3=9 High | 1x3=3 |
 | T-28 | E | One flat network: any container reaches every store | VULN-14 | Fixed | 3x4=12 | 2x4=8 High | 1x4=4 |
 | T-05 | S,R | Forged email From: creates a ticket as someone else | new | Open | 3x2=6 | 3x2=6 Medium | 2x2=4 |
-| T-06 | S | Approver identity from client-supplied header | DAST D-15 | Open | 2x3=6 | 2x3=6 Medium | 1x3=3 |
 | T-07 | T | Prompt injection into AI output rendered as HTML | AI-01, AI-05 | Partial | 3x3=9 | 2x3=6 Medium | 2x2=4 |
-| T-14 | R | No structured record of successful agent tool calls | AI-09 | Partial | 2x3=6 | 2x3=6 Medium | 1x3=3 |
 | T-22 | I | Ticket data sent to a third-party LLM provider | new | Open | 2x3=6 | 2x3=6 Medium | 1x3=3 |
 | T-38 | I,T | Stored XSS in ticket prose and AI output | AI-01, claim check T9 | Partial | 3x3=9 | 2x3=6 Medium | 1x3=3 |
 | T-03 | S,E | Confused deputy: one shared agent key, no user identity | AI-03, VULN-50 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
@@ -45,13 +43,14 @@ Current distribution: Low 42, Medium 24, High 2.
 | T-32 | S | Password-reset abuse | claim check T3 | Fixed | 2x4=8 | 1x4=4 Medium | 1x4=4 |
 | T-33 | T | SQL injection through search and filters | claim check T4 | Fixed | 2x4=8 | 1x4=4 Medium | 1x4=4 |
 | T-40 | T,I | Unvalidated uploads, anonymous portal upload into wwwroot | claim check T11, VULN-48 | Partial | 3x4=12 | 1x4=4 Medium | 1x4=4 |
-| T-41 | D | Flooding of ticket, upload and AI routes | claim check T12, VULN-44 | Partial | 2x2=4 | 2x2=4 Medium | 2x2=4 |
 | T-42 | E | Missing role checks; anonymous SeedController | claim check T13, VULN-11, VULN-31 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-51 | S,I | Odoo master password at image default: unauthenticated dump | VULN-28 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
 | T-54 | S,E | Anonymous full CRUD on /api/v1/work-containers | VULN-31 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
 | T-01 | S | Citizen identity is any typed email | VULN-04 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
 | T-02 | S | Static gatekeeper key in public nginx image | VULN-05 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
+| T-06 | S | Approver identity from client-supplied header | DAST D-15, VULN-52 | Fixed | 2x3=6 | 1x3=3 Low | 1x3=3 |
 | T-09 | T | Client-chosen threads replayed into later prompts | AI-04 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
+| T-14 | R | No structured record of successful agent tool calls | AI-09, VULN-53 | Fixed | 2x3=6 | 1x3=3 Low | 1x3=3 |
 | T-17 | I | Portal secret compiled into the browser bundle | VULN-03 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
 | T-18 | I | Cross-tenant read via agent tools and the AI roadmap | AI-03, VULN-46, VULN-50 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-34 | T | CSRF: no global anti-forgery filter | claim check T5, VULN-49 | Fixed | 2x3=6 | 1x3=3 Low | 1x3=3 |
@@ -68,6 +67,7 @@ Current distribution: Low 42, Medium 24, High 2.
 | T-29 | S | Email confirmation not required for accounts | VULN-16 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-36 | R | User disputes a ticket change | claim check T7 | Fixed | 2x2=4 | 1x2=2 Low | 1x2=2 |
 | T-39 | I | Stack traces in error responses | claim check T10 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
+| T-41 | D | Flooding of ticket, upload and AI routes | claim check T12, VULN-44, VULN-54 | Fixed | 2x2=4 | 1x2=2 Low | 1x2=2 |
 | T-44 | D,E | Generated demo credentials fail the app's own password policy | VULN-21 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-45 | S | Culture cookie issued without HttpOnly/SameSite | VULN-22 | Fixed | 2x2=4 | 1x2=2 Low | 1x2=2 |
 | T-46 | I | Static assets served without nosniff or CSP | VULN-23 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |

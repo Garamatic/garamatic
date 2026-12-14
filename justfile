@@ -21,6 +21,7 @@ setup-check:
 # security-review/ai-agentic-findings.md (9 of 9 open, 2026-11-30).
 sec:
     ./security-review/proofs/scorecard.sh
+    python3 bin/check-findings-register.py
 
 sec-strict:
     ./security-review/proofs/scorecard.sh --strict

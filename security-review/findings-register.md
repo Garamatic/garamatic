@@ -15,9 +15,12 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-13): **1 open, 49 closed**. VULN-01 is the last one: it
-needs the key revoked in the provider console and the git history rewritten, both
-of which are the repository owner's call.
+Current state (2026-12-14): 54 findings, **1 open, 53 closed**. VULN-01 is the
+last one: it needs the key revoked in the provider console and the git history
+rewritten, both of which are the repository owner's call. `scorecard.sh`
+prints `open=1 closed=52` because VULN-02 and VULN-06 share one row; the ids do
+not, and `bin/check-findings-register.py` keeps that quirk from hiding a missing
+row.
 
 **VULN-19 and VULN-20 were found by running the stack, not by reading it.** On
 2026-12-13 `docker compose up` was executed end to end for the first time; both
@@ -70,8 +73,15 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-43 | Medium | 5.3 | A citizen submission could set its own priority: `Submit` bound `model.PriorityScore` and filed the ticket with it, so a crafted POST produced a demande at any priority it chose | 1, 4 | CLOSED |
 | VULN-44 | Medium | 6.5 | Every rate-limit policy was decorative: `UseRateLimiter()` was registered before `UseRouting()`, so no endpoint was selected and no `[EnableRateLimiting]` attribute was ever read | 2, 4 | CLOSED |
 | VULN-45 | Medium | 5.3 | The flood-prone writes had no budget even once the middleware worked: citizen submission (reachable without an account), attachment upload and ticket creation | 2, 4 | CLOSED |
+| VULN-46 | High | 7.1 | Any signed-in customer could read, preview or replace attachments on another citizen's ticket, and the AI roadmap returned any project's tickets: `[Authorize]` was the only check | 4 | CLOSED |
+| VULN-47 | Medium | 5.3 | Account lockout was configured (5 attempts) and switched off at both call sites (`lockoutOnFailure: false`), so password guessing had no per-account bound | 4 | CLOSED |
+| VULN-48 | High | 7.1 | Uploads were unvalidated: the `SafeFileUpload` validator was applied nowhere, the anonymous portal wrote client-named files into `wwwroot/uploads/portal`, and `Preview` rendered any content type inline | 4 | CLOSED (malware scanning residual) |
+| VULN-49 | Medium | 5.4 | Eight MVC `[HttpPost]` actions carried no `[ValidateAntiForgeryToken]`, so a cross-site form could act with the visitor's session | 4 | CLOSED |
 | VULN-50 | Critical | 9.1 | Every agent tool call arrived as one shared key and a fixed `system` principal: any key holder read and wrote every citizen's ticket, and no subject was recorded | 3, 4 | CLOSED |
 | VULN-51 | Medium | 5.3 | The sign-in page and login attempts shared one rate-limit bucket, so six reloads of the page locked sign-in out for that address | 2, 4 | CLOSED |
+| VULN-52 | Medium | 4.3 | An approval recorded the name the caller sent: `X-Approver-Id` was accepted verbatim and defaulted to `api-operator`, so any key holder could attribute a decision to anyone | 3, 4 | CLOSED |
+| VULN-53 | Medium | 4.3 | Successful agent tool calls left no record: nothing named the subject, the tool or the outcome, so an action could not be reconstructed after the fact (the audit override was also dead code) | 3, 4 | CLOSED |
+| VULN-54 | Medium | 5.3 | 39 `[HttpPost]` actions had no budget at all: only five endpoints were limited, so every other write was floodable by simply choosing another endpoint | 2, 4 | CLOSED (proxy-address partition residual) |
 
 ---
 
@@ -1921,3 +1931,87 @@ loads, 2 logins) both pass; before the split the second run was refused.
 
 **Residual** page loads are still capped per address, just at a higher number; a
 determined reload loop will eventually see 429s.
+
+## VULN-52 — An approval was signed with the name the caller supplied (T-06)
+
+**Found** while closing AI-04 and reading the approval handlers for the thread
+work. `api_approve` took the approver from `request.headers["X-Approver-Id"]` and
+fell back to the literal `"api-operator"`, so the recorded decision was whatever
+the caller typed. VULN-50 had already replaced the invented `system` principal
+with a delegated subject, which meant the honest answer was now available one
+call away and still unused.
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:L/A:N` → **4.3**
+
+**Fixed** in `agentic-service`:
+
+- `api.py` — `api_approve` and `api_reject` take the actor from
+  `_current_subject(rid)`; a caller with no delegated subject is refused with
+  `403` instead of being given a default identity. `X-Approver-Id` is gone.
+- `approval.py` — `reject(approval_id, rejected_by=…)` writes `rejected_by` and
+  `rejected_at` alongside `approver_id`, added in place with `ALTER TABLE` so an
+  existing store keeps working; a new `get(approval_id)` reads one record.
+
+**Verify** four tests in `tests/test_approval_identity.py`; the older
+`tests/test_auth_security.py` case is inverted so it asserts the subject is
+recorded, the header is ignored and a key-only caller gets 403. Live: a key-only
+`POST /approve` and `POST /reject` both answer `403` on port 3001. Scorecard row
+`VULN-52` fails if the header assignment returns; mutation-tested.
+
+## VULN-53 — Successful tool calls left no trace (T-14)
+
+**Found** while instrumenting the agent for the audit claim. `SafeToolNode` (a
+`ToolNode` subclass meant to catch malformed tool calls) had never run: it
+overrode `_run_one(call, config)`, but the installed LangGraph calls
+`_arun_one(call, input_type, tool_runtime)` on the async path the agent uses.
+The "protection" had been dead code, and no successful call wrote anything at
+all.
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:L/A:N` → **4.3**
+
+**Fixed** in `agentic-service/src/agentic_service/agent.py`: both `_run_one` and
+`_arun_one` are overridden against the installed signature, and each call emits
+`agent.tool_call` with the tool name, the delegated subject, the thread id, the
+argument *names* (never values, which carry customer data), the outcome and the
+duration. Malformed calls are now actually refused.
+
+**Verify** six tests in `tests/test_tool_audit.py`, one of which asserts the
+override signature matches the installed `ToolNode`, so a dependency bump that
+changes it fails the suite rather than silently disabling the audit again. Live,
+on the rebuilt container: one staff message wrote two lines, each naming the
+subject, the scoped thread, the tool, the argument names and the outcome —
+
+```text
+agent.tool_call arg_keys=['customer_email'] outcome=ok
+  subject=f894cf0e-… thread_id=f894cf0e-…:proof-nt-3 tool=get_customer_context
+agent.tool_call arg_keys=['customer_email'] outcome=ok
+  subject=f894cf0e-… thread_id=f894cf0e-…:proof-nt-3 tool=list_customer_tickets
+```
+Scorecard row `VULN-53` fails when either override is removed; mutation-tested.
+
+## VULN-54 — Thirty-nine write actions had no budget at all (T-41)
+
+**Found** by reading what T-41 claimed: "rate limits cover five endpoints". That
+was accurate, and the other 39 `[HttpPost]` actions — search, import, comments,
+notifications — had none, so the flood surface was "pick a different endpoint".
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L` → **5.3**
+
+**Fixed** in `ticket-masala`:
+
+- `Infrastructure/RateLimiting/GlobalRateLimitPolicy.cs` — one partition key,
+  `user:<id>` for an authenticated caller and `ip:<address>` otherwise.
+- `WebApplicationBuilderExtensions.cs` — `options.GlobalLimiter` set from that
+  policy, so a new action is throttled by default instead of by remembering to
+  decorate it. The two named limiters that were registered but never applied
+  (`api`, `general`) are deleted; the per-endpoint policies stay, and are
+  stricter.
+
+**Verify** six tests in `TicketMasala.Tests/Security/GlobalRateLimitTests.cs`,
+including an invariant that no dead named limiter returns. Live: 200 concurrent
+requests to `/health` gave **33 × 200 and 167 × 429**. Scorecard row `VULN-54`
+fails when `GlobalLimiter` is removed; mutation-tested.
+
+**Residual** behind the tunnel the partition is the proxy address for every
+caller, which is the same `ForwardedHeaders:KnownProxies` gap recorded under
+T-41: once the proxy is named, real client addresses partition instead.
