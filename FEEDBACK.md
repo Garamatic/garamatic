@@ -739,3 +739,32 @@ Operationally: a hosted service that starts unconditionally and points at a
 placeholder host wrote 862 error lines in 30 minutes, which is the same defect as
 the health probe two waves ago — an error line a minute hides the one that matters.
 It is now off unless `EmailSettings:Enabled` is true, and `/health` says which.
+
+---
+
+## 2026-12-14 — Where the data stops (T-22 / VULN-56)
+
+**Scope:** `agentic-service` model egress.
+**Deliverable:** VULN-56 in `security-review/findings-register.md`, report §6.16.
+
+What worked: treating the last open threat as a question rather than a verdict.
+T-22 had been written off as "a decision, not a defect" for several waves; reading
+`llm_adapter.build_llm` showed the code default was `openai`, so *no configuration
+at all* meant a hosted provider. The decision belonged to the operator, but the
+default did not.
+
+The pattern that repeated: three different questions were collapsed into one
+setting — where the model runs, who agreed to it, and what actually leaves. The
+same shape as VULN-43 (one field, two channels) and AI-08: a single control
+carrying two meanings is the reliable way to end up enforcing neither.
+
+What the scorecard caught in my own work: the first VULN-56 row grepped the whole
+module for the gate, so removing it from `build_llm` still passed — because
+`validate_llm_config` calls it two functions away. A guard that one of two call
+sites satisfies is a guard with a hole. The row now slices each function body and
+all four mutations flip it.
+
+Honest limit worth keeping: redaction removes direct identifiers, not the prose
+that makes a ticket recognisable, and the acknowledgement is an operator's
+assertion. T-22 stays Partial for exactly that reason, and the report says so in
+§6.16 rather than claiming a threat closed because its code is.

@@ -52,7 +52,7 @@ THREATS = [
     ("T-19", "I", "Wildcard CORS; public /metrics and /docs; no headers", "VULN-08, VULN-15, VULN-29, DAST-01..06", "Fixed", (3, 2), (1, 2), (1, 2)),
     ("T-20", "I", "Raw exception text in streaming errors", "AI-09", "Fixed", (3, 1), (1, 1), (1, 1)),
     ("T-21", "I", "Committed .vs/ artifacts with session keys", "VULN-13", "Fixed", (3, 2), (1, 2), (1, 2)),
-    ("T-22", "I", "Ticket data sent to a third-party LLM provider", "new", "Open", (2, 3), (2, 3), (1, 3)),
+    ("T-22", "I", "Ticket data sent to a third-party LLM provider", "new, VULN-56", "Partial", (2, 3), (1, 2), (1, 2)),
     ("T-23", "D", "Unbounded LLM use: no limit, caller-chosen model", "AI-07, VULN-44", "Fixed", (3, 2), (1, 2), (1, 2)),
     ("T-24", "D", "HtmlSanitizer 9.0.892 CSS-removal DoS", "VULN-10", "Fixed", (3, 2), (1, 2), (1, 2)),
     ("T-25", "D,E", "Anonymous SeedController deletes users / resets DB", "VULN-11", "Fixed", (3, 4), (1, 4), (1, 4)),
@@ -143,7 +143,7 @@ def check() -> list[str]:
     # findings — a stale total is a failing check, not a silent pass.
     for status in ("Fixed", "Partial", "Open"):
         n = sum(1 for s in mine.values() if s == status)
-        expected = {"Fixed": 61, "Partial": 5, "Open": 2}[status]
+        expected = {"Fixed": 61, "Partial": 6, "Open": 1}[status]
         if n != expected:
             problems.append(f"expected {expected} {status.lower()}, matrix has {n}")
     return problems

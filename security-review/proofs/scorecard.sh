@@ -1035,6 +1035,44 @@ else
   open VULN-55 High "a forged sender can still file a ticket:${v55_bad}"
 fi
 
+# --- VULN-56: third-party model egress is refused and minimised (T-22) ------
+# The provider used to default to `openai`, so an unset variable sent ticket and
+# customer text to a third party. It now defaults to the local server, switching
+# to a hosted provider requires an explicit acknowledgement, and what a
+# third-party model sees is minimised. Asserting the wiring, not the prose: the
+# gate must be called at BOTH entry points, and the redaction must be reachable
+# from the model call itself.
+v56_bad=""
+egress="$REPO/agentic-service/src/agentic_service/egress.py"
+adapter="$REPO/agentic-service/src/agentic_service/llm_adapter.py"
+agent="$REPO/agentic-service/src/agentic_service/agent.py"
+config="$REPO/agentic-service/src/agentic_service/config.py"
+[ -f "$egress" ] || v56_bad="$v56_bad no-egress-module"
+grep -qE '^    llm_provider: str = "llamacpp"' "$config" 2>/dev/null \
+  || v56_bad="$v56_bad provider-defaults-to-third-party"
+grep -qE '^    allow_third_party_llm: bool = False' "$config" 2>/dev/null \
+  || v56_bad="$v56_bad no-acknowledgement-flag"
+# Per entry point, not per file: the first draft of this row grepped the whole
+# module, so removing the gate from `build_llm` still passed because
+# `validate_llm_config` calls it two functions away. A guard that one of two
+# call sites satisfies is a guard with a hole.
+v56_fn() { awk -v fn="$2" '$0 ~ "^def " fn "\\(" {inside=1; print; next} inside && /^def / {inside=0} inside {print}' "$1"; }
+v56_fn "$adapter" build_llm | grep -q 'assert_egress_allowed(config)' \
+  || v56_bad="$v56_bad gate-missing-in-build_llm"
+v56_fn "$agent" create_agent | grep -q 'assert_egress_allowed(config)' \
+  || v56_bad="$v56_bad gate-missing-in-create_agent"
+grep -q 'redact_messages(messages)' "$agent" 2>/dev/null \
+  || v56_bad="$v56_bad model-call-not-minimised"
+grep -q 'THIRD_PARTY_PROVIDERS' "$egress" 2>/dev/null \
+  || v56_bad="$v56_bad no-provider-classification"
+[ -f "$REPO/agentic-service/tests/test_egress.py" ] \
+  || v56_bad="$v56_bad no-egress-tests"
+if [ -z "$v56_bad" ]; then
+  closed VULN-56 Medium "the model provider defaults to local; a third-party provider is refused unless ALLOW_THIRD_PARTY_LLM acknowledges it, and the model call sends a minimised copy"
+else
+  open VULN-56 Medium "third-party model egress is not controlled:${v56_bad}"
+fi
+
 printf '%s\n' "----------------------------------------------------------------------------"
 printf 'open=%d closed=%d skipped=%d\n' "$OPEN" "$CLOSED" "$SKIP"
 [ "$OPEN" -gt 0 ] && printf 'open ids: %s\n' "${OPEN_IDS[*]}"

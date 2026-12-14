@@ -19,14 +19,13 @@ Medium / High / Critical. Bands: **1-3 Low**, **4-6 Medium**, **8-9 High**,
 Three ratings per threat: **inherent** (no controls), **current** (the
 controls verified in the code today), **target** (after the recommendations).
 
-Current distribution: Low 46, Medium 20, High 2.
+Current distribution: Low 47, Medium 19, High 2.
 
 | ID | STRIDE | Threat | Finding | Status | Inherent | Current | Target |
 |---|---|---|---|---|---|---|---|
 | T-16 | I | OpenAI key in git history | VULN-01 | Open | 3x3=9 | 3x3=9 High | 1x3=3 |
 | T-28 | E | One flat network: any container reaches every store | VULN-14 | Fixed | 3x4=12 | 2x4=8 High | 1x4=4 |
 | T-07 | T | Prompt injection into AI output rendered as HTML | AI-01, AI-05 | Partial | 3x3=9 | 2x3=6 Medium | 2x2=4 |
-| T-22 | I | Ticket data sent to a third-party LLM provider | new | Open | 2x3=6 | 2x3=6 Medium | 1x3=3 |
 | T-38 | I,T | Stored XSS in ticket prose and AI output | AI-01, claim check T9 | Partial | 3x3=9 | 2x3=6 Medium | 1x3=3 |
 | T-03 | S,E | Confused deputy: one shared agent key, no user identity | AI-03, VULN-50 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-04 | S,E | Default admin credentials on Grafana/RabbitMQ/Odoo | VULN-07 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
@@ -62,6 +61,7 @@ Current distribution: Low 46, Medium 20, High 2.
 | T-15 | R,T | X-Request-ID echoed into logs unvalidated | DAST-05 | Fixed | 2x2=4 | 1x2=2 Low | 1x2=2 |
 | T-19 | I | Wildcard CORS; public /metrics and /docs; no headers | VULN-08, VULN-15, VULN-29, DAST-01..06 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-21 | I | Committed .vs/ artifacts with session keys | VULN-13 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
+| T-22 | I | Ticket data sent to a third-party LLM provider | new, VULN-56 | Partial | 2x3=6 | 1x2=2 Low | 1x2=2 |
 | T-23 | D | Unbounded LLM use: no limit, caller-chosen model | AI-07, VULN-44 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-24 | D | HtmlSanitizer 9.0.892 CSS-removal DoS | VULN-10 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-29 | S | Email confirmation not required for accounts | VULN-16 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |

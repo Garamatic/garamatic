@@ -138,7 +138,7 @@ finding holds the evidence and CVSS vector.
 | T-19 | I | P3, P4, P10, F25 | Wildcard CORS on ticket-masala; public `/metrics` and `/docs`; missing security headers | VULN-08, VULN-15, VULN-29, DAST-01..06 | **Fixed** — CORS restricted on both services; portal CSP/HSTS/Permissions-Policy added; agentic `/docs`, `/redoc` and `/openapi.json` require the key; `/metrics` requires the scrape token on all five back-end services; ticket-masala's six response headers were measured live (`dast/results/response-headers-live.txt`) and are all present, with no product banner. Accepted residual: `/metrics` is still reachable from any private peer, but only answers with the bearer token — closing the port needs a network policy, not code |
 | T-20 | I | P4 errors | Raw exception text in streaming error events | AI-09 | **Fixed** (DAST D-12, D-13) |
 | T-21 | I | Repo | Committed `.vs/` artifacts incl. session keys | VULN-13 | **Fixed** (untracked via `git rm -r --cached .vs`; earlier commits remain in git history) |
-| T-22 | I | F12' | Ticket and customer data sent to a third-party LLM provider when `LLM_PROVIDER=openrouter/openai` | new (this model) | Open — DPA, data minimisation, default to local model |
+| T-22 | I | F12' | Ticket and customer data sent to a third-party LLM provider when `LLM_PROVIDER=openrouter/openai` | new (this model), VULN-56 | **Partial** — the provider defaults to the local server and a third-party one is refused unless `ALLOW_THIRD_PARTY_LLM=1` acknowledges it (both enforced in `llm_adapter` and at the model call); what a third party sees is minimised — emails, phone numbers and IBANs are replaced. Residual: the acknowledgement is an operator assertion, not proof of a signed DPA, and redaction cannot make ticket prose itself non-identifying |
 | T-23 | D | P3, P4, P11 | Unbounded LLM consumption: no recursion limit, caller-chosen model, no rate limits | AI-07, VULN-44 | **Fixed** — recursion limit, model allowlist and cache cap in the agent; the two AI generation endpoints carry a fixed-window budget that now actually fires (10 per 10 min, verified 429 on the 11th call) |
 | T-24 | D | P3 | `HtmlSanitizer` 9.0.892 CSS-removal DoS (GHSA-464h-4j8h-q5mf) | VULN-10 | **Fixed** (`HtmlSanitizer` 9.0.967, `Microsoft.AspNetCore.Identity.EntityFrameworkCore` 10.0.16; `bin/osv-dotnet.py` reports 0 advisories) |
 | T-25 | D, E | P3 | `SeedController` exposes `DeleteAllUsers` / `ResetDatabase` as anonymous GETs guarded only by environment name | VULN-11 | **Fixed** (`[Authorize(Roles = "Admin")]`; `DeleteAllUsers` and `ResetDatabase` removed; `RunSeed` changed to CSRF-protected POST) |
@@ -192,8 +192,7 @@ T-01…T-29 come from the integration and platform analysis (§2–§3); T-30…
 are the core-application threats, checked claim by claim against the code in
 `report/draft-claim-check.md` and numbered to match it (`T-30` = draft `T1`).
 
-Totals (script-checked): 69 threats — **61 fixed**, **5 partial**, **2 open**, **1 not applicable**.
-**1 not applicable**.
+Totals (script-checked): 69 threats — **61 fixed**, **6 partial**, **1 open**, **1 not applicable**.
 All six STRIDE categories are represented (S 14, T 18, R 5, I 17, D 15, E 17;
 a threat can carry more than one letter).
 

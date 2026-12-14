@@ -233,11 +233,14 @@ services:
       - rabbitmq_host=rabbitmq
       - rabbitmq_user=${RABBITMQ_USER:?RABBITMQ_USER must be set}
       - rabbitmq_pass=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
-      # LLM defaults to local llama.cpp; set LLM_PROVIDER=openrouter,
-      # LLM_MODEL=<openrouter model>, LLM_BASE_URL=https://openrouter.ai/api/v1
-      # in .env to fall back to OpenRouter (key picked up automatically).
+      # LLM defaults to the local llama.cpp container. Switching to a hosted
+      # provider (openrouter/openai) sends ticket and customer text to a third
+      # party, so it also requires ALLOW_THIRD_PARTY_LLM=1 — the service refuses
+      # to start otherwise (T-22), and what the model sees is minimised.
       - LLM_PROVIDER=${LLM_PROVIDER:-llamacpp}
       - LLM_MODEL=${LLM_MODEL:-qwen3.5:2b-q4_K_M}
+      - ALLOW_THIRD_PARTY_LLM=${ALLOW_THIRD_PARTY_LLM:-0}
+      - REDACT_PII_FOR_THIRD_PARTY=${REDACT_PII_FOR_THIRD_PARTY:-1}
       # Caller-supplied model overrides are refused unless allowlisted — the agent
       # answers 400 "Model override is not allowed" otherwise. The chat page always
       # sends the model the user picked, so an empty allowlist made every message
@@ -289,6 +292,8 @@ services:
       - rabbitmq_pass=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
       - LLM_PROVIDER=${LLM_PROVIDER:-llamacpp}
       - LLM_MODEL=${LLM_MODEL:-qwen3.5:2b-q4_K_M}
+      - ALLOW_THIRD_PARTY_LLM=${ALLOW_THIRD_PARTY_LLM:-0}
+      - REDACT_PII_FOR_THIRD_PARTY=${REDACT_PII_FOR_THIRD_PARTY:-1}
       # Caller-supplied model overrides are refused unless allowlisted — the agent
       # answers 400 "Model override is not allowed" otherwise. The chat page always
       # sends the model the user picked, so an empty allowlist made every message
@@ -335,6 +340,8 @@ services:
       - ticket_api_key=${AGENTIC_API_KEY:?AGENTIC_API_KEY must be set}
       - LLM_PROVIDER=${LLM_PROVIDER:-llamacpp}
       - LLM_MODEL=${LLM_MODEL:-qwen3.5:2b-q4_K_M}
+      - ALLOW_THIRD_PARTY_LLM=${ALLOW_THIRD_PARTY_LLM:-0}
+      - REDACT_PII_FOR_THIRD_PARTY=${REDACT_PII_FOR_THIRD_PARTY:-1}
       # Caller-supplied model overrides are refused unless allowlisted — the agent
       # answers 400 "Model override is not allowed" otherwise. The chat page always
       # sends the model the user picked, so an empty allowlist made every message

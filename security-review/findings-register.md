@@ -15,10 +15,10 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-14): 55 findings, **1 open, 54 closed**. VULN-01 is the
+Current state (2026-12-14): 56 findings, **1 open, 55 closed**. VULN-01 is the
 last one: it needs the key revoked in the provider console and the git history
 rewritten, both of which are the repository owner's call. `scorecard.sh`
-prints `open=1 closed=52` because VULN-02 and VULN-06 share one row; the ids do
+prints `open=1 closed=54` because VULN-02 and VULN-06 share one row; the ids do
 not, and `bin/check-findings-register.py` keeps that quirk from hiding a missing
 row.
 
@@ -83,10 +83,28 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-53 | Medium | 4.3 | Successful agent tool calls left no record: nothing named the subject, the tool or the outcome, so an action could not be reconstructed after the fact (the audit override was also dead code) | 3, 4 | CLOSED |
 | VULN-54 | Medium | 5.3 | 39 `[HttpPost]` actions had no budget at all: only five endpoints were limited, so every other write was floodable by simply choosing another endpoint | 2, 4 | CLOSED (proxy-address partition residual) |
 | VULN-55 | High | 7.1 | An email became a ticket with no check on its sender: no SPF/DKIM/DMARC result was read, and the ticket was filed under an invented customer id, so ingestion never worked and any sender could put text in the staff queue | 4 | CLOSED |
+| VULN-56 | Medium | 5.3 | The model provider defaulted to `openai`, so an unset variable sent ticket and customer text to a third party; any hosted provider could be selected with no acknowledgement and nothing was minimised on the way out | 3 | CLOSED (acknowledgement is an operator assertion) |
 
 ---
 
 ## VULN-01 — OpenAI API key committed in git history
+
+**Also in history, and also owner-gated.** While committing VULN-56 the
+whole-history secret scan (`gitleaks detect` over the meta-repo) surfaced two more
+literals that exist **only in old commits**, not in the current tree:
+
+| Literal | Where it survives | State today |
+|---|---|---|
+| `demo-api-key` | `demo/scripts/verify.sh`, `demo/showcase/index.html` (historical blobs) | removed from the tree by VULN-05; no service accepts it |
+| `garamatic-agentic-secret-key` | `DEMO_REVIEW_REPORT.md` (historical blob) | removed by VULN-06; the agent fails closed without a configured key |
+
+Neither is exploitable — both were rotated out of the configuration, so nothing
+answers to them — but they are readable by anyone who clones this repository, and
+they are the values VULN-05 and VULN-06 were about. `gitleaks dir` over the
+current tree reports **no leaks**; only history does. They belong to the same
+owner-gated rewrite as the key above, in a different repository, and are recorded
+here rather than silently allowlisted: an allowlist would also hide the case where
+one of them becomes live again.
 
 **Status — open, and blocked on the owner.** Two things are in place that were
 not before, and neither of them closes it:
@@ -2087,3 +2105,57 @@ customers: ['habitant@desgoffe.be']
 **Residual** the control trusts the receiver's `Authentication-Results`. An
 installation reachable without such a receiver cannot authenticate anything, which
 is why the setting is explicit and the default is to refuse rather than to guess.
+
+## VULN-56 — An unset variable sent citizen data to a third party (T-22)
+
+**Found** while working the last open threat. `Settings.llm_provider` defaulted to
+`"openai"`, and `llm_adapter.build_llm` resolved that to a hosted endpoint with no
+further question. Nothing distinguished the three things that were being
+conflated:
+
+- *where the model runs* (`llamacpp`/`ollama` inside the deployment, `openai`/
+  `openrouter` outside it);
+- *whether anyone agreed to it* — a data processing agreement is a contractual
+  act, and the code had no place to record that one exists;
+- *what actually leaves* — the agent puts ticket prose, customer names, email
+  addresses and phone numbers into the model's context, and a hosted provider
+  received all of it verbatim.
+
+**Fixed** in `agentic-service`, in a new `egress.py` plus two call sites:
+
+- the provider default is now `llamacpp`, so the absence of configuration can no
+  longer mean "third party";
+- `assert_egress_allowed` refuses a hosted provider unless
+  `ALLOW_THIRD_PARTY_LLM=1` says so, and it is called from **both** entry points
+  (`validate_llm_config`, which the two chat handlers map to a `503`, and
+  `build_llm`, so a direct caller cannot route around it);
+- `redact_messages` minimises what a hosted model sees — email addresses, phone
+  numbers and IBANs are replaced in message content **and** in tool-call
+  arguments, because `get_customer_context("habitant@desgoffe.be")` leaves in
+  exactly the same way a ticket body does. The checkpoint keeps the real values,
+  so the platform's own record and the tool calls against our services are
+  unaffected. Local providers are never redacted: the model is inside the
+  boundary, and degrading those answers would buy nothing.
+
+**Verify** `tests/test_egress.py` (27 tests) covers classification, refusal in
+both entry points, the acknowledgement, redaction of all three identifier types,
+the operational text that must survive (ticket ids, ISO timestamps, amounts), and
+an end-to-end model call where a hosted provider must not see the address while a
+local one does. Scorecard row `VULN-56` slices each function body, so removing the
+gate from one of the two call sites opens it.
+
+In the deployed image (`docker exec`, same code and env as the service):
+
+```
+provider=llamacpp  ack=False -> allowed
+provider=openai    ack=False -> refused: LLM_PROVIDER=openai sends ticket and customer data to a third party...
+provider=openai    ack=True  -> allowed
+provider=openrouter ack=False -> refused
+```
+
+**Residual, and why this is Partial in the threat model.** The acknowledgement is
+an operator's statement, not evidence: the code cannot tell a signed DPA from a
+hopeful guess. Redaction removes direct identifiers, not the prose that makes a
+ticket unique, so a hosted provider still receives operational content. Both are
+recorded rather than papered over — the code half of T-22 is done, the
+contractual half is not code.

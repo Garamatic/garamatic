@@ -44,7 +44,7 @@ the rest with a concrete recommendation.
 
 | Practice | What we did | Main result |
 |---|---|---|
-| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 69 threats (14 core, 55 integration): 61 fixed, 5 partial, 2 open, 1 N/A |
+| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 69 threats (14 core, 55 integration): 61 fixed, 6 partial, 1 open, 1 N/A |
 | Risk management | Likelihood × impact (1–4 each), four bands | Inherent, current and target rating per threat |
 | Secure coding | 8 fixes implemented and tested in `agentic-service`; claims in our own draft checked against code | AI agent can no longer approve its own payments; auth fails closed |
 | SAST / DAST | semgrep, ruff, ShellCheck; OWASP ZAP 2.17.1 + 15 targeted HTTP checks; nuclei 3.11.1 over the live stack | DAST confirmed the fixes at runtime and found 6 new issues; nuclei found the Odoo database-manager takeover (T-51) |
@@ -277,7 +277,7 @@ scanning it with ZAP, and trying to log in.
 | T-19 | I | P3, P4, P10, F25 | Wildcard CORS; public `/metrics` and `/docs`; missing security headers | VULN-08, VULN-15, VULN-29, DAST-01..06 | **Fixed** — CORS restricted, headers added and measured live, `/docs` key-gated, `/metrics` token-gated; peer reachability accepted |
 | T-20 | I | P4 errors | Raw exception text in streaming error events | AI-09 | **Fixed** |
 | T-21 | I | Repository | Committed `.vs/` artefacts including session keys | VULN-13 | **Fixed** |
-| T-22 | I | F12' | Ticket and customer data sent to a third-party LLM provider | new | Open |
+| T-22 | I | F12' | Ticket and customer data sent to a third-party LLM provider | VULN-56 | **Partial** — the provider defaults to the local server; a hosted one is refused unless `ALLOW_THIRD_PARTY_LLM` acknowledges it, and what it receives has emails, phone numbers and IBANs replaced. Residual: the acknowledgement is an operator assertion, and ticket prose is still operational content |
 | T-23 | D | P3, P4, P11 | Unbounded LLM use: no recursion limit, caller-chosen model, no rate limits | AI-07, VULN-44 | **Fixed** — recursion limit, model allowlist and cache cap; the AI endpoints carry a budget that fires |
 | T-24 | D | P3 | `HtmlSanitizer` 9.0.892 CSS-removal DoS | VULN-10 | **Fixed** |
 | T-25 | D, E | P3 | Anonymous `SeedController` deletes users and resets the database | VULN-11 | **Fixed** |
@@ -368,8 +368,11 @@ reduced, only likelihood (T-30: a successful admin takeover is still severe).
 T-41 stays Medium: in-app rate limiting cannot stop a distributed attack. T-38 and
 T-07 stay Partial because a sanitiser reduces stored XSS to an allow-list rather
 than removing `innerHTML`. T-22 (ticket text leaves the premises for a third-party
-model) is a decision rather than a defect and needs the controller's sign-off. We
-accept these and rely on monitoring (§9).
+model) is half code and half contract: the code now defaults to the local model,
+refuses a hosted provider without an explicit acknowledgement and replaces direct
+identifiers before anything leaves (VULN-56), but whether a data processing
+agreement covers the remaining content is the data controller's decision, not a
+patch. We accept these and rely on monitoring (§9).
 
 # 5. Secure coding
 
@@ -1319,6 +1322,45 @@ customers: ['habitant@desgoffe.be']
 **Residual.** A deployment with no receiver that writes `Authentication-Results`
 cannot authenticate anything; the setting is explicit because the alternative —
 guessing — is what this finding was.
+
+## 6.16 Where the data stops
+
+The last open threat in the model was not a missing control but a missing
+distinction: `Settings.llm_provider` defaulted to `openai`, so an unset variable
+sent ticket prose, customer names, addresses and phone numbers to a hosted
+provider, and nothing recorded whether anyone had agreed to that. Three questions
+had been collapsed into one setting — *where the model runs*, *who agreed to it*,
+and *what actually leaves*.
+
+They are separated now. The default is the local server; a hosted provider is
+refused unless `ALLOW_THIRD_PARTY_LLM=1` acknowledges it, and the refusal is
+enforced at both entry points (`validate_llm_config`, which the chat handlers map
+to a `503`, and `build_llm`, so a direct caller cannot route around it). What a
+hosted provider receives is minimised: email addresses, phone numbers and IBANs
+are replaced in message bodies and in tool-call arguments — a customer address
+used as a tool argument leaves exactly like a ticket body does — while the
+checkpoint keeps the real values, so the platform's own record and the calls back
+into our services are untouched. Local providers are never redacted.
+
+Measured in the deployed image, with the service's own code and environment:
+
+```
+provider=llamacpp   ack=false -> allowed
+provider=openai     ack=false -> refused: ... sends ticket and customer data to a third party
+provider=openai     ack=true  -> allowed
+provider=openrouter ack=false -> refused
+```
+
+The unit suite pins the halves the runtime check cannot see: that the address is
+absent from the request a hosted model actually receives, that a local model still
+sees it, and that ticket ids, ISO timestamps and amounts survive redaction rather
+than being flattened along with the identifiers.
+
+**What this does not prove.** The acknowledgement is an operator's assertion; code
+cannot tell a signed data processing agreement from a hopeful one. Redaction
+removes direct identifiers, not the prose that makes a ticket recognisable. So
+T-22 is Partial: the code half is finished and measured, the contractual half is a
+decision that belongs to the data controller.
 
 # 7. Dependency management (SCA)
 
