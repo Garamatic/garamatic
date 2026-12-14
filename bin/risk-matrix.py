@@ -104,6 +104,10 @@ THREATS = [
     ("T-71", "S,E", "Empty forwarded-header trust list trusted every peer", "VULN-62", "Fixed", (3, 3), (1, 3), (1, 3)),
     ("T-72", "S,E", "Unauthenticated /send relayed mail from the service's own sender", "VULN-63", "Partial", (4, 4), (1, 4), (1, 4)),
     ("T-73", "T,I", "Email HTML interpolated broker event data unescaped", "VULN-64", "Fixed", (3, 3), (1, 3), (1, 3)),
+    ("T-74", "T,I", "Concurrent redelivery produced duplicate posted invoices", "VULN-65", "Fixed", (4, 4), (1, 4), (1, 4)),
+    ("T-75", "D,R", "Invoice test suite had not compiled since June", "VULN-66", "Fixed", (3, 3), (1, 3), (1, 3)),
+    ("T-76", "T,I", "Invoice boundary posted unvalidated monetary values", "VULN-67", "Fixed", (4, 3), (1, 3), (1, 3)),
+    ("T-77", "R,D", "Retryability decided by matching words in the message", "VULN-68", "Fixed", (3, 2), (1, 2), (1, 2)),
 ]
 
 BANDS = [(12, "Critical", "#d94a3d"), (8, "High", "#e8823a"), (4, "Medium", "#e5cf6a"), (0, "Low", "#6fbf73")]
@@ -147,7 +151,7 @@ def check() -> list[str]:
     # findings — a stale total is a failing check, not a silent pass.
     for status in ("Fixed", "Partial", "Open"):
         n = sum(1 for s in mine.values() if s == status)
-        expected = {"Fixed": 66, "Partial": 5, "Open": 1}[status]
+        expected = {"Fixed": 70, "Partial": 5, "Open": 1}[status]
         if n != expected:
             problems.append(f"expected {expected} {status.lower()}, matrix has {n}")
     return problems

@@ -1307,6 +1307,50 @@ else
   open VULN-64 Medium "a transactional email template interpolates an unescaped value: $(python3 "$REPO/bin/check-mail-template-escaping.py" 2>&1 | sed -n '2,3p' | tr '\n' ';')"
 fi
 
+# --- VULN-65: one ticket could become several invoices (T-74) -----------------
+# The consumer starts a task per delivery, so a redelivery can be in flight while the
+# first copy is being handled; the deduplication check and the creation are
+# check-then-act, and Odoo has no unique constraint on `ref`. Measured at the unit
+# boundary: three concurrent deliveries produced three posted invoices, and one with
+# the gate. proofs/odoo-money-path-live.txt has the live half.
+if python3 "$REPO/bin/check-odoo-money-path.py" --id VULN-65 >/dev/null 2>&1; then
+  closed VULN-65 High "a per-ticket gate is taken before the deduplication check and the creation, registered once per process; measured 3 concurrent deliveries -> 1 invoice (3 without it)"
+else
+  open VULN-65 High "concurrent redelivery of one ticket may create duplicate invoices: $(python3 "$REPO/bin/check-odoo-money-path.py" --id VULN-65 2>&1 | sed -n '2,3p' | tr '\n' ';')"
+fi
+
+# --- VULN-66: the invoice suite had not compiled since June (T-75) ------------
+# Two members were added to IPendingInvoiceStore and the fake implementing it was never
+# updated, so `dotnet test` failed at build time and none of the suite ran — which is how
+# VULN-65 survived in code that documents itself as idempotent. This row compiles and
+# runs the suite; a missing SDK reports OPEN, because "could not check" is not health.
+if bash "$REPO/bin/check-odoo-tests-build.sh" >/dev/null 2>&1; then
+  closed VULN-66 Medium "the odoo-integration test suite compiles and runs (67 tests, 0 failed); the fake matches the store interface it implements"
+else
+  open VULN-66 Medium "the odoo-integration test suite does not build or run: $(bash "$REPO/bin/check-odoo-tests-build.sh" 2>&1 | head -2 | tr '\n' ';')"
+fi
+
+# --- VULN-67: the invoice boundary took whatever money it was told (T-76) -----
+# Amounts arrive on a broker message and AutoPostInvoices is on, so anything accepted
+# becomes a posted, numbered entry. Nothing checked: negative unit prices, zero totals,
+# VAT typed as a percentage, four extra zeroes. A zero amount is now a distinct
+# "nothing to bill" outcome rather than a €0 posting or a dead letter.
+if python3 "$REPO/bin/check-odoo-money-path.py" --id VULN-67 >/dev/null 2>&1; then
+  closed VULN-67 Medium "the invoice boundary validates quantity, unit price, VAT range, non-positive totals and a configured ceiling before any RPC, and zero is an exact-zero 'nothing to bill' outcome"
+else
+  open VULN-67 Medium "monetary fields may reach Odoo unvalidated: $(python3 "$REPO/bin/check-odoo-money-path.py" --id VULN-67 2>&1 | sed -n '2,3p' | tr '\n' ';')"
+fi
+
+# --- VULN-68: retryability was decided by matching words (T-77) --------------
+# IsRetryableError read ex.Message, which interpolates Odoo's own error text. A
+# deterministic rejection containing "connection" was retried three times; a transient
+# failure worded another way was dead-lettered as permanent. The thrower sets a flag now.
+if python3 "$REPO/bin/check-odoo-money-path.py" --id VULN-68 >/dev/null 2>&1; then
+  closed VULN-68 Medium "retryability is read from OdooException.Retryable, set by the thrower that knows; no message text is inspected"
+else
+  open VULN-68 Medium "retry decisions may still depend on message text: $(python3 "$REPO/bin/check-odoo-money-path.py" --id VULN-68 2>&1 | sed -n '2,3p' | tr '\n' ';')"
+fi
+
 printf '%s\n' "----------------------------------------------------------------------------"
 printf 'open=%d closed=%d skipped=%d\n' "$OPEN" "$CLOSED" "$SKIP"
 [ "$OPEN" -gt 0 ] && printf 'open ids: %s\n' "${OPEN_IDS[*]}"

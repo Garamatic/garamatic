@@ -1,0 +1,63 @@
+# odoo-integration: the money path, measured on the running stack
+
+Date: 2026-12-14. Container `garamatic_demo_odoo_bridge` rebuilt from this tree, Odoo 17
+reachable, `0 pending invoices` at the start. Events published to `event_exchange` with
+routing key `event.ticket.resolved`.
+
+## Three amounts, three outcomes
+
+```
+WS-ZERO-1    0      {"routed":true}
+WS-PAID-1    150.0  {"routed":true}
+WS-NEG-1    -75.0   {"routed":true}
+```
+
+Worker log, verbatim:
+
+```
+Processing ticket WS-ZERO-1 for customer habitant@desgoffe.be
+Ticket WS-ZERO-1 resolved with billable amount 0; nothing to invoice
+Ticket WS-ZERO-1 resolved with nothing to bill. Acknowledging.
+Processing ticket WS-PAID-1 for customer habitant@desgoffe.be
+Created Odoo invoice 25 for ticket WS-PAID-1
+Added pending invoice 25 for ticket WS-PAID-1
+Successfully processed ticket WS-PAID-1 -> invoice 25 (status: posted)
+Processing ticket WS-NEG-1 for customer habitant@desgoffe.be
+OdooIntegration.Domain.Exceptions.OdooException: Refusing to invoice: unit price -75.0 is negative
+Added ticket WS-NEG-1 to DLQ: Refusing to invoice: unit price -75.0 is negative
+Permanent failure for ticket WS-NEG-1: ... Dead-lettering to RabbitMQ DLQ.
+```
+
+So: no €0 posting, a normal invoice for a normal amount, and a malformed amount refused
+where an operator can see it. Before these changes all three produced a posted invoice —
+including the €0 one the demo's own seeder publishes for every resolved ticket.
+
+Health after the rebuild: `/health` 200, `Using cached Odoo UID: 2`, `LiteDB health check
+passed, 0 pending invoices`.
+
+## The duplicate-invoice race, shown at the unit boundary
+
+The running service cannot be made to redeliver on demand, so the property was measured
+where it is decidable: `InvoiceStateMachine` against a fake Odoo whose reference lookup
+and creation are separated by a delay, which is what the real service does across two
+network calls.
+
+```
+with the per-ticket gate:     3 concurrent deliveries -> 1 invoice
+without the gate (mutant M1): 3 concurrent deliveries -> 3 invoices
+```
+
+`security-review/proofs/mutation-odoo-money-path.log` is the transcript; M1 is the run
+above.
+
+## What these measurements do not show
+
+- **The race was not reproduced against the live broker.** Triggering it needs a
+  redelivery while the first copy is still in flight, which means inducing a connection
+  drop mid-processing. The unit-level proof is the honest evidence available here.
+- **`NotificationRecipient` / DLQ inspection was by log only.** The `WS-NEG-1` entry is
+  still in the DLQ, and invoice 25 is a real posted invoice in the demo's Odoo — both
+  synthetic demo data, left in place rather than re-seeded.
+- **No second instance.** `TicketGate` is per process. Two replicas would still race,
+  which is why the register records a unique constraint on `ref` (or a shared lease) as
+  the real boundary.

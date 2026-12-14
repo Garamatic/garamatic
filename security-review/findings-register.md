@@ -15,10 +15,10 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-14): 64 findings, **1 open, 63 closed**. VULN-01 is the
+Current state (2026-12-14): 68 findings, **1 open, 67 closed**. VULN-01 is the
 last one: it needs the key revoked in the provider console and the git history
 rewritten, both of which are the repository owner's call. `scorecard.sh`
-reports the same `open=1 closed=63`: its counters count ids rather than rows, and
+reports the same `open=1 closed=67`: its counters count ids rather than rows, and
 the one grouped row (`VULN-02\,06`) is expanded before counting.
 `bin/check-findings-register.py` holds the two documents to each other, so a
 missing row, a missing detail section or a drifted total fails `just sec`.
@@ -93,6 +93,10 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-62 | Medium | 6.5 | Both forwarded-header trust lists were cleared, and the code comment said that made `X-Forwarded-For` inert. Measured, an empty list makes the middleware trust **every** peer, so a caller chose the client address that all partitioned rate limiters key on — the brute-force and flood budgets could be evaded by adding a header | 4 | CLOSED || VULN-63 | High | 8.2 | `POST /send` on mailing-service mailed **any recipient, subject and body** with no credential, from the service's configured sender, published on `0.0.0.0:8087` — an open relay on the demo's mail path | 1, 4 | CLOSED |
 | VULN-63 | High | 8.2 | `POST /send` on mailing-service mailed **any recipient, subject and body** with no credential, from the service's configured sender, published on `0.0.0.0:8087` — an open relay on the demo's mail path | 1, 4 | CLOSED |
 | VULN-64 | Medium | 5.4 | Transactional email HTML was built by interpolating broker event data raw: a citizen's ticket title arrived as markup in a mail sent under the service's own verified sender. The Python composer in agentic-service escaped; the C# one did not | 3, 4 | CLOSED |
+| VULN-65 | High | 7.1 | Concurrent redelivery of one resolved ticket created **two or three posted invoices**: the consumer starts a task per delivery, deduplication and creation are check-then-act, and Odoo applies no unique constraint to `ref` | 1, 4 | CLOSED |
+| VULN-66 | Medium | 4.8 | The invoice pipeline's test project **had not compiled since June** — two interface members were added and the fake implementing them was never updated — so none of its tests ran and the money path had none of its own | 2, 4 | CLOSED |
+| VULN-67 | Medium | 6.5 | The invoice boundary accepted any monetary value from a broker message and **posted it**: negative unit prices, €0 totals, VAT typed as a percentage, four extra zeroes, with auto-posting on by default | 3, 4 | CLOSED |
+| VULN-68 | Medium | 4.3 | Retryability was decided by **matching words in an exception message that interpolates Odoo's own error text**, so a deterministic rejection containing "connection" was retried and a genuine timeout worded differently was dead-lettered | 3, 4 | CLOSED |
 
 
 ---
@@ -2718,4 +2722,139 @@ left every test green. Each template is now exercised once per string parameter.
 across the broker with only the broker's shared credentials as the gate, so any publisher
 holding them can mail an arbitrary address without touching `POST /send`. Per-service
 broker accounts would make that a real boundary; T-72 stays **Partial** for it.
+
+## VULN-65 — One ticket, three invoices (T-74)
+
+**Found** by reading what happens between the deduplication check and the Odoo call, in a
+service whose orchestration had no tests (VULN-66).
+
+`TicketResolvedConsumer.OnMessageReceived` starts a task per delivery:
+
+```csharp
+var task = ProcessMessageAsync(sender, ea, ct)
+    .ContinueWith(_ => _activeTasks.TryRemove(taskId, out var _), ...);
+```
+
+and `InvoiceStateMachine` then does:
+
+```csharp
+var existing = await _processedTicketStore.FindProcessedTicketAsync(ticket.TicketId);
+if (existing?.Success == true) return AlreadyExists;
+
+var result = await _odoo.CreateInvoiceAsync(...);   // searches Odoo by ref, then creates
+```
+
+Both steps are check-then-act. Two deliveries of the same ticket can run concurrently —
+RabbitMQ redelivers on a nack, a timeout or a connection drop, and the first copy may
+still be in flight — and Odoo has no unique constraint on the `ref` field the orphan
+recovery searches. Measured with a fake Odoo that separates the lookup from the creation
+the way two network calls do:
+
+```
+3 concurrent deliveries, no gate  -> 3 invoices
+3 concurrent deliveries, gate     -> 1 invoice
+```
+
+With `AutoPostInvoices` on (the shipped default) those are posted, numbered entries for
+one resolution. Reversing one needs a credit note, and the citizen has already been
+mailed each invoice.
+
+### Fixed
+
+`TicketGate` serialises work per ticket id — refcounted so the dictionary does not grow
+with every ticket the service has ever seen — and `StartForResolvedTicketAsync` takes it
+before the deduplication check. Different tickets still run in parallel (a test measures
+that: three tickets with a 200 ms create each finish well under three delays).
+
+**Residual, stated rather than implied:** the gate is per process. Two replicas would
+still race; the real boundary is a unique constraint on `ref` in Odoo, or a shared lease.
+
+**Verify** `proofs/mutation-odoo-money-path.sh` M1 (removing the gate gives three
+invoices), `bin/check-odoo-money-path.py --id VULN-65` in `just sec`, and
+`DuplicateInvoiceRaceTests`. Live evidence: `proofs/odoo-money-path-live.txt`.
+
+## VULN-66 — A test suite that had not compiled since June (T-75)
+
+`FakeInvoiceRepository` implements `IProcessedTicketStore`, `IPendingInvoiceStore` and
+`IDeadLetterStore`. In June `IPendingInvoiceStore` gained
+`FindPendingInvoiceByTicketIdAsync` and `FindPendingInvoicesByCustomerEmailAsync`
+(commit `4eb28e6`) and the fake was never updated, so:
+
+```
+error CS0535: 'FakeInvoiceRepository' does not implement interface member
+              'IPendingInvoiceStore.FindPendingInvoiceByTicketIdAsync(string)'
+```
+
+Confirmed against unmodified `HEAD` in a throwaway worktree, not inferred. Consequences:
+`dotnet test` failed at *build* time, so no test in the project has run for six months;
+the service's own `.github/workflows/ci.yml` runs that command but the repository's CI is
+local (`just ci`), which did not include this project; and nothing constructed
+`InvoiceStateMachine`, so the money path had no tests at all. That is why VULN-65 and
+VULN-67 survived in a service that documents itself as idempotent.
+
+**Fixed** by implementing the two members, and then by attending to what the newly
+running suite said: three `OdooMetadataServiceTests` failed because they predate the
+income-account lookup and never set up `account.account`, so Moq answered `null` and the
+loader dereferenced it. The tests were fixed (with the missing setup) rather than the
+production code being padded to satisfy a mock; `IOdooRpcPort.SearchReadAsync` now states
+in its contract that it returns an empty list, never `null`.
+
+**Verify** `bin/check-odoo-tests-build.sh` (in `just sec` and scorecard row `VULN-66`)
+compiles and runs the suite, and reports failure — not success — when no SDK is present.
+Mutation M6 in `proofs/mutation-odoo-money-path.sh` restores the June breakage and the
+gate fails.
+
+## VULN-67 — The invoice boundary took whatever money it was told (T-76)
+
+Amounts arrive on a broker message. `CreateInvoiceAsync` built the lines straight from
+them and `AutoPostInvoices` defaults to `true`, so the message became a posted, numbered
+invoice with no range check anywhere: a negative unit price, a zero total, `vat_rate: 5`
+(a percentage where a fraction is expected) or four extra zeroes.
+
+The demo's own seeder publishes `ticket.resolved` with `amount: ticket.billable_amount || 0`,
+so every seeded resolution also produced a **€0 posted invoice** — junk in the ledger.
+
+### Fixed
+
+`InvoiceRequestValidation` refuses: empty/oversized/control-character ticket id, missing
+description, non-positive quantity, negative unit price, VAT outside `0..1`, non-positive
+totals and a total above `Odoo:MaxInvoiceAmount` (default 1,000,000, configurable). It runs
+at the top of `CreateInvoiceAsync`, before the orphan lookup, so a refused request never
+becomes an RPC.
+
+Zero is treated separately from malformed: `InvoiceWorkflowState.NothingToInvoice` is an
+ordinary acknowledgement, while a negative amount falls through to the validator, is
+refused, and dead-letters where an operator sees it. A first version used `<= 0` for the
+short-circuit, which swallowed negative amounts as "nothing to bill" — one of the new
+tests caught it before the change was committed.
+
+**Verify** live on the running stack (`proofs/odoo-money-path-live.txt`): amount `0` →
+`nothing to invoice`, `150.00` → `Created Odoo invoice 25 ... status: posted`, `-75.00` →
+`Refusing to invoice: unit price -75.0 is negative`, `Added ticket WS-NEG-1 to DLQ`.
+Mutations M2–M4 flip scorecard row `VULN-67`.
+
+## VULN-68 — Retryability by matching words (T-77)
+
+```csharp
+private static bool IsRetryableError(OdooException ex)
+{
+    var message = ex.Message.ToLowerInvariant();
+    if (message.Contains("timeout") || message.Contains("connection") || ...) return true;
+```
+
+`OdooClient` throws `$"Odoo error: {errorMessage} (Code: {errorCode})"` — the message
+carries text the remote system writes. So a deterministic rejection whose text mentions a
+connection was retried three times, while a transient failure described in other words was
+dead-lettered as permanent. The only site that genuinely knows is the circuit breaker,
+which wraps a `BrokenCircuitException`.
+
+### Fixed
+
+`OdooException.Retryable` is set by the thrower; the circuit breaker sets it, everything
+else defaults to `false` (dead-letter where a person sees it, rather than cycling). The
+state machine reads the flag and inspects no text.
+
+**Verify** `RetryClassificationTests` pins both directions: a deterministic rejection
+mentioning a connection is **not** retried, and a transient failure worded plainly **is**.
+Mutation M5 (restoring the word list) fails three tests and flips row `VULN-68`.
 

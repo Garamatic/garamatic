@@ -26,6 +26,10 @@ sec:
     python3 bin/pin-images.py --check
     python3 bin/check-mail-template-escaping.py
     python3 bin/check-mail-send-auth.py
+    python3 bin/check-odoo-money-path.py --id VULN-65
+    python3 bin/check-odoo-money-path.py --id VULN-67
+    python3 bin/check-odoo-money-path.py --id VULN-68
+    bash bin/check-odoo-tests-build.sh
     bash bin/check-alert-rules.sh
     bash bin/secret-scan.sh
     bash bin/secret-scan.sh history

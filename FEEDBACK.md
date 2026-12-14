@@ -1027,3 +1027,27 @@ text legitimately still contains it — it described the input, not the property
 the token helper accepted a bare `Authorization: <token>` because it stripped the
 scheme only when present, which the unset-variable test had been asserting by
 accident. Both now pin the binding rather than a spelling.
+## Wave 23 — the money path, and a suite that had not compiled since June
+
+`odoo-integration` turns a resolved ticket into an invoice. Reading it took an afternoon
+and produced three defects, all of them downstream of one mechanical fact: the test
+project had not compiled since June. An interface gained two members and the fake that
+implements it was never updated, so `dotnet test` failed at build time — and nothing had
+constructed the invoice state machine anyway, because that is where the money is.
+
+What that hid: concurrent redelivery of one ticket created duplicate *posted* invoices
+(the consumer starts a task per delivery and both the dedupe check and the create are
+check-then-act); monetary values arriving on a message were posted unvalidated, including
+a €0 invoice for every seeded resolution; and retryability was decided by substring
+matching an exception message that carries Odoo's own error text.
+
+Two of my own mistakes are worth keeping. The first "nothing to bill" guard used `<= 0`,
+which filed a negative amount as an ordinary acknowledgement — the exact confusion the
+change existed to remove. And the first negative-amount test asserted against a permissive
+fake, so it measured the fake rather than the boundary; it now runs the real state machine
+over the real invoice service and asserts that no RPC happens.
+
+The transferable lesson is the one from `mailing-service`: a suite that cannot build is
+indistinguishable from a suite that passes, in every report that cites it. Confirming the
+build failure against unmodified `HEAD` in a throwaway worktree — rather than inferring it
+from a diff — is what made the claim safe to write down.

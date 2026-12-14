@@ -17,18 +17,18 @@ date: "January 2027"
 | 1. Introduction | 4 |
 | 2. Data flow diagram | 6 |
 | 3. Threat modeling | 10 |
-| 4. Risk assessment | 22 |
-| 5. Secure coding | 26 |
-| 6. Security testing | 31 |
-| 7. Dependency management (SCA) | 51 |
-| 8. Secrets management | 53 |
-| 9. Logging and monitoring | 55 |
-| 10. What we did not apply, and why | 57 |
-| 11. Conclusion | 59 |
-| Team contributions | 60 |
-| References | 61 |
-| Appendix A — Reproducing the evidence | 62 |
-| Appendix B — Verification of the first-draft mitigation claims | 63 |
+| 4. Risk assessment | 23 |
+| 5. Secure coding | 27 |
+| 6. Security testing | 32 |
+| 7. Dependency management (SCA) | 53 |
+| 8. Secrets management | 55 |
+| 9. Logging and monitoring | 57 |
+| 10. What we did not apply, and why | 59 |
+| 11. Conclusion | 61 |
+| Team contributions | 62 |
+| References | 63 |
+| Appendix A — Reproducing the evidence | 64 |
+| Appendix B — Verification of the first-draft mitigation claims | 66 |
 
 </div>
 
@@ -44,7 +44,7 @@ the rest with a concrete recommendation.
 
 | Practice | What we did | Main result |
 |---|---|---|
-| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 73 threats (14 core, 59 integration): 66 fixed, 5 partial, 1 open, 1 N/A |
+| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 77 threats (16 core, 61 integration): 70 fixed, 5 partial, 1 open, 1 N/A |
 | Risk management | Likelihood × impact (1–4 each), four bands | Inherent, current and target rating per threat |
 | Secure coding | 8 fixes implemented and tested in `agentic-service`; claims in our own draft checked against code | AI agent can no longer approve its own payments; auth fails closed |
 | SAST / DAST | semgrep, ruff, ShellCheck; OWASP ZAP 2.17.1 + 15 targeted HTTP checks; nuclei 3.11.1 over the live stack | DAST confirmed the fixes at runtime and found 6 new issues; nuclei found the Odoo database-manager takeover (T-51) |
@@ -169,7 +169,7 @@ Key flows for the threat analysis:
 We went through each diagram element by element and asked which STRIDE
 categories applied (spoofing, tampering, repudiation, information disclosure,
 denial of service, elevation of privilege), following the STRIDE-per-element
-approach. That produced **73 threats**: 59 from the integrations, the platform
+approach. That produced **77 threats**: 61 from the integrations, the platform
 and the build (T-01 – T-29, plus T-44 – T-72 added by the live scans, the runtime
 waves and the build-input analysis) and 14 from the core application (T-30 – T-43).
 
@@ -254,6 +254,10 @@ scanning it with ZAP, and trying to log in.
 | T-71 | S, E | P3/P5 entry | The forwarded-header trust lists were cleared and the comment claimed that silenced `X-Forwarded-For`; an empty list means trust every peer, so a caller chose the address the rate limiters partition on | VULN-62 | **Fixed** |
 | T-72 | S, E | P4 mailing-service, P5 entry | `POST /send` mailed any recipient, subject and body with no credential, from the service's configured sender, on a port published to every interface — an open relay once a SendGrid key is set | VULN-63 | **Partial** |
 | T-73 | T, I | P4 mailing-service | Transactional email HTML interpolated broker event data raw, so a citizen's ticket title became markup in mail sent under the service's own verified sender | VULN-64 | **Fixed** |
+| T-74 | T, I | P2 invoice pipeline | Concurrent redelivery of one resolved ticket created duplicate posted invoices — the consumer starts a task per delivery, deduplication and creation are check-then-act, and Odoo has no unique constraint on `ref` | VULN-65 | **Fixed** |
+| T-75 | D, R | P2 detectability | The invoice test project stopped compiling in June and nothing constructed the state machine, so the money path had no working tests | VULN-66 | **Fixed** |
+| T-76 | T, I | P2 invoice boundary | Monetary values arrived on a broker message and were posted unvalidated: negative prices, €0 totals, VAT typed as a percentage | VULN-67 | **Fixed** |
+| T-77 | R, D | P2 retry decisions | Retryability was inferred from words in an exception message that carries Odoo's own error text | VULN-68 | **Fixed** |
 
 
 ## 3.2 Integrations and platform (T-01 – T-29)
@@ -342,11 +346,15 @@ Current distribution: **1 Critical, 8 High, 23 Medium, 30 Low, 1 not applicable.
 | T-71 | Forwarded headers trusted from any peer | Reduce (switch off with no proxy named) | 3×3=9 | 1×3=3 | Low | 1×3=3 | Low |
 | T-72 | `/send` relayed mail for anyone who asked | Reduce (token + address guard) | 4×4=16 | 1×4=4 | Medium | 1×4=4 | Medium |
 | T-73 | Email HTML built from unescaped event data | Reduce (encode every parameter) | 3×3=9 | 1×3=3 | Low | 1×3=3 | Low |
+| T-74 | Duplicate posted invoices for one resolution | Reduce (per-ticket gate) | 4×4=16 | 1×4=4 | Medium | 1×4=4 | Medium |
+| T-75 | Invoice tests did not compile for six months | Reduce (build gate in `just sec`) | 3×3=9 | 1×3=3 | Low | 1×3=3 | Low |
+| T-76 | Unvalidated money posted to the ledger | Reduce (boundary validation) | 4×3=12 | 1×3=3 | Low | 1×3=3 | Low |
+| T-77 | Retry decided by message wording | Reduce (typed flag) | 3×2=6 | 1×2=2 | Low | 1×2=2 | Low |
 
 <div class="landscape">
 <figure>
 <img src="risk-matrix.png" alt="Risk matrix, current ratings">
-<figcaption>Figure 4 — Likelihood × impact matrix for the 73 threats, current ratings. Each cell lists the threats rated there and the cell's score.</figcaption>
+<figcaption>Figure 4 — Likelihood × impact matrix for the 77 threats, current ratings. Each cell lists the threats rated there and the cell's score.</figcaption>
 </figure>
 </div>
 
@@ -1692,6 +1700,84 @@ found a defect in the tests it was validating: they pushed the payload through o
 some parameters, so deleting the encoding of `priority` left every test green. Each
 template is now exercised once per string parameter.
 
+## 6.23 The money path: three defects behind one broken test build
+
+`odoo-integration` turns a resolved ticket into an Odoo invoice. Its orchestration —
+`InvoiceStateMachine` — is the one class in this repository that moves money, and nothing
+in the test project constructed it: the ten test files covered the circuit breaker,
+serialisation, LiteDB, metadata and health checks.
+
+The reason turned out to be mechanical. In June, `IPendingInvoiceStore` gained two
+members, and the fake that implements three store interfaces was never updated:
+
+```
+error CS0535: 'FakeInvoiceRepository' does not implement interface member
+              'IPendingInvoiceStore.FindPendingInvoiceByTicketIdAsync(string)'
+```
+
+Confirmed against unmodified `HEAD` in a throwaway worktree. `dotnet test` therefore
+failed at *build* time, so **no test in that project has run for six months**. The service ships
+its own GitHub workflow that runs that command, but CI here is local (`just ci`), and it
+did not include this project.
+
+With the suite compiling again — 67 tests, three of which had gone stale and now pass
+after their missing setup was added — reading the path produced three further findings.
+
+### Duplicate invoices on concurrent redelivery (VULN-65, T-74)
+
+The consumer starts a task per delivery:
+
+```csharp
+var task = ProcessMessageAsync(sender, ea, ct)
+    .ContinueWith(_ => _activeTasks.TryRemove(taskId, out var _), ...);
+```
+
+Deduplication (`FindProcessedTicketAsync`) and creation (`CreateInvoiceAsync`, which
+searches Odoo by `ref` then creates) are both check-then-act, and Odoo has no unique
+constraint on `ref`. Measured at that boundary with a fake that separates lookup from
+creation the way two network calls do:
+
+```
+3 concurrent deliveries, no gate  -> 3 posted invoices
+3 concurrent deliveries, gate     -> 1
+```
+
+A per-ticket gate — refcounted, so the dictionary does not grow per ticket — now covers
+the pair. Different tickets still run in parallel, which a test measures.
+
+### Unvalidated money (VULN-67, T-76)
+
+The amount arrives on a message and `AutoPostInvoices` defaults to true, so anything
+accepted becomes a posted, numbered entry. Nothing checked it: negative unit prices, a
+VAT rate of `5` where `0.05` was meant, four extra zeroes. The demo's own seeder also
+publishes `amount: ticket.billable_amount || 0`, so every seeded resolution produced a
+**€0 posted invoice**. Now the boundary refuses malformed values before any RPC, and zero
+is an explicit `NothingToInvoice` acknowledgement rather than a posting or a dead letter.
+Measured live on the running stack:
+
+```
+amount    0  -> "Ticket WS-ZERO-1 resolved with billable amount 0; nothing to invoice"
+amount  150  -> "Created Odoo invoice 25 for ticket WS-PAID-1 ... status: posted"
+amount  -75  -> "Refusing to invoice: unit price -75.0 is negative" ... "Added to DLQ"
+```
+
+### Retry decided by wording (VULN-68, T-77)
+
+`IsRetryableError` lower-cased the exception message and looked for `"timeout"`,
+`"connection"`, `"temporarily unavailable"`, `"circuit breaker"`. That message
+interpolates Odoo's own error text (`Odoo error: {errorMessage} (Code: {errorCode})`), so
+a deterministic rejection whose text mentioned a connection was retried three times,
+while a genuine timeout described in other words was dead-lettered as permanent. The
+thrower now sets `OdooException.Retryable`; the one site that knows is the circuit breaker.
+
+### Two of my own mistakes, caught by the new tests
+
+The first `NothingToInvoice` version tested `ticket.Amount <= 0`, which swallowed a
+negative amount as "nothing to bill" — the exact confusion the change was meant to remove.
+And the negative-amount test was written against a permissive fake, so it asserted on the
+wrong layer: it now runs the real state machine over the real invoice service, and asserts
+that no RPC happens at all.
+
 # 7. Dependency management (SCA)
 
 | Source | Tool | Result (2026-12-12) |
@@ -1957,9 +2043,9 @@ risk, especially where an AI model can trigger actions: we fixed the worst of
 those (agent self-approval, unauthenticated agent and MCP endpoints, fail-open
 configuration) and confirmed the fixes with automated tests and DAST.
 
-What remains is not a list of fixes. Of 64 findings, 63 are closed and one — the
+What remains is not a list of fixes. Of 68 findings, 67 are closed and one — the
 leaked key — needs an owner decision (revoke, then rewrite history), not code. Of
-73 threats, 66 are fixed, 5 partial and 1 open, and the partials are the ones code
+77 threats, 70 are fixed, 5 partial and 1 open, and the partials are the ones code
 cannot finish alone: an operator's DPA assertion (T-22), prompt injection, which
 cannot be shown impossible (T-07), a malware scanner deployed rather than written
 (T-40), a broker credential boundary rather than a route guard (T-72), and a
@@ -2062,17 +2148,21 @@ Actual output on 2026-12-14, at the state this report describes:
 
 ```text
 $ just sec
-open=1 closed=63 skipped=0
+open=1 closed=67 skipped=0
 open ids: VULN-01
-ok: 64 findings, scorecard = register = detail sections
-ok: 73 threats, **66 fixed**, **5 partial**, **1 open**, **1 not applicable**
-ok: STRIDE coverage S 16, T 19, R 5, I 18, D 16, E 19
+ok: 68 findings, scorecard = register = detail sections
+ok: 77 threats, **70 fixed**, **5 partial**, **1 open**, **1 not applicable**
+ok: STRIDE coverage S 16, T 21, R 7, I 20, D 18, E 19
 ok: register = risk matrix = report
 ok: every image reference is pinned to a digest
 ok: 25 template parameters are HTML-encoded before interpolation
 ok: /send requires a configured bearer token before it sends, in both stacks
+ok: a per-ticket gate serialises the deduplication check and the invoice creation
+ok: the invoice boundary refuses malformed money before Odoo sees it, and zero is distinct from negative
+ok: retryability is read from the exception's flag, not matched against the message
+ok: Passed!  - Failed:     0, Passed:    67, Total:    67 - OdooIntegration.Worker.Tests.dll
 ok: 7 alert rules parse and each is covered by a promtool unit test
-ok: no secret in 2 deliverable commits
+ok: no secret in 5 deliverable commits
 ok: 4 historical hit(s), all the two dead demo literals VULN-01 removes
 ok: canary planted in a throwaway repo is reported
 ```

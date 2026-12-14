@@ -1456,3 +1456,36 @@ already been asserting by accident.
 not started, so external reachability of `8087` is unproven; `email.send` over the
 broker still carries caller-chosen recipient/subject/body behind shared broker
 credentials — T-72 stays Partial for that.
+
+## 25. The money path: three amounts, six mutations (VULN-65 … VULN-68)
+
+Measured on the rebuilt `garamatic_demo_odoo_bridge`, 2026-12-14. Transcript:
+`odoo-money-path-live.txt`; mutation run: `mutation-odoo-money-path.log`.
+
+Three `event.ticket.resolved` events published to the running broker:
+
+```
+WS-ZERO-1    0      -> "resolved with billable amount 0; nothing to invoice"   (ack, no invoice)
+WS-PAID-1  150.00   -> "Created Odoo invoice 25 ... status: posted"
+WS-NEG-1   -75.00   -> "Refusing to invoice: unit price -75.0 is negative" ... DLQ
+```
+
+Before this change all three would have posted an invoice; the €0 case was what the
+demo's own seeder produced for every resolved ticket, so the ledger had been collecting
+zeros.
+
+The duplicate-invoice race cannot be triggered on demand against the live broker — it
+needs a redelivery while the first copy is in flight — so it was measured where it is
+decidable: three concurrent deliveries through `InvoiceStateMachine` against a fake Odoo
+that separates the `ref` lookup from the creation. Three invoices without the gate, one
+with it. That is M1 in the mutation log.
+
+**Two things my own work got wrong, both caught by the tests I had just written.** The
+first `NothingToInvoice` guard used `<= 0`, which filed a negative amount as "nothing to
+bill" — the confusion the change existed to remove. And the first negative-amount test
+asserted against a permissive fake, so it measured the fake; it now runs the real state
+machine over the real invoice service and asserts that no RPC happens.
+
+**Not shown.** No second replica, so the gate's cross-process limit is argued, not
+measured. The DLQ entry and invoice 25 are left in the demo data as evidence rather than
+re-seeded away.

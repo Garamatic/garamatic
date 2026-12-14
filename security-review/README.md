@@ -105,6 +105,8 @@ team where the existing practice is already right.
 | `trivy config` does not detect docker-compose files (measured: only Dockerfile targets appear in its JSON) | Compose-level properties — published management ports, default credentials, network tiers — are asserted by `proofs/scorecard.sh` (VULN-07, VULN-14) instead |
 | Odoo 17 core not audited | ERP-side exposure assessed via our integration code and published ports only |
 | `email.send` over the broker is not authenticated by content: recipient, subject and body cross the exchange with only shared broker credentials as the gate | Per-service broker accounts would make it a boundary; T-72 stays Partial |
+| `TicketGate` is per process: two replicas of `odoo-integration` would still race on one ticket | A unique constraint on the Odoo `ref` field, or a shared lease, is the real boundary (T-74 residual) |
+| `odoo-integration`'s suite now runs, but `just ci` still does not run any .NET test project except by explicit invocation | A CI step per service keeps a fake from drifting from its interface again (T-75) |
 | Real mail-client rendering of the now-escaped values was not observed (Mailhog only) | The encoding is asserted and the delivered MIME body was read; Outlook/Gmail behaviour is out of reach here |
 | 1 semgrep parse error in `ticket-masala` | Some C# files may be partially analysed |
 | ~~No `dotnet build`~~ — closed: the .NET 10 SDK was installed | The solution builds with 0 errors and 449 tests pass; `dotnet list package --vulnerable` reports one transitive advisory (AngleSharp 0.17.1) |
@@ -120,7 +122,10 @@ deterministic check.
 |---|---|---|
 | `proofs/test_vuln_02_06_auth.py` | In-process pytest proofs: `/agent/*` auth bypass (VULN-02) and fail-open config (VULN-06). No network, no LLM spend | 7 passed — the bypass reproduces |
 | `proofs/vuln_03_bundle_secret.sh` | Builds the portal with a **canary** and shows it inlined in `dist/assets/*.js` (VULN-03) | canary found in `index-DpKArOUO.js` |
-| `proofs/scorecard.sh` | One OPEN/CLOSED row per register entry, 1:1 with VULN ids | baseline `open=17`; now `open=1 closed=63` across 64 findings (VULN-01 owner-blocked) |
+| `proofs/scorecard.sh` | One OPEN/CLOSED row per register entry, 1:1 with VULN ids | baseline `open=17`; now `open=1 closed=67` across 68 findings (VULN-01 owner-blocked) |
+| `proofs/odoo-money-path-live.txt` | VULN-65/67 measured on the rebuilt worker: a €0 resolution acknowledges without an invoice, 150.00 posts invoice 25, −75.00 is refused and dead-lettered | three amounts, three outcomes |
+| `proofs/mutation-odoo-money-path.sh` | The money path's mutation run: gate, zero/negative split, boundary validation, ceiling, retry flag and the June breakage each reintroduced; suite and gate must both fail | six mutations, tree restored byte-identical |
+| `bin/check-odoo-money-path.py`, `bin/check-odoo-tests-build.sh` | Gates in `just sec`: the per-ticket gate is taken before the check, the boundary validates before any RPC, retryability reads a flag — and the invoice suite compiles and runs | clean; five mutations flip |
 | `proofs/mail-relay-closed.txt` | VULN-63/64 measured on the rebuilt container: anonymous `/send` accepted before, 401/401/200/400/400 after, plus the escaped body a real `ticket.created` produced | 5 cells + broker round trip |
 | `mailing-service/tests/MailingService.Tests` | The service's **first** test project (51 tests): token helper, address/subject validation, and every template parameter's escaping — each builder exercised once per parameter | 51 passed; `proofs/mutation-vuln-63-64.sh` flips every guard |
 | `bin/check-mail-send-auth.py`, `bin/check-mail-template-escaping.py` | Structural gates in `just sec`: the `/send` guard must sit before the send and both compose files must require the variable; every string parameter of every email builder must be encoded | both clean; four mutations flip |
