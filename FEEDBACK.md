@@ -1185,3 +1185,55 @@ was one curl away from a wrong conclusion.
 **For next time.** A test suite is a gate only if it (a) is built from the tree under test, and
 (b) speaks the current contract. Both were false here for months, and the suite's own failures were
 the reason nobody looked — the failures looked like the product's fault.
+
+## Wave: one experiment, one retracted explanation (2026-12-14)
+
+I set out to fix the one structural weakness left in the test infrastructure — a fixture whose
+authentication I had described twice as "the `IAuthenticationService` stub makes authorisation
+inert". I wrote the patch, and then wrote the experiment that would prove the patch mattered: make
+the stub answer `NoResult()` when the request carries no credential, and check that a credential-less
+client is refused.
+
+It was not refused. Still `200`. So the stub is **not** the mechanism, and the explanation I had
+repeated in the register, in the report and in two worksheets was a plausible guess that had never
+been tested. I reverted the patch rather than ship a change to a mechanism the measurement had just
+excluded, and retracted the explanation in all three places.
+
+That is the wave's only real output, and it is worth more than the patch would have been. The
+pattern had been forming for several waves: a story that fits the observations, repeated until it
+reads as established. This one took ten minutes to check and would otherwise have gone into a
+graded report as fact.
+
+What is established: the fixture sees a `200` where the real pipeline refuses, and the difference is
+inside the fixture. What is not: why. The next thing to look at is the `services.BuildServiceProvider()`
+call in the middle of `ConfigureTestServices` — which is a smell I had noticed and walked past
+twice.
+
+The lesson I want to keep: when a documented explanation names a mechanism, the cheapest possible
+experiment is "remove that mechanism and see if the symptom goes". I had run mutations against my
+own *checks* fourteen times in this review and never once against an *explanation*.
+
+## Correction to the entry above: the retraction was wrong (2026-12-14)
+
+The entry above records a retraction. The retraction was itself an unverified claim, and it was
+wrong.
+
+I replaced the stub's blanket `Success` with `NoResult()`, saw `200`, and concluded the stub was not
+the mechanism — from a single run, whose only evidence for its own validity was that it disagreed
+with me. Then I probed the same fixture four ways in one run instead: stub present or absent, crossed
+with the `Authorization: Test` header present or absent. Result — `200` exactly when the stub is
+there, `401` when it is not, and the header irrelevant in both cases, because no scheme named `Test`
+is registered on that host. The stub is the mechanism. The original explanation stands, the
+retraction is withdrawn, and I have said so in the register, the report and the worksheet rather than
+quietly deleting it.
+
+One real thing came out of it: that `Authorization: Test` line was decorative, and I had read it
+twice as the thing that authenticated the fixture. It is now removed, with the measurement in a
+comment where the next reader will find it.
+
+What I want to keep from this: I had spent the review mutation-testing *checks* — fourteen times —
+and never once noticed that a **retraction** is a claim with the same burden of proof as the claim it
+replaces. A negative result from one run is weaker evidence than a positive result from one run: the
+positive result has output you can inspect, and the negative one has only the absence you think you
+just observed. The right response to "my experiment says the documented explanation is wrong" is not
+to write a retraction; it is to run the experiment a second way first.

@@ -100,6 +100,25 @@ forever. Both branches now share `_gateway_status_for`.
 
 - **VULN-01** remains the only open finding: revoke the OpenAI key, then
   `just sec-rewrite-plan`.
-- The `IAuthenticationService`-mocking pattern is still worth a repo-wide look; it
-  made authorisation inert host-wide in the functional suite (VULN-33) and is the
-  same reason VULN-77 hid.
+- **Resolved, after the answer went round the wrong way once.** `WorkContainersApiFunctionalTests`
+  observes a `200` on `/api/v1/work-containers` where the real pipeline refuses. The recorded
+  explanation — the `IAuthenticationService` stub answers every scheme with an `Employee` principal
+  — is **correct**, and it was briefly retracted on bad evidence. Four-way probe of that fixture in
+  one run:
+
+  | stub | `Authorization: Test` | status |
+  |---|---|---|
+  | yes | yes | 200 |
+  | yes | no | 200 |
+  | no | yes | 401 |
+  | no | no | 401 |
+
+  So the stub is necessary and sufficient, and the header is decorative (no scheme named `Test` is
+  registered). The earlier single-variable run that reported `200` without the stub was not
+  reproducible and is withdrawn, not explained. The header line was removed from the fixture
+  (behaviour-neutral; 6/6 green) because it implied an authentication nothing performs.
+- Still unsmelled: the same fixture calls `services.BuildServiceProvider()` inside
+  `ConfigureTestServices` to create the schema. It works, so it was left alone, but it means the
+  `EnsureCreated` may run against a different container than the one serving requests.
+- VULN-77 hid for a different reason: the unit suite stubs the ticket client, so no HTTP hop
+  existed to be refused.

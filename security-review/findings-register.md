@@ -1363,6 +1363,42 @@ two facts are not a coincidence: the suite was written against the endpoint's ha
 path, so nothing in it ever asked what happens without a session. Mutation-tested: reverting the fix produces
 `200 / 404 / 500` and three failures.
 
+**Measured (2026-12-14): the stub is the mechanism, and a correction was itself corrected.** The
+paragraph above was inferred from the `/Employee` + Customer observation rather than measured, so it
+was tested — and the first test said the inference was wrong. That test was wrong too. The honest
+sequence, because it is the finding this row now carries:
+
+1. *Hypothesis.* The `IAuthenticationService` stub is what authenticates that host's requests.
+2. *First experiment.* Replace its blanket `Success` with `NoResult()` for credential-less requests,
+   expecting the refusal `WorkContainersApiAnonymousAccessTests` observes. Reported **`200`**. Written
+   up as a retraction: "the stub is not the mechanism; the difference is elsewhere in the fixture."
+   The register, the report, a worksheet and `FEEDBACK.md` were all amended, and the patch was
+   reverted rather than shipped.
+3. *Second experiment.* The retraction rested on one unreproducible run, so the same fixture was
+   probed four ways in a single test run instead — every combination of stub present/absent and the
+   `Authorization: Test` header present/absent:
+
+   | stub | `Authorization: Test` | `GET /api/v1/work-containers` |
+   |---|---|---|
+   | yes | yes | **200** |
+   | yes | no | **200** |
+   | no | yes | **401** |
+   | no | no | **401** |
+
+   The stub is necessary and sufficient; the header is decorative, because no scheme named `Test` is
+   registered on that host. The first experiment's `200` could not be reproduced and its cause was
+   never established — most likely a stale test binary, which is itself the reason to distrust a
+   single run. It is withdrawn as unreliable, not explained.
+4. *Consequence.* The original claim stands: the stub answers every scheme with an `Employee`
+   principal, so authorization is inert for that host and the suite could not have caught VULN-31.
+   The header line was **removed** from the fixture (behaviour-neutral, 6/6 still green) because it
+   implied an authentication that never happens, and the comment left in its place records the
+   measurement.
+
+The lesson is not "verify claims" — that was already the lesson. It is that a *retraction* is a claim
+too: it needs the same evidence standard as the thing it retracts, and a negative result from one run
+is weaker evidence than a positive result from one run, because it has no output to inspect.
+
 **Impact** Assurance, not runtime: an invitation for the next change to reintroduce the
 hole undetected. Recorded separately because the *fix* to VULN-31 is worth nothing if it
 cannot regress loudly.

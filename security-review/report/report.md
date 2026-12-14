@@ -20,15 +20,15 @@ date: "January 2027"
 | 4. Risk assessment | 24 |
 | 5. Secure coding | 29 |
 | 6. Security testing | 34 |
-| 7. Dependency management (SCA) | 55 |
-| 8. Secrets management | 57 |
-| 9. Logging and monitoring | 59 |
-| 10. What we did not apply, and why | 61 |
-| 11. Conclusion | 63 |
-| Team contributions | 64 |
-| References | 68 |
-| Appendix A — Reproducing the evidence | 69 |
-| Appendix B — Verification of the first-draft mitigation claims | 71 |
+| 7. Dependency management (SCA) | 56 |
+| 8. Secrets management | 58 |
+| 9. Logging and monitoring | 60 |
+| 10. What we did not apply, and why | 62 |
+| 11. Conclusion | 64 |
+| Team contributions | 65 |
+| References | 69 |
+| Appendix A — Reproducing the evidence | 70 |
+| Appendix B — Verification of the first-draft mitigation claims | 72 |
 
 </div>
 
@@ -882,11 +882,25 @@ Staging, the same failing request returns `{"error":"VALIDATION_ERROR",
 
 Finally **VULN-33**, which is about our own evidence: the functional suite covering
 this controller replaces `IAuthenticationService` with a stub that answers every
-scheme successfully, which makes authorisation inert in the whole test host. Proof:
-`/Employee`, protected by `[Authorize(Roles = "Employee,Admin")]` for months, returns
-`200` to a Customer principal through that harness. The suite therefore could not
-have caught VULN-31. The replacement test registers no mock, and reverting the fix
-turns it red (`200 / 404 / 500`).
+scheme with an `Employee` principal, which makes authorisation inert in the whole
+test host. Proof: `/Employee`, protected by `[Authorize(Roles = "Employee,Admin")]`
+for months, returns `200` to a Customer principal through that harness, while
+`WorkContainersApiAnonymousAccessTests` — which registers no stub — observes the
+refusal. The suite therefore could not have caught VULN-31. The replacement test
+registers no mock, and reverting the fix turns it red (`200 / 404 / 500`).
+
+That explanation was asserted twice before it was measured, and the measurement
+nearly went the wrong way. A first experiment replaced the stub's blanket `Success`
+with `NoResult()` and still saw `200`, which we wrote up as a retraction. The
+retraction was wrong: probing the same fixture four ways in one run — stub present
+or absent, crossed with the request's `Authorization: Test` header present or absent
+— gives `200` exactly when the stub is there and `401` when it is not, with the
+header making no difference at all. The first run was not reproducible and its cause
+was never established. Two things changed as a result: the fixture no longer sets
+that header, which implied an authentication no handler performs, and the retraction
+became its own documented finding — **a negative result from a single run is weaker
+evidence than a positive one, because there is no output to inspect**. The register
+carries the full sequence.
 
 Transcript: `security-review/proofs/RUNTIME-2026-12-13-anonymous-crud.md`.
 
