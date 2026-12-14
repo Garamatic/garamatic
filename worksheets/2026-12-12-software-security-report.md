@@ -150,4 +150,3 @@ that needs a token table and a migration.
 
 **Next:** VULN-01 only (revoke + `git filter-repo`, owner decision). Then
 `make up` + a scripted magic-link walkthrough, and `just sec-strict` as the gate.
-
