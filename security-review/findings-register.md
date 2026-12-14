@@ -2709,7 +2709,10 @@ whose body reads `Description: &lt;img src=x onerror=alert(1)&gt;`.
 **Also true, and worth stating:** this service had **no test project at all** before this
 change. That is why both defects survived ten waves of review: they live in a worker with
 no HTTP surface the scanners reached and no suite to fail. `MailingService.Tests` now
-exists (51 tests, three mutations proving each guard).
+exists — 51 tests, and six mutations in `proofs/mutation-vuln-63-64.sh` showing each
+guard can fail. One of those mutations found a defect in the tests themselves: they
+pushed the payload through only some parameters, so removing the encoding of `priority`
+left every test green. Each template is now exercised once per string parameter.
 
 **Residual** — recorded, not closed: `email.send` still carries recipient, subject and body
 across the broker with only the broker's shared credentials as the gate, so any publisher

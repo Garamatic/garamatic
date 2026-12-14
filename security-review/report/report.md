@@ -1685,8 +1685,12 @@ Both findings sat in a service that (a) the automated scans classified as clean,
 narrower than "read everything": a service with a single route and no suite is
 *a blind spot by construction*, because every technique used in this review
 depends on either a scanner-visible surface or a test that can go red.
-`mailing-service` now has a test project (51 tests) and two checkers in `just sec`,
-so the next wave inherits a way to fail rather than a paragraph of confidence.
+`mailing-service` now has a test project (51 tests), six mutations in
+`../proofs/mutation-vuln-63-64.sh`, and two checkers in `just sec`, so the next wave
+inherits a way to fail rather than a paragraph of confidence. The mutation run also
+found a defect in the tests it was validating: they pushed the payload through only
+some parameters, so deleting the encoding of `priority` left every test green. Each
+template is now exercised once per string parameter.
 
 # 7. Dependency management (SCA)
 
