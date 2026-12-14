@@ -1,29 +1,21 @@
-name: Checkout with submodules
+name: Submodules onto a real checkout
 description: >
-  Clone the meta-repository and its submodules on a runner. The submodules are
-  declared with SSH URLs (git@github.com:...), which a GitHub runner cannot
-  authenticate, so the URL is rewritten to HTTPS first. Every submodule
+  Rewrites the SSH submodule URLs to HTTPS and checks out the pinned commits.
+  Every job must run `actions/checkout@v4` before this action: a local action
+  cannot be a job's first step, because until checkout has run the repository is
+  not on disk and the runner cannot find this file. That is exactly how the
+  first published workflow failed — six jobs, nine seconds, "Can't find
+  'action.yml' ... Did you forget to run actions/checkout before running your
+  local action?"
+
+  The submodules are declared with SSH URLs (git@github.com:...), which a
+  runner cannot authenticate, so the URL is rewritten first. Every submodule
   repository is public, so no credential is needed — and none is used, which is
   also why this cannot reach a private submodule.
-
-inputs:
-  fetch-depth:
-    description: >
-      Commits to fetch. 1 is enough for building; the secret gate needs 0,
-      because it inspects history rather than the working tree.
-    required: false
-    default: "1"
 
 runs:
   using: composite
   steps:
-    - name: Check out the meta-repository
-      uses: actions/checkout@v4
-      with:
-        fetch-depth: ${{ inputs.fetch-depth }}
-        submodules: false
-        persist-credentials: false
-
     - name: Rewrite the submodule URLs from SSH to HTTPS
       shell: bash
       run: git config --global url."https://github.com/".insteadOf "git@github.com:"

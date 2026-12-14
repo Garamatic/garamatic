@@ -143,6 +143,29 @@ def check_run_paths(name: str, where: str, script: str) -> None:
                 fail(where, f"calls `{tool} {target}`, which is not a target in {source.name}")
 
 
+def check_checkout_order(name: str, job_name: str, steps: list[dict]) -> None:
+    """A local `./` action needs the repository to be on disk first.
+
+    This is not a style rule: the first published run of these workflows failed
+    in nine seconds across six jobs with "Can't find 'action.yml' ... Did you
+    forget to run actions/checkout before running your local action?". The
+    repository is not cloned until `actions/checkout` runs, so a local composite
+    action cannot be a job's first step — and nothing local could have noticed,
+    which is why the rule lives here.
+    """
+    checked_out = False
+    for step in steps:
+        uses = str(step.get("uses", ""))
+        if uses.startswith("actions/checkout@"):
+            checked_out = True
+            continue
+        if uses.startswith("./") and not checked_out:
+            fail(
+                f"{name}/{job_name}/{step.get('name', '<unnamed>')}",
+                f"uses the local action {uses!r} before any `actions/checkout`, which cannot work: the repository is not on disk yet",
+            )
+
+
 def check_workflow(path: Path) -> None:
     name = path.name
     doc = load(path)
@@ -160,6 +183,7 @@ def check_workflow(path: Path) -> None:
             continue
         if not job.get("runs-on"):
             fail(name, f"job {job_name!r} declares no runs-on")
+        check_checkout_order(name, job_name, steps_of(f"{name}/{job_name}", job))
         for step in steps_of(f"{name}/{job_name}", job):
             where = f"{name}/{job_name}/{step.get('name', '<unnamed>')}"
             has_run, has_uses = "run" in step, "uses" in step

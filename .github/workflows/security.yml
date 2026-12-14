@@ -40,11 +40,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: ./.github/actions/checkout-submodules
+      - uses: actions/checkout@v4
         with:
           # The secret gate scans history, so a shallow clone would make it
           # report a clean tree it never looked at.
-          fetch-depth: "0"
+          fetch-depth: 0
+          submodules: false
+          persist-credentials: false
+      - uses: ./.github/actions/checkout-submodules
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
@@ -104,6 +107,10 @@ jobs:
         # ignore red.
         language: [javascript-typescript, python, actions]
     steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+          persist-credentials: false
       - uses: ./.github/actions/checkout-submodules
       - uses: github/codeql-action/init@v3
         with:
