@@ -23,15 +23,18 @@ git clone --recursive git@github.com:Garamatic/garamatic.git
 # Or initialize submodules after clone
 git clone git@github.com:Garamatic/garamatic.git
 cd garamatic
-make setup
+make setup          # generates .env credentials, then initialises submodules
 
 # Start the entire stack
-cd garamatic
 make up
 
 # Run integration tests
 make test
 ```
+
+**Logging in:** every surface, account and password source is in
+[`demo/docs/ACCESS-FOR-REVIEW.md`](demo/docs/ACCESS-FOR-REVIEW.md). No password
+is committed — `make secrets` generates them into `.env`.
 
 ## Architecture
 
@@ -239,20 +242,27 @@ git push origin v1.3.0
 
 ## Environment Variables
 
-Copy `.env.example` → `.env` and configure:
+`make secrets` writes `.env` (gitignored) with a random value for every variable
+the stack requires. There are no defaults and no fallbacks: each compose
+reference is `${VAR:?VAR must be set}`, so a missing value stops the stack
+instead of starting it with a known password (finding VULN-07).
 
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `SENDGRID_API_KEY` | No | SendGrid API key (mailing service) |
-| `SENDGRID_FROM_EMAIL` | No | Default sender email |
-| `GATEKEEPER_API_KEY` | No | Ingestion API key |
-| `AGENTIC_API_KEY` | No | Agentic service API key |
-| `GRAFANA_ADMIN_PASSWORD` | No | Grafana admin password (default: admin) |
-| `OPENAI_API_KEY` | No | OpenAI API key (optional, uses Ollama by default) |
-| `OLLAMA_BASE_URL` | No | Ollama API URL (default: http://ollama:11434/v1) |
-| `BACKUP_DIR` | No | Backup directory (default: ./backups) |
-| `CLOUDFLARE_TUNNEL_ID` | No | Cloudflare Tunnel ID (see Tunnel section) |
-| `CLOUDFLARE_DOMAIN` | No | Base domain for tunnel subdomains |
+| Variable | Set by | Description |
+|----------|--------|-------------|
+| `GATEKEEPER_API_KEY` | `make secrets` | ingestion API key; also injected by the portal's nginx |
+| `AGENTIC_API_KEY` | `make secrets` | identifies the agentic service to ticket-masala; the service fails closed without it |
+| `AGENTIC_DELEGATION_KEY` | `make secrets` | signs the token that says *which staff member* an agent tool call is made for |
+| `PORTAL_SECRET` / `PORTAL_SESSION_KEY` | `make secrets` | portal gate header and the signing key for login tokens and the session cookie |
+| `ODOO_ADMIN_PASSWORD` / `ODOO_MASTER_PASSWORD` | `make secrets` | Odoo admin login and the (non-default) database master password |
+| `POSTGRES_PASSWORD`, `RABBITMQ_*_PASSWORD` | `make secrets` | database and one broker account per service |
+| `GRAFANA_ADMIN_PASSWORD`, `METRICS_TOKEN`, `MAILING_SEND_TOKEN` | `make secrets` | dashboards, the scrape gate, and the mailing send endpoint |
+| `MASALA_SEEDED_ADMIN_PASSWORD` … | `make secrets` | the three seeded demo identities |
+| `SENDGRID_API_KEY` | you | optional; without it mail is captured by Mailhog instead of sent |
+| `BACKUP_DIR` | you | backup directory (default: `./backups`) |
+| `CLOUDFLARE_TUNNEL_ID`, `CLOUDFLARE_DOMAIN` | you | only for the tunnel profile (see below) |
+
+**Every login and where its password comes from:**
+[`demo/docs/ACCESS-FOR-REVIEW.md`](demo/docs/ACCESS-FOR-REVIEW.md).
 
 ## Monitoring & Health
 
@@ -388,22 +398,33 @@ docker compose -f integration-tests/docker/docker-compose.test.yml logs
 
 ## CI/CD
 
-We use **3 separate pipelines** for different branches, following the DevOps best practice of separating dev, test, and production environments:
+We use **two workflows** and vary the jobs by branch, so `dev` gets fast feedback
+while `main` is only green after the whole stack has been assembled and built:
 
-| Pipeline | Branch | Jobs | Purpose |
-|----------|--------|------|---------|
-| **ci-dev.yml** | `dev` | Lint, Secret Scan | Fast feedback on feature branches |
-| **ci-test.yml** | `test`/`acc` | Lint, Integration Tests, Smoke Tests, Contract Compliance | Full validation before production |
-| **ci-prod.yml** | `main` | Lint, Integration Tests, Artifacts | Production gate with test results |
+| Workflow | Branches | Jobs | Purpose |
+|----------|----------|------|---------|
+| **ci.yml** | all | Lint, .NET suites, agentic-service suite, frontend suites | Fast feedback on every push and PR |
+| | `test`/`acc` | + Integration suite (the stack assembled and driven) | Full validation before production |
+| | `main` | + Build every image from a fresh clone | Proves the stack is deployable, without deploying |
 
-### GitHub Actions
+| **security.yml** | all | Scorecard, register/threat-model/workflow consistency, secret scan, pin check | A regression turns the branch red |
+| | weekly | + CodeQL (JavaScript/TypeScript, Python, Actions) | New advisories against unchanged code |
 
-All pipelines run automatically on push/PR. Test results and logs are uploaded as artifacts.
+Deployment is not in either pipeline. It stays a manual `git push` to the home
+servers described above, so nothing ships because a merge happened.
 
 ```bash
-# View pipeline status
+just ci        # the same gates locally: lint, unit suites, integration, security
+just ci-fast   # everything except the Docker integration suite
 gh workflow list
 ```
+
+> **Previously documented:** three files named `ci-dev.yml`, `ci-test.yml` and
+> `ci-prod.yml`. None of them ever existed — the table described an intention,
+> not the repository — and `just ci`, which was supposed to be the local
+> equivalent, ended both of its recipes in `|| echo` and therefore exited 0 no
+> matter what. `bin/check-workflows.py` now runs inside `just sec` so a workflow
+> that names a missing script or a renamed target cannot merge quietly.
 
 ## License
 

@@ -10,7 +10,9 @@ and deployment.
   portal, agentic-service, mailing-service, odoo-integration, ticket-masala,
   monitoring, integration-contracts, integration-tests
 - Orchestration: `make setup`, `make up`, `make test`
-- CI: GitHub Actions on `dev` (lint), `test`/`acc` (full tests), `main` (deploy)
+- CI: `.github/workflows/` — `ci.yml` and `security.yml`; jobs differ by branch
+  (`dev` fast, `test`/`acc` + integration, `main` + image build). Nothing deploys
+  from a pipeline: deployment stays `git push` to the home servers, below.
 
 ## Commands
 - Start everything: `make up`
@@ -42,13 +44,26 @@ For unsupervised work, follow the night-shift loop at
 **Backlog source:** `TODOS.md`. Find the first unchecked `- [ ]` item,
 implement it, mark it `- [x]`, write a worksheet, and commit.
 
-## CI (local only)
+## CI
 
-CI runs **locally** via `just ci` — no GitHub Actions.
+Two entry points, and they run the same commands on purpose:
 
 ```bash
-just ci    # lint → integration tests
+just ci        # lint + every unit suite + integration suite + security gates
+just ci-fast   # the same minus Docker (lint + unit suites)
 ```
+
+`just ci` used to be `lint test` with `|| echo ...` on both halves, so it printed
+a message and exited 0 whatever happened — it could never fail. It now runs
+`bin/unit-tests.sh`, which exits non-zero if any suite fails or its toolchain is
+missing.
+
+The GitHub pipelines in `.github/workflows/` call the same scripts:
+`ci.yml` (lint, .NET, Python, Node, integration, image build) and
+`security.yml` (the scorecard and consistency gates, plus CodeQL on a weekly
+schedule). `bin/check-workflows.py` validates them and runs inside `just sec`,
+because Actions cannot be executed locally.
+
 Pre-commit hooks also gate each commit (see `.pre-commit-config.yaml`).
 
 ## Session worksheets & handoff

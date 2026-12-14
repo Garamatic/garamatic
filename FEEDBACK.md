@@ -1264,3 +1264,39 @@ rather than quietly dropping the claim.
 What I want to keep: a test that asserts the *effect* of setup will find setup that does
 nothing, and setup that does nothing is invisible to every test that only asserts a status
 code. The guard is four lines. The defect it found had survived since the fixture was written.
+
+## 2026-12-14 — the pipeline, and a check that could not fail
+
+The DevOps criterion is 15 points for "multiple pipelines on different branches".
+The repository had zero workflows, one branch, and a `just ci` whose two halves
+both ended in `|| echo …` so it exited 0 no matter what. Three separate claims of
+CI, none of which had ever run. Writing the workflows was the easy part;
+`bin/check-workflows.py` exists because Actions cannot be executed locally, so
+nothing here would notice a workflow naming a renamed target or a missing script
+— the same "green for a reason unrelated to the claim" defect the review keeps
+finding elsewhere.
+
+Then I shipped that defect myself, one commit later. The first security job ran
+`just sec` and expected a non-zero exit while findings are open. `just sec` does
+not do that — the scorecard's report mode exits 0 by design, so the job would
+have been green whatever the findings said. It now asks `just sec-strict`
+separately and parses the open-id list, and I tested the step's shell against a
+stubbed `just` with two different id lists to watch both branches.
+
+Two smaller things were the same shape. `pre-commit` had never been installed,
+so `just lint` had always taken its skip branch — the hook that was supposed to
+guard every commit had never guarded one, and the first real run rewrote raw ZAP
+output as a side effect. Evidence is now excluded from byte-level hooks and
+restored from git, and I mutation-tested the exclusion in both directions.
+
+And writing the access sheet caught me inventing a number: I asserted "page
+loads, 300 per minute" and the real budgets are 5 sign-in attempts per 15 min,
+100 page loads per 15 min, and a global token bucket of 50 refilling 10 every 10
+seconds. A document written from memory instead of from the code is the same
+failure as a check written from memory instead of from the property — and this
+one would have been handed to a grader.
+
+The blocker outranks all of it: six of seven pinned submodule commits are not on
+their remotes, so the published repository cannot be cloned and every new job
+would fail at its first step. The pipelines are correct and cannot run yet. That
+needs a push, and pushing is not mine to decide.

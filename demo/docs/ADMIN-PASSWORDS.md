@@ -1,5 +1,10 @@
 # Admin credentials — Garamatic Demo Stack
 
+> **Reviewing this project?** Start with
+> [`ACCESS-FOR-REVIEW.md`](ACCESS-FOR-REVIEW.md) — the same information as a
+> per-system sheet, with the seeded account names and the two commands that get
+> you into every surface.
+
 > **This file used to list every password in the stack.** It was committed to git
 > and shipped with the images, which is a textbook default-credential exposure:
 > the same root cause as the compromised-vendor handling opening in the
