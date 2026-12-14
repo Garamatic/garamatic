@@ -1,11 +1,25 @@
-# Local CI — no GitHub Actions required
-ci: lint test
+# The gates the pipeline runs (.github/workflows/). Local and CI call the same
+# recipes and the same script, so they cannot drift into two different gates.
+#
+# `ci` used to be `lint test` where both halves ended in `|| echo ...`: the
+# target printed "pre-commit not installed — skipping" and exited 0 no matter
+# what, so it could never fail. Anything wired to it would have been decorative.
+ci: lint unit test sec
+
+# Everything except the Docker-based integration suite — what a laptop without
+# a daemon can still run, and what the dev branch pipeline runs on every push.
+ci-fast: lint unit
 
 lint:
-    pre-commit run --all-files 2>/dev/null || echo "pre-commit not installed — skipping"
+    pre-commit run --all-files
+
+# Every service's fast suite, one script (bin/unit-tests.sh) so a pipeline job
+# and a local run execute the same commands.
+unit:
+    bash bin/unit-tests.sh
 
 test:
-    make test 2>/dev/null || echo "integration tests require docker — run 'make up' first"
+    make test
 
 # Proves a fresh clone can generate the credentials compose requires
 # (VULN-30: `make secrets` broke twice without any other check noticing).
@@ -23,6 +37,7 @@ sec:
     ./security-review/proofs/scorecard.sh
     python3 bin/check-findings-register.py
     python3 bin/check-threat-model.py
+    python3 bin/check-workflows.py
     python3 bin/pin-images.py --check
     python3 bin/check-mail-template-escaping.py
     python3 bin/check-mail-send-auth.py

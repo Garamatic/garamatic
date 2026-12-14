@@ -17,12 +17,18 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:
+      # Scanner output and generated artefacts are evidence: they record what a
+      # tool produced. Rewriting their whitespace changes the record, so they are
+      # excluded rather than tidied.
       - id: trailing-whitespace
+        exclude: &generated ^(security-review/(dast/results|sca|report/.*\.(png|svg|pdf))|portal/public/favicon\.svg)
       - id: end-of-file-fixer
+        exclude: *generated
       - id: check-yaml
       - id: check-json
-        exclude: ^portal/tsconfig\.(app|node)\.json$
+        exclude: ^(portal/tsconfig\.(app|node)\.json|security-review/(dast/results|sca)/.*\.json)$
       - id: check-added-large-files
+        exclude: *generated
       - id: check-merge-conflict
 
   # ─── Submodule tests ─────────────────────────────────────────────────────

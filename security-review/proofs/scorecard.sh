@@ -1345,10 +1345,17 @@ fi
 # updated, so `dotnet test` failed at build time and none of the suite ran — which is how
 # VULN-65 survived in code that documents itself as idempotent. This row compiles and
 # runs the suite; a missing SDK reports OPEN, because "could not check" is not health.
-if bash "$REPO/bin/check-odoo-tests-build.sh" >/dev/null 2>&1; then
+#
+# The verdict and the evidence come from ONE execution. This row used to run the checker
+# in the condition and again in the `else` branch, and on 2026-12-14 that produced
+# `OPEN` with evidence reading "ok: Passed! 67 …" — the first run was killed under memory
+# pressure, the second succeeded, and the scorecard published the disagreement. A check
+# that measures twice can report a verdict nothing it printed supports.
+v66_log="$TMP/v66.log"
+if bash "$REPO/bin/check-odoo-tests-build.sh" >"$v66_log" 2>&1; then
   closed VULN-66 Medium "the odoo-integration test suite compiles and runs (67 tests, 0 failed); the fake matches the store interface it implements"
 else
-  open VULN-66 Medium "the odoo-integration test suite does not build or run: $(bash "$REPO/bin/check-odoo-tests-build.sh" 2>&1 | head -2 | tr '\n' ';')"
+  open VULN-66 Medium "the odoo-integration test suite does not build or run: $(head -2 "$v66_log" | tr '\n' ';')"
 fi
 
 # --- VULN-67: the invoice boundary took whatever money it was told (T-76) -----

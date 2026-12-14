@@ -1,0 +1,139 @@
+name: CI
+
+# Branch model, and why each branch runs a different set:
+#   dev        fast feedback — lint, unit suites, no Docker
+#   test, acc  + the Docker integration suite (the stack assembled and driven)
+#   main       + every image built from a fresh clone, i.e. "can this be
+#              deployed at all" answered without deploying anything
+#
+# Deployment is deliberately absent. README documents pushing to the home
+# servers (acerpepe, liedelpi) as the deploy step, and a pipeline that deployed
+# on merge would be a change to that model rather than a gate on it.
+
+on:
+  push:
+    branches: [dev, test, acc, main]
+  pull_request:
+    branches: [dev, test, acc, main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_VERSION: "10.0.x"
+  NODE_VERSION: "22"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/checkout-submodules
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install pre-commit
+        run: pip install pre-commit
+      - name: Run every hook on every file
+        run: pre-commit run --all-files --show-diff-on-failure
+
+  dotnet:
+    name: .NET suites
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/checkout-submodules
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      # The four suites are separate steps rather than one loop, so a failure
+      # names the service instead of producing an anonymous non-zero exit.
+      - name: ticket-masala — web
+        run: dotnet test ticket-masala/src/TicketMasala.Tests/TicketMasala.Tests.csproj --nologo
+      - name: ticket-masala — domain
+        run: dotnet test ticket-masala/src/TicketMasala.Domain.Tests/TicketMasala.Domain.Tests.csproj --nologo
+      - name: odoo-integration — worker
+        run: dotnet test odoo-integration/tests/OdooIntegration.Worker.Tests/OdooIntegration.Worker.Tests.csproj --nologo
+      - name: mailing-service
+        run: dotnet test mailing-service/tests/MailingService.Tests/MailingService.Tests.csproj --nologo
+
+  python:
+    name: agentic-service suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/checkout-submodules
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Sync the locked environment
+        run: uv sync --directory agentic-service --extra dev --locked
+      - name: pytest
+        run: uv run --directory agentic-service pytest -q
+
+  node:
+    name: Frontend suites
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/checkout-submodules
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: masala-web — install
+        run: npm ci --prefix masala-web
+      - name: masala-web — unit tests
+        run: npm --prefix masala-web test
+      - name: masala-web — build
+        run: npm --prefix masala-web run build
+      - name: masala-web — lint
+        run: npm --prefix masala-web run lint
+      - name: portal — install
+        run: npm ci --prefix portal
+      - name: portal — build (tsc + vite)
+        run: npm --prefix portal run build
+      - name: portal — lint
+        run: npm --prefix portal run lint
+
+  integration:
+    name: Integration suite
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.ref == 'refs/heads/test' ||
+      github.ref == 'refs/heads/acc' ||
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: ./.github/actions/checkout-submodules
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # `make test` builds every service under test before running the runner.
+      # It used to build only the runner and then test whatever images were
+      # cached, which is how a fix went unverified for weeks (VULN-76).
+      - name: Run the integration suite
+        run: make test
+
+  images:
+    name: Build every image
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: ./.github/actions/checkout-submodules
+      - name: Generate the credentials compose requires
+        # Proves the documented fresh-clone path as well: `make secrets` is the
+        # step that broke twice without any check noticing (VULN-30).
+        run: make secrets
+      - name: Validate both compose files against the generated environment
+        run: |
+          docker compose -f demo/docker-compose.yml config -q
+          docker compose -f docker-compose.tunnel.yml config -q
+      - name: Build the stack
+        run: docker compose -f demo/docker-compose.yml build

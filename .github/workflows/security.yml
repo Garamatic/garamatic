@@ -1,0 +1,113 @@
+name: Security
+
+# Separate from ci.yml because it answers a different question: ci.yml asks
+# whether the code works, this asks whether the review's claims still hold.
+#
+# Two different gates, deliberately asked separately:
+#   `just sec`         the consistency checkers and the evidence gates. Exits
+#                      non-zero the moment the register, the matrix or the
+#                      report disagree, or any checker fails.
+#   `just sec-strict`  the scorecard. Its report mode always exits 0 — that is
+#                      what makes it readable — so wiring only `just sec` into
+#                      a pipeline would produce a security gate that is green
+#                      whatever the findings say, which is the defect this
+#                      review keeps finding in other people's pipelines.
+#
+# VULN-01 is open by owner decision, so strict mode is expected to fail on
+# exactly that id and nothing else.
+
+on:
+  push:
+    branches: [dev, test, acc, main]
+  pull_request:
+    branches: [dev, test, acc, main]
+  schedule:
+    # New advisories are published against code that has not changed, so a
+    # branch-triggered pipeline alone would never notice them.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    name: Scorecard and consistency gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: ./.github/actions/checkout-submodules
+        with:
+          # The secret gate scans history, so a shallow clone would make it
+          # report a clean tree it never looked at.
+          fetch-depth: "0"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install gitleaks
+        # Pinned, because an unpinned scanner is the supply-chain problem this
+        # review spends a chapter on.
+        env:
+          GITLEAKS_VERSION: "8.30.1"
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | sudo tar -xz -C /usr/local/bin gitleaks
+          gitleaks version
+      - name: Install just
+        uses: taiki-e/install-action@just
+      - name: Run the evidence and consistency gates
+        # `just sec` covers the checkers, the secret scan and the pin check.
+        # It does not include the strict scorecard, because its report mode is
+        # designed to exit 0 whether or not findings are open.
+        run: just sec
+
+      - name: Enforce the scorecard, allowing only the recorded open finding
+        # `just sec-strict` exits 1 while anything is open. VULN-01 is open by
+        # owner decision (the leaked key needs revoking, then the history
+        # rewritten), so a permanent red would train people to ignore it —
+        # and that is the failure mode this review keeps finding elsewhere.
+        # Any *other* open id fails the job.
+        run: |
+          set -o pipefail
+          if just sec-strict 2>&1 | tee /tmp/strict.log; then
+            echo "::notice::No findings are open."
+            exit 0
+          fi
+          if grep -qx 'open ids: VULN-01' /tmp/strict.log; then
+            echo "::warning::VULN-01 remains open by owner decision: the leaked OpenAI key must be revoked, then the history rewritten."
+            exit 0
+          fi
+          echo "::error::A finding other than VULN-01 is open, or the scorecard failed to run."
+          exit 1
+
+  codeql:
+    name: CodeQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # C# is absent on purpose: CodeQL needs a build for it, and these
+        # projects publish per-architecture, so `autobuild` is unreliable. The
+        # .NET surface is covered by the suites in ci.yml and by the scorecard;
+        # adding a job that fails for its own reasons would train people to
+        # ignore red.
+        language: [javascript-typescript, python, actions]
+    steps:
+      - uses: ./.github/actions/checkout-submodules
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: /language:${{ matrix.language }}

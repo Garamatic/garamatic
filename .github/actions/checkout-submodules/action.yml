@@ -1,0 +1,44 @@
+name: Checkout with submodules
+description: >
+  Clone the meta-repository and its submodules on a runner. The submodules are
+  declared with SSH URLs (git@github.com:...), which a GitHub runner cannot
+  authenticate, so the URL is rewritten to HTTPS first. Every submodule
+  repository is public, so no credential is needed — and none is used, which is
+  also why this cannot reach a private submodule.
+
+inputs:
+  fetch-depth:
+    description: >
+      Commits to fetch. 1 is enough for building; the secret gate needs 0,
+      because it inspects history rather than the working tree.
+    required: false
+    default: "1"
+
+runs:
+  using: composite
+  steps:
+    - name: Check out the meta-repository
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: ${{ inputs.fetch-depth }}
+        submodules: false
+        persist-credentials: false
+
+    - name: Rewrite the submodule URLs from SSH to HTTPS
+      shell: bash
+      run: git config --global url."https://github.com/".insteadOf "git@github.com:"
+
+    - name: Check out the pinned submodule commits
+      shell: bash
+      run: |
+        set -o pipefail
+        if git submodule update --init --recursive 2>&1 | tee /tmp/submodules.log; then
+          exit 0
+        fi
+        # The failure this catches is not a flake: a submodule pointer names a
+        # commit that exists only in a local clone, so nothing that clones this
+        # repository — a runner, a lecturer, a teammate — can build it.
+        if grep -q "not our ref" /tmp/submodules.log; then
+          echo "::error::A pinned submodule commit is not on its remote. The meta-repository is committed but its submodules are not pushed, so this checkout cannot be reproduced from the published repository."
+        fi
+        exit 1
