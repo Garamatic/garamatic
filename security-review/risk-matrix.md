@@ -19,7 +19,7 @@ Medium / High / Critical. Bands: **1-3 Low**, **4-6 Medium**, **8-9 High**,
 Three ratings per threat: **inherent** (no controls), **current** (the
 controls verified in the code today), **target** (after the recommendations).
 
-Current distribution: Low 41, Medium 25, High 2.
+Current distribution: Low 42, Medium 24, High 2.
 
 | ID | STRIDE | Threat | Finding | Status | Inherent | Current | Target |
 |---|---|---|---|---|---|---|---|
@@ -28,7 +28,6 @@ Current distribution: Low 41, Medium 25, High 2.
 | T-05 | S,R | Forged email From: creates a ticket as someone else | new | Open | 3x2=6 | 3x2=6 Medium | 2x2=4 |
 | T-06 | S | Approver identity from client-supplied header | DAST D-15 | Open | 2x3=6 | 2x3=6 Medium | 1x3=3 |
 | T-07 | T | Prompt injection into AI output rendered as HTML | AI-01, AI-05 | Partial | 3x3=9 | 2x3=6 Medium | 2x2=4 |
-| T-09 | T | Client-chosen threads replayed into later prompts | AI-04 | Partial | 3x3=9 | 2x3=6 Medium | 1x3=3 |
 | T-14 | R | No structured record of successful agent tool calls | AI-09 | Partial | 2x3=6 | 2x3=6 Medium | 1x3=3 |
 | T-22 | I | Ticket data sent to a third-party LLM provider | new | Open | 2x3=6 | 2x3=6 Medium | 1x3=3 |
 | T-38 | I,T | Stored XSS in ticket prose and AI output | AI-01, claim check T9 | Partial | 3x3=9 | 2x3=6 Medium | 1x3=3 |
@@ -52,6 +51,7 @@ Current distribution: Low 41, Medium 25, High 2.
 | T-54 | S,E | Anonymous full CRUD on /api/v1/work-containers | VULN-31 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
 | T-01 | S | Citizen identity is any typed email | VULN-04 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
 | T-02 | S | Static gatekeeper key in public nginx image | VULN-05 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
+| T-09 | T | Client-chosen threads replayed into later prompts | AI-04 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-17 | I | Portal secret compiled into the browser bundle | VULN-03 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
 | T-18 | I | Cross-tenant read via agent tools and the AI roadmap | AI-03, VULN-46, VULN-50 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-34 | T | CSRF: no global anti-forgery filter | claim check T5, VULN-49 | Fixed | 2x3=6 | 1x3=3 Low | 1x3=3 |

@@ -20,15 +20,15 @@ date: "January 2027"
 | 4. Risk assessment | 19 |
 | 5. Secure coding | 23 |
 | 6. Security testing | 28 |
-| 7. Dependency management (SCA) | 40 |
-| 8. Secrets management | 42 |
-| 9. Logging and monitoring | 44 |
-| 10. What we did not apply, and why | 45 |
-| 11. Conclusion | 47 |
-| Team contributions | 48 |
-| References | 49 |
-| Appendix A — Reproducing the evidence | 50 |
-| Appendix B — Verification of the first-draft mitigation claims | 51 |
+| 7. Dependency management (SCA) | 41 |
+| 8. Secrets management | 43 |
+| 9. Logging and monitoring | 45 |
+| 10. What we did not apply, and why | 46 |
+| 11. Conclusion | 48 |
+| Team contributions | 49 |
+| References | 50 |
+| Appendix A — Reproducing the evidence | 51 |
+| Appendix B — Verification of the first-draft mitigation claims | 52 |
 
 </div>
 
@@ -44,7 +44,7 @@ the rest with a concrete recommendation.
 
 | Practice | What we did | Main result |
 |---|---|---|
-| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 69 threats (14 core, 55 integration): 56 fixed, 8 partial, 4 open, 1 N/A |
+| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 69 threats (14 core, 55 integration): 57 fixed, 7 partial, 4 open, 1 N/A |
 | Risk management | Likelihood × impact (1–4 each), four bands | Inherent, current and target rating per threat |
 | Secure coding | 8 fixes implemented and tested in `agentic-service`; claims in our own draft checked against code | AI agent can no longer approve its own payments; auth fails closed |
 | SAST / DAST | semgrep, ruff, ShellCheck; OWASP ZAP 2.17.1 + 15 targeted HTTP checks; nuclei 3.11.1 over the live stack | DAST confirmed the fixes at runtime and found 6 new issues; nuclei found the Odoo database-manager takeover (T-51) |
@@ -175,9 +175,9 @@ waves and the build-input analysis) and 14 from the core application (T-30 – T
 
 | Status | Count | Meaning |
 |---|---|---|
-| Fixed | 52 | Control verified in the code, or the vulnerability no longer exists |
-| Partial | 8 | Some control in place; the threat is reachable through what is missing |
-| Open | 6 | No control, or the control does not do what it appears to do |
+| Fixed | 57 | Control verified in the code, or the vulnerability no longer exists |
+| Partial | 7 | Some control in place; the threat is reachable through what is missing |
+| Open | 4 | No control, or the control does not do what it appears to do |
 | N/A | 1 | The threat does not apply to this system (T-43, SQLite) |
 
 These are the counts at the end of this review. The statuses moved as fixes
@@ -264,7 +264,7 @@ scanning it with ZAP, and trying to log in.
 | T-06 | S | P4 `/approvals/{id}/approve` | Approver identity comes from a client-supplied `X-Approver-Id` header | DAST D-15 | Open |
 | T-07 | T | F8 → F9 → F10 | Prompt injection steers the AI summary; output rendered through `marked` into `innerHTML` | AI-01, AI-05 | **Partial** — output sanitised (DOMPurify allowlist) and captured text framed as data; steering remains |
 | T-08 | T, E | P4 tools | Agent could approve its own payments and reuse a grant for any amount | AI-02 | **Fixed** |
-| T-09 | T | P4, D2 | Client-chosen threads are replayed into later prompts | AI-04 | **Partial** |
+| T-09 | T | P4, D2 | Client-chosen threads are replayed into later prompts | AI-04 | **Fixed** |
 | T-10 | T | P3 triage | Keywords in ticket prose raise priority and trigger auto-dispatch | AI-08, VULN-43 | **Fixed** — prose-derived priority capped at Medium; dispatch driven by enrichment type |
 | T-11 | S, T, E | D3, all AMQP flows | RabbitMQ `guest:guest` on a published port: forged invoice or email events | VULN-07, VULN-14 | **Fixed** |
 | T-12 | T | P3 | `domainId` concatenated into a file path | VULN-12 | **Fixed** |
@@ -1014,14 +1014,13 @@ through `SetPriorityScore`, and the controller files portal submissions at a nam
 constant. Auto-dispatch turned out to be triggered by the enrichment type rather
 than by the score, which is why AI-08 drops to Low.
 
-**What is still open.** AI-04 (Medium): threads have no owner, so `thread_id` is
-caller-supplied and one staff member can resume another's conversation. It is no
-longer blocked on AI-03 — the subject now exists — but binding threads to it is a
-separate change. AI-07 is closed by §6.10, which is a story in itself: the budget
-could not be added until the rate limiter was wired somewhere it could see an
-endpoint. AI-03, the last Critical, is closed by §6.11.
+**What is still open.** Nothing in this chapter. AI-07 is closed by §6.10, which is
+a story in itself: the budget could not be added until the rate limiter was wired
+somewhere it could see an endpoint. AI-03, the last Critical, is closed by §6.11,
+and AI-04 — the last Medium — by §6.13, once AI-03 had given a conversation a
+subject to belong to.
 
-**Evidence.** `../proofs/ai_scorecard.sh` reports 7 closed / 2 open / 0 skipped, and
+**Evidence.** `../proofs/ai_scorecard.sh` reports 9 closed / 0 open / 0 skipped, and
 every new row was mutation-tested: reinstating the `<iframe srcdoc>` sink, the
 denylist, the uncapped priority write, the unbound view-model field, the published
 MCP port and the dropped approver column each flip their row to OPEN
@@ -1165,6 +1164,58 @@ form is not and cannot spend it. The rule is a pure function
 (`LoginRateLimitPolicy`) so it can be asserted without a running app, and the live
 check is two consecutive runs of the delegation proof — twelve page loads and two
 logins — both passing, where before the second was refused.
+
+## 6.13 Whose conversation is this?
+
+AI-04 was the last open finding in the AI chapter, and it had been blocked on
+AI-03 for a reason that turned out to be the whole design: a conversation cannot
+belong to somebody until the system knows who is talking.
+
+The chat page names its own thread — `web-` plus eight random characters in
+`localStorage`. So did every other staff session, and nothing stopped two people
+choosing the same one. `GET /agent/threads` then listed every thread on the
+instance, and `GET|DELETE /agent/threads/{id}` addressed one by that name. Under
+one shared key, two collisions were enough to read a colleague's conversation and
+to keep writing into it, so that the next message they sent carried the injected
+turn as history.
+
+**The fix is one idea in three places.** A thread key is now
+`subject:client_id`, and the subject comes from the issuer: `GET
+/api/v1/agent/identity` answers "who is this delegation token for?" for a staff
+token only — the shared key is a `Service` principal and gets `403`, so it can
+never be exchanged for an identity. The agentic service resolves that once per
+request and refuses a caller without one:
+
+Measured through the staff proxy against the rebuilt containers, with two seeded
+staff accounts (`security-review/proofs/agent_delegation_e2e.sh`, section 4):
+
+```text
+the owner sees their own thread in the list                yes
+another staff member cannot read the thread                404
+another staff member cannot delete the thread              404
+another staff member's list excludes it                    yes
+the owner can still read it afterwards                     200
+```
+
+The same scoped key namespaces the LangGraph checkpoint, the agent cache and the
+metadata row, so two subjects cannot share state even when they pick the same
+name. A client id containing `:` is refused outright, so nobody can forge a scope
+prefix, and the store keeps `owner` immutable on conflict: writing to an existing
+key cannot claim it.
+
+**Two defects the work found.** `get_messages` raised
+`sqlite3.OperationalError: no such table: checkpoints` whenever a thread had
+metadata but no checkpoint yet — a real state (the stream aborted) that the detail
+view answered with a 500. And the first version of the scorecard row counted
+`_current_subject(rid)` occurrences, which stayed at 5 when one endpoint was
+mutated to skip it, because `grep -A 30` read the *next* function's call. The row
+now slices each endpoint body and stops at the next route decorator; three
+mutations — owner filter removed, one endpoint skipping the subject, unscoped
+thread key — each flip it to OPEN.
+
+**Residual.** Whoever holds both the shared key and the delegation signing key can
+mint a token for any subject. That is the trust anchor by definition; the point is
+that a caller cannot supply it.
 
 # 7. Dependency management (SCA)
 
@@ -1515,8 +1566,7 @@ open=1 closed=49 skipped=0
 open ids: VULN-01
 
 $ just ai-sec
-open=1 closed=8 skipped=0
-open ids: AI-04
+open=0 closed=9 skipped=0
 
 $ just sec-proofs
 12 passed

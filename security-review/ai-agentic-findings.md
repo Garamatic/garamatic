@@ -23,7 +23,7 @@ render agent output.
 | AI-01 | High | **CLOSED** | three model-output sinks render through `marked` → DOMPurify; the dead `sanitize` option is gone |
 | AI-02 | High | **CLOSED** | `approve_request` is not a tool; grants bind action + amount; financial tools declare a threshold |
 | AI-03 | Critical | **open** | still no caller identity in the tool layer; closing it needs a delegation model the backend does not have |
-| AI-04 | Medium | **open** | `/agent/*` now needs the key, but threads have no owner (list/get/delete return every thread) |
+| AI-04 | Medium | **CLOSED** | a thread is keyed `subject:client_id`; the subject comes from the issuer, the store filters by owner, and a key-only caller is refused |
 | AI-05 | High | **CLOSED** | denylist removed; captured text is framed as `<untrusted_ticket_data>` and declared data |
 | AI-06 | Critical | **CLOSED** | MCP publishes no host port, compose requires the key, the server answers 503 instead of failing open |
 | AI-07 | Low | **CLOSED** | the two AI-generation endpoints carry a fixed-window budget, and the limiter now actually runs (VULN-44) |
@@ -278,7 +278,17 @@ authorized project members / staff via the same authorization service used by
 
 ### AI-04 — Caller-chosen threads: cross-user context read and poisoning · **High**, CVSS 8.2
 
-**Status — open, rescoped to Medium.** The auth exemption that made this unauthorised is gone (`/agent/*` requires the key), so reachability now needs the shared key. Thread ownership is still not modelled: `thread_id` is caller-supplied and list/get/delete return every thread. Closing it needs a subject on the thread, which is AI-03.
+**Status — fixed 2026-12-14, rescoped to Medium.** The auth exemption that made this unauthenticated is long gone (`/agent/*` requires the key), and the subject it needed now exists: AI-03's delegation token lets the issuer say who a conversation is for.
+
+What changed:
+
+- `GET /api/v1/agent/identity` (ticket-masala) answers "who is this token for?" — and only for a staff token; the shared key is a `Service` principal and gets 403, so the key can never be exchanged for an identity.
+- The agentic service resolves the subject once per request through that endpoint (cached per token, so many tool calls cost one round trip) and refuses a caller with none: `403 A staff identity is required for conversations`. A key-only caller can no longer list, read or delete anybody's thread — including `agentic-service` itself.
+- Every thread key is `subject:client_id`. The prefix is derived from the verified subject and a client id containing `:` is refused, so one subject cannot name another's thread at all; a cross-subject read is `404` rather than `403`, because "forbidden" would confirm a conversation exists under that name.
+- The LangGraph checkpoint namespace, the agent cache and the metadata row all use that scoped id, and the API returns the caller's own id back so the UI keeps working unchanged. The store keeps `owner` immutable on conflict, so a write cannot claim an existing thread.
+- Rows written before this carry no owner and are visible to nobody — a legacy thread is lost, not handed to whoever asks first. The table migrates in place (`ALTER TABLE … ADD COLUMN`).
+
+Residual: an operator with the shared key and the delegation signing key can still mint a token for any subject. That is inherent — the issuer is the trust anchor — and the signing key is a deployment secret, not a caller-supplied value.
 
 
 `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:N`
@@ -541,7 +551,7 @@ no `Html.Raw` on any AI-derived string server-side.
    only if markdown is really required). Cheap, absolute.
 4. **AI-06 + VULN-02** — remove the `/agent/` exemption, kill the default key,
    fail closed, stop publishing the MCP port.
-5. **AI-04** — server-derived thread ids + owner scoping.
+5. ~~**AI-04** — server-derived thread ids + owner scoping.~~ Closed 2026-12-14.
 6. **AI-09** then **AI-07** — audit trail before rate limiting: you want the
    evidence for the first incident more than you want to postpone it.
 7. **AI-05, AI-08** — delete the denylist, demote derived priority to advisory.

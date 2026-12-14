@@ -11,12 +11,15 @@
 #      token, the agent's forwarding and the handler's verification all line up.
 #   4. The chat POST refuses a request with no antiforgery token, and refuses one
 #      with no session.
+#   5. A conversation belongs to the staff member who started it: a second staff
+#      account cannot list, read or delete the first one's thread (AI-04).
 #
 # Usage: ./security-review/proofs/agent_delegation_e2e.sh
 # Requires the demo stack running (`make up`) and `.env` generated (`make secrets`).
 #
-# Each run signs in once, and the login attempt budget is 5 per 15 minutes per
-# address, so at most five runs in a window. Exceeding it exits 3 with a message
+# Each run signs in twice (two staff accounts, for section 5), and the login
+# attempt budget is 5 per 15 minutes per address, so at most two runs in a
+# window. Exceeding it exits 3 with a message
 # rather than reporting a proof failure.
 set -uo pipefail
 
@@ -43,10 +46,41 @@ set -a; . "$REPO/.env"; set +a
 [ -n "${MASALA_SEEDED_ADMIN_PASSWORD:-}" ] || { echo "❌ MASALA_SEEDED_ADMIN_PASSWORD not set" >&2; exit 2; }
 
 JAR="$(mktemp)"
-trap 'rm -f "$JAR"' EXIT
+JAR2="$(mktemp)"
+trap 'rm -f "$JAR" "$JAR2"' EXIT
 
 STATUS=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/health" 2>/dev/null)
 [ "$STATUS" = "200" ] || { echo "❌ ticket-masala is not answering on $BASE (got $STATUS)" >&2; exit 2; }
+
+
+# Sign in as a staff account into a cookie jar. Prints the status code, or exits
+# 3 when the login budget is spent — that is the control working, not a proof
+# failure, and it must not be reported as one.
+login_staff() {
+    local email="$1" password="$2" jar="$3" page code token status
+    page=$(curl -s -w '\n%{http_code}' -b "$jar" -c "$jar" "$BASE/Identity/Account/Login")
+    code=$(tail -n 1 <<<"$page")
+    if [ "$code" = "429" ]; then
+        echo "⏸ login page rate-limited (429) while signing in $email" >&2
+        echo "  The attempt budget is 5 per 15 minutes per address." >&2
+        exit 3
+    fi
+    token=$(sed '$d' <<<"$page" \
+        | grep -oE 'name="__RequestVerificationToken"[^>]*value="[^"]*"' \
+        | sed -E 's/.*value="([^"]*)"/\1/')
+    [ -n "$token" ] || { echo "❌ could not read the login token for $email (HTTP $code)" >&2; exit 2; }
+    status=$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" -c "$jar" -X POST \
+        "$BASE/Identity/Account/Login" \
+        --data-urlencode "Input.Email=$email" \
+        --data-urlencode "Input.Password=$password" \
+        --data-urlencode "Input.RememberMe=false" \
+        --data-urlencode "__RequestVerificationToken=$token")
+    if [ "$status" = "429" ]; then
+        echo "⏸ the login POST for $email was rate-limited (429)" >&2
+        exit 3
+    fi
+    printf '%s' "$status"
+}
 
 echo "── 1. The key alone ─────────────────────────────────────────────────────"
 KEY_ONLY_LIST=$(curl -s -o /dev/null -w '%{http_code}' \
@@ -204,6 +238,59 @@ if grep -qiE 'delegation|401|not authorized|unauthori[sz]ed' <<<"$STREAM"; then
 else
     check "no authorisation error in the stream" yes yes
 fi
+
+echo
+echo "── 4. Whose conversation is it (AI-04) ─────────────────────────────────"
+ADMIN_THREADS=$(curl -s -b "$JAR" "$BASE/api/agent/threads")
+if grep -q "\"thread_id\":\"$THREAD\"" <<<"$ADMIN_THREADS"; then
+    check "the owner sees their own thread in the list" yes yes
+else
+    echo "FAIL the thread just used ($THREAD) is not in the owner's list"
+    FAIL=$((FAIL + 1))
+fi
+
+EMPLOYEE_EMAIL="${MASALA_SEEDED_EMPLOYEE_EMAIL:-serge@desgoffe.gov}"
+if [ -z "${MASALA_SEEDED_EMPLOYEE_PASSWORD:-}" ]; then
+    echo "⏸ MASALA_SEEDED_EMPLOYEE_PASSWORD unset; skipping the cross-subject checks" >&2
+else
+    SECOND_LOGIN=$(login_staff "$EMPLOYEE_EMAIL" "$MASALA_SEEDED_EMPLOYEE_PASSWORD" "$JAR2")
+    check "second staff login" 302 "$SECOND_LOGIN"
+
+    # Same client-chosen id, different person: it must not address the thread.
+    OTHER_GET=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR2" \
+        "$BASE/api/agent/threads/$THREAD")
+    check "another staff member cannot read the thread" 404 "$OTHER_GET"
+
+    # The DELETE action carries [ValidateAntiForgeryToken], so it needs this
+    # session's own token: without one the answer is 400 and measures antiforgery
+    # rather than ownership. A first run of this check did exactly that and
+    # reported a failure that was the test's fault.
+    OTHER_CSRF=$(curl -s -b "$JAR2" "$BASE/Home/AgentChat" \
+        | grep -oE 'name="__RequestVerificationToken"[^>]*value="[^"]*"' \
+        | head -1 | sed -E 's/.*value="([^"]*)"/\1/')
+    if [ -z "$OTHER_CSRF" ]; then
+        echo "FAIL the second session's chat page emitted no antiforgery token"
+        FAIL=$((FAIL + 1))
+    else
+        OTHER_DELETE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR2" -X DELETE \
+            -H "RequestVerificationToken: $OTHER_CSRF" \
+            "$BASE/api/agent/threads/$THREAD")
+        check "another staff member cannot delete the thread" 404 "$OTHER_DELETE"
+    fi
+
+    OTHER_LIST=$(curl -s -b "$JAR2" "$BASE/api/agent/threads")
+    if grep -q "\"thread_id\":\"$THREAD\"" <<<"$OTHER_LIST"; then
+        echo "FAIL another staff member's list still shows the thread"
+        FAIL=$((FAIL + 1))
+    else
+        check "another staff member's list excludes it" yes yes
+    fi
+
+    OWNER_GET=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" \
+        "$BASE/api/agent/threads/$THREAD")
+    check "the owner can still read it afterwards" 200 "$OWNER_GET"
+fi
+
 
 echo
 echo "──────────────────────────────────────────────────────────────────────────"

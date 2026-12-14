@@ -149,7 +149,7 @@ baseline produced once the vulnerable code had been deleted.
 | `ai-agentic-findings.md` | Findings, OWASP LLM/ASI + STRIDE mapping, weak-vs-strong fixes, remediation order | 2 Critical, 4 High, 3 Medium |
 | `proofs/ai_self_approval.py` | Exercises real approval handlers and interceptor with a fake resolution handler and stub invoice service; no real mutation or model call | exits 0 — interceptor bypass demonstrated |
 | `proofs/test_ai_real_path.py` | Regression test through real `LangGraphAdapter`, `resolve_ticket` handler, `GaramaticService`, and `ApprovalStore(":memory:")` with an `AsyncMock` ticket port | 1 passed (11/11 via `just sec-proofs`) — self-approval & unbound grant reach ticket port |
-| `proofs/ai_scorecard.sh` | Positive check per AI finding (fails when the defect returns), plus a live `node` execution of the shipped `marked` bundle | `open=9 closed=0 skipped=0` → **`open=1 closed=8 skipped=0`** (AI-04) |
+| `proofs/ai_scorecard.sh` | Positive check per AI finding (fails when the defect returns), plus a live `node` execution of the shipped `marked` bundle | `open=9 closed=0 skipped=0` → **`open=0 closed=9 skipped=0`** |
 | `proofs/AI-RESULTS.md` | Verbatim captured output, versions, and the explicit not-attempted list | — |
 
 Run: `just ai-sec`, `just ai-sec-strict`, `just ai-sec-approval`.

@@ -662,3 +662,21 @@ surfaced it.
 
 **Counts** — threats 69, 56 fixed / 8 partial / 4 open / 1 N/A; register 1 open,
 49 closed (VULN-01, owner-blocked); AI track 1 open, 8 closed (AI-04).
+
+## Wave 12 — AI-04, threads with an owner (2026-12-14)
+
+What worked: the finding had been "blocked on AI-03" for several waves, and that
+was true rather than an excuse — the subject AI-03 minted is the thing a thread
+keys on. Waiting until it existed made this a one-session change instead of two
+half-changes.
+
+What nearly went wrong: the first scorecard row counted occurrences of
+`_current_subject(rid)` and required four. Mutating one endpoint left five,
+because `grep -A 30` from one function reads into the next. A count is not
+coverage; the row now slices each endpoint body and both mutations fail it. That
+is the third wave in a row where the check was the defect, not the code.
+
+Also worth recording: `get_messages` threw `no such table: checkpoints` for a
+thread with metadata and no checkpoint blob. It surfaced because the test database
+has no LangGraph tables — an accident that happened to model a real state (a
+stream that died before its first checkpoint).

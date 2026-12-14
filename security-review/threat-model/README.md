@@ -125,7 +125,7 @@ finding holds the evidence and CVSS vector.
 | T-06 | S | P4 `/approvals/{id}/approve` | Approver identity comes from the client-supplied `X-Approver-Id` header; any key holder can record any name | DAST D-15, AI-09 residual | Open |
 | T-07 | T | F8 → F9 → F10 | Indirect prompt injection: attacker text in an email or ticket steers the summary/roadmap model; output rendered through `marked` into `innerHTML` with a no-op `sanitize` option → stored XSS in a staff session | AI-01, AI-05 | **Partial** — output now sanitised (allowlist DOMPurify; the no-op `sanitize` flag is gone) and captured text is framed as data; injection itself cannot be shown impossible, so steering remains |
 | T-08 | T, E | P4 tools | Agent could approve its own high-value actions (`approve_request` tool) and reuse grants for any amount; invoice/payment/email tools ungated | AI-02 | **Fixed** |
-| T-09 | T | P4, D2 | Conversation threads are client-chosen and unscoped; text written into a thread is replayed into later prompts (persistent injection) | AI-04 | **Partial** — callers now need the key; threads still have no owner |
+| T-09 | T | P4, D2 | Conversation threads are client-chosen and unscoped; text written into a thread is replayed into later prompts (persistent injection) | AI-04 | **Fixed** — every thread key is `subject:client_id` from the issuer-verified subject; the store filters by owner, checkpoint and cache namespaces are scoped, and a key-only caller is refused |
 | T-10 | T | P3 triage | Keywords in ticket prose ("urgent", "broken") deterministically raise priority and trigger auto-dispatch | AI-08, VULN-43 | **Fixed** — prose-derived priority is capped at the Medium band and written through `SetPriorityScore`; dispatch is triggered by the enrichment type, not by the score; the direct body channel is VULN-43 |
 | T-11 | S, T, E | D3, all AMQP flows | RabbitMQ `guest:guest` on a flat network with AMQP port published; anyone reaching it can publish forged `invoice.create_requested` or `email.send` events | VULN-07, VULN-14 | **Fixed** — named broker user from `RABBITMQ_DEFAULT_USER/PASS`, no `guest` account, AMQP + management bound to `127.0.0.1`, broker on the app network only |
 | T-12 | T | P3 | `domainId` combined unsanitised into a file path (path traversal) | VULN-12 | **Fixed** (segment regex validation + `Path.GetFullPath` root containment in `ModelPersistenceService`) |
@@ -192,7 +192,7 @@ T-01…T-29 come from the integration and platform analysis (§2–§3); T-30…
 are the core-application threats, checked claim by claim against the code in
 `report/draft-claim-check.md` and numbered to match it (`T-30` = draft `T1`).
 
-Totals (script-checked): 69 threats — **56 fixed**, **8 partial**, **4 open**, **1 not applicable**.
+Totals (script-checked): 69 threats — **57 fixed**, **7 partial**, **4 open**, **1 not applicable**.
 **1 not applicable**.
 All six STRIDE categories are represented (S 14, T 18, R 5, I 17, D 15, E 17;
 a threat can carry more than one letter).

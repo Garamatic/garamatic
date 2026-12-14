@@ -1142,3 +1142,33 @@ to show it is refused. `definitely-not-the-key` is now allowlisted, anchored, an
 a canary proves the gate still fires: a file containing
 `Authorization: Bearer sk-live-...` inside the tree is reported (1 finding), and
 removing it returns "no leaks found".
+
+## §21 — Thread ownership, measured live (AI-04, 2026-12-14)
+
+`agentic-service` and `ticket-masala` were rebuilt and the delegation proof was
+re-run. Section 4 is new: two seeded staff accounts, the same client-chosen
+thread id, and a cross-subject read/delete.
+
+```text
+$ bash security-review/proofs/agent_delegation_e2e.sh
+── 4. Whose conversation is it (AI-04) ─────────────────────────────────
+PASS the owner sees their own thread in the list          yes
+PASS second staff login                                   302
+PASS another staff member cannot read the thread          404
+PASS another staff member cannot delete the thread        404
+PASS another staff member's list excludes it              yes
+PASS the owner can still read it afterwards               200
+──────────────────────────────────────────────────────────────────────────
+pass=21 fail=0
+```
+
+Two things worth recording:
+
+- **The chat still works with a subject mandatory.** The proof's section 3
+  (delegated chat, a tool call, no authorisation error) passes on attempt 1/3 —
+  so requiring an identity did not lock staff out of their own assistant.
+- **The first version of the DELETE check measured the wrong control.** It
+  returned `400` because the proxy action carries `[ValidateAntiForgeryToken]`
+  and curl sent no token — antiforgery, not ownership. The check now fetches the
+  second session's own token first. A 400 would have been reported as "the other
+  user could not delete it", which is the right conclusion for the wrong reason.

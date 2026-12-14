@@ -363,3 +363,63 @@ AI-04 (Medium). The subject now exists, so it is no longer blocked — binding a
 thread to it is a separate change (`thread_store.py` schema, plus the agent cache,
 which is keyed by `thread_id` and would otherwise let one caller resume another's
 cached agent).
+
+---
+
+## §8 — AI-04 closed (2026-12-14)
+
+The subject AI-03 introduced is what made this possible. A thread is now keyed
+`subject:client_id`, and the subject comes from the issuer rather than the
+request body.
+
+### Verbatim
+
+```text
+$ bash security-review/proofs/ai_scorecard.sh --strict
+AI-01  High     CLOSED  3 sinks render through ai-render.js (marked → DOMPurify); ...
+AI-02  High     CLOSED  approve_request is not a registered tool; ...
+AI-03  Critical CLOSED  tool calls carry the staff member: signed 15-min token ...
+AI-04  Medium   CLOSED  threads are keyed by the issuer-verified subject: the store
+                        filters by owner, the agent cache and checkpoints use the
+                        scoped id, and a key-only caller is refused
+AI-05  High     CLOSED  keyword denylist removed; ...
+AI-06  Critical CLOSED  MCP publishes no host port, ...
+AI-07  Low      CLOSED  both AI generation endpoints carry the 'ai' fixed-window policy
+AI-08  Low      CLOSED  prose-derived priority is capped at the Medium band
+AI-09  Medium   CLOSED  approvals record approver_id, are single-use ...
+---------------------------------------------------------------------------
+open=0 closed=9 skipped=0
+```
+
+```text
+$ cd agentic-service && uv run pytest -q
+289 passed
+
+$ dotnet test src/TicketMasala.Tests/TicketMasala.Tests.csproj
+Passed!  - Failed: 0, Passed: 436, Skipped: 0, Total: 436
+```
+
+### Mutation tests (each restored after the run)
+
+| Mutation | Row result |
+|---|---|
+| `WHERE owner = ? AND owner <> ''` → `WHERE ? IS NOT NULL` | OPEN — `list-not-filtered-by-owner` |
+| one thread endpoint resolves `'anon'` instead of the subject | OPEN — `api_list_threads-without-subject` |
+| `scoped_thread_id(subject, …)` → the raw `thread_id` | OPEN — `thread-key-not-scoped` |
+| `Roles = "Admin,Employee"` removed from the identity endpoint | `AgentIdentityEndpointTests.The_shared_key_alone_cannot_name_anybody` fails |
+
+### What the first draft of the row got wrong
+
+It counted `_current_subject(rid)` occurrences and required ≥ 4. Mutating one
+endpoint left the count at 5, and the row still said CLOSED — `grep -A 30` from
+`api_list_threads` ran into `api_get_thread` and read *its* call. The row now
+extracts each endpoint body and stops at the next `@app.` decorator; the same
+mutation fails it. A count is not coverage.
+
+### Not attempted
+
+- Two subjects racing on the *same* client id at the same instant: the store is
+  SQLite and the upsert is `ON CONFLICT`, so the row cannot be duplicated, but
+  the LangGraph checkpoint writes were not exercised under concurrency.
+- Client-citizen chat: out of scope by decision (staff-only), so the portal
+  session is not a thread owner.

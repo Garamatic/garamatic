@@ -143,20 +143,58 @@ else
   open AI-03 Critical "the delegated-identity chain is broken:${ai03_bad}"
 fi
 
-# ── AI-04: conversation threads are not bound to a subject ──────────────────
-# The auth exemption that made this reachable is gone (VULN-02/06): /agent/*
-# now requires the key. What remains is ownership. thread_id is caller-supplied
-# and api_list_threads returns every thread, so any caller can read or delete
-# another conversation. Behind one shared key this is defence in depth rather
-# than a boundary, which is why severity is Medium and AI-03 is still open.
-if [ ! -f "$AG/api.py" ] || [ ! -f "$AG/thread_store.py" ]; then
-  skip AI-04 Medium "api.py or thread_store.py is absent; thread ownership cannot be read"
-elif g 'thread_id: str = Field\(default=' "$AG/api.py" &&
-   g 'async def api_list_threads' "$AG/api.py" &&
-   absent 'owner_id|\buser_id\b|created_by' "$AG/api.py" "$AG/thread_store.py"; then
-  open AI-04 Medium "threads are unscoped: caller-supplied thread_id, list/get/delete return every thread; only reachable with the shared key"
+# ── AI-04: conversations are bound to a subject ─────────────────────────────
+# Remediated 2026-12-14. A thread used to be identified by a name the caller
+# chose, in the request body: GET /agent/threads listed every thread on the
+# instance, and get/delete addressed one by that name. Two staff members who
+# picked the same id shared one LangGraph checkpoint — a live conversation with
+# somebody else's tickets in it.
+#
+# The property is now structural, and each leg can fail on its own: the subject
+# comes from the issuer (never the body), every thread key is subject-prefixed,
+# the store filters by owner, and a test asserts a cross-subject read is refused.
+ai04_bad=""
+if [ ! -f "$AG/api.py" ] || [ ! -f "$AG/thread_store.py" ] || [ ! -f "$AG/delegation.py" ]; then
+  skip AI-04 Medium "api.py, thread_store.py or delegation.py is absent; thread ownership cannot be read"
 else
-  close AI-04 Medium "threads are bound to an authenticated subject"
+  g 'def scoped_thread_id' "$AG/delegation.py" \
+    || ai04_bad="$ai04_bad no-scoping-primitive"
+  g 'WHERE owner = \? AND owner <> .{2}' "$AG/thread_store.py" \
+    || ai04_bad="$ai04_bad list-not-filtered-by-owner"
+  g 'client_thread_id' "$AG/thread_store.py" \
+    || ai04_bad="$ai04_bad caller-id-not-preserved"
+  # Every conversation path must resolve the subject before it uses a thread id:
+  # both chat endpoints and all three thread endpoints. Checked per function,
+  # because a count would pass while one path stopped resolving.
+  for fn in api_agent_chat api_agent_chat_stream api_list_threads api_get_thread api_delete_thread; do
+    # The body of this endpoint only: stop at the next route decorator, because
+    # a fixed-size window runs into the next function and reads its call.
+    awk -v fn="$fn" '
+      $0 ~ "^async def " fn "\\(" { inb = 1 }
+      inb && /^@app\./ { inb = 0 }
+      inb { print }
+    ' "$AG/api.py" 2>/dev/null | grep -q '_current_subject(rid)' \
+      || ai04_bad="$ai04_bad $fn-without-subject"
+  done
+  g 'scoped_thread_id\(subject, validate_thread_id\(thread_id\)\)' "$AG/api.py" \
+    || ai04_bad="$ai04_bad thread-key-not-scoped"
+  # A key-only caller must be refused, not defaulted to a shared identity.
+  g 'A staff identity is required for conversations' "$AG/api.py" \
+    || ai04_bad="$ai04_bad key-only-caller-not-refused"
+  [ -f "$REPO/agentic-service/tests/test_thread_ownership.py" ] \
+    || ai04_bad="$ai04_bad no-ownership-tests"
+  # The issuer must be able to answer "who is this for?" without being callable
+  # by the shared key alone.
+  g 'AgentIdentityController' "$TM/Controllers/Api/V1/AgentIdentityController.cs" \
+    || ai04_bad="$ai04_bad no-identity-endpoint"
+  g 'Roles = "Admin,Employee"' "$TM/Controllers/Api/V1/AgentIdentityController.cs" \
+    || ai04_bad="$ai04_bad identity-endpoint-open-to-service-key"
+
+  if [ -z "$ai04_bad" ]; then
+    close AI-04 Medium "threads are keyed by the issuer-verified subject: the store filters by owner, the agent cache and checkpoints use the scoped id, and a key-only caller is refused"
+  else
+    open AI-04 Medium "thread ownership is not enforced:${ai04_bad}"
+  fi
 fi
 
 # ── AI-05: untrusted text is framed as data; no keyword denylist ────────────

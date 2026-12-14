@@ -39,7 +39,7 @@ THREATS = [
     ("T-06", "S", "Approver identity from client-supplied header", "DAST D-15", "Open", (2, 3), (2, 3), (1, 3)),
     ("T-07", "T", "Prompt injection into AI output rendered as HTML", "AI-01, AI-05", "Partial", (3, 3), (2, 3), (2, 2)),
     ("T-08", "T,E", "Agent approves its own payments; grants unbounded", "AI-02", "Fixed", (3, 4), (1, 4), (1, 4)),
-    ("T-09", "T", "Client-chosen threads replayed into later prompts", "AI-04", "Partial", (3, 3), (2, 3), (1, 3)),
+    ("T-09", "T", "Client-chosen threads replayed into later prompts", "AI-04", "Fixed", (3, 3), (1, 3), (1, 3)),
     ("T-10", "T", "Keywords in ticket prose auto-raise priority and dispatch", "AI-08, VULN-43", "Fixed", (3, 2), (1, 1), (1, 1)),
     ("T-11", "S,T,E", "RabbitMQ guest:guest on a flat network: forged events", "VULN-07, VULN-14", "Fixed", (2, 4), (1, 4), (1, 4)),
     ("T-12", "T", "domainId concatenated into a file path", "VULN-12", "Fixed", (2, 4), (1, 4), (1, 4)),
@@ -143,7 +143,7 @@ def check() -> list[str]:
     # findings — a stale total is a failing check, not a silent pass.
     for status in ("Fixed", "Partial", "Open"):
         n = sum(1 for s in mine.values() if s == status)
-        expected = {"Fixed": 56, "Partial": 8, "Open": 4}[status]
+        expected = {"Fixed": 57, "Partial": 7, "Open": 4}[status]
         if n != expected:
             problems.append(f"expected {expected} {status.lower()}, matrix has {n}")
     return problems
