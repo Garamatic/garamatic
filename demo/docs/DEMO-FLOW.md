@@ -269,9 +269,12 @@ grep -E '^(MASALA_SEEDED_|RABBITMQ_|ODOO_ADMIN|GRAFANA_)' .env
 Maak **voor** de demo al een ticket aan zodat je direct naar het AI chat moment kan springen als je tijd tekort komt.
 
 ```bash
-# Pre-seed een ticket via de Gatekeeper API (werkt zonder login)
-curl -X POST http://localhost:8093/api/ingest \
+# Pre-seed een ticket via de Gatekeeper API.
+# De machine-key staat in .env; de poort van de portal (:8093) proxyt /api/ingest
+# bewust NIET meer (VULN-73 — dat maakte de portal een credential-elevator).
+curl -X POST http://localhost:8086/api/ingest \
   -H "Content-Type: application/json" \
+  -H "X-Api-Key: $(grep '^GATEKEEPER_API_KEY=' .env | cut -d= -f2-)" \
   -d '{
     "event_type": "ticket.created",
     "ticket_id": "$(uuidgen)",

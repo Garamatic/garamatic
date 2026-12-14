@@ -151,6 +151,14 @@ services:
       - RabbitMQ__UserName=gatekeeper
       - RabbitMQ__Password=${RABBITMQ_GATEKEEPER_PASSWORD:?RABBITMQ_GATEKEEPER_PASSWORD must be set}
       - Gatekeeper__ApiKey=${GATEKEEPER_API_KEY:?GATEKEEPER_API_KEY must be set}
+      # Demo-only widening. The code default is the intake contract
+      # (ticket.created,ticket.resolved). This stack has no payment provider and
+      # no ERP that emits events, so demo/seeding stands in for those producers
+      # and the seeder needs to publish what they would. Declaring the exact
+      # list keeps it a contract instead of "accept anything"; the broker topic
+      # permission for this account (demo/rabbitmq/init-permissions.sh) must not
+      # exceed it, and bin/check-broker-grants.py enforces that.
+      - Gatekeeper__AllowedEventTypes=email.send,invoice.create_requested,invoice.created,invoice.overdue,payment.received,ticket.assigned,ticket.created,ticket.resolved,user.created
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4318
       - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
       - OTEL_SERVICE_NAME=gatekeeper-api
@@ -454,7 +462,8 @@ services:
     ports:
       - "8093:8080"
     environment:
-      - GATEKEEPER_API_KEY=${GATEKEEPER_API_KEY:?GATEKEEPER_API_KEY must be set}
+      # No gatekeeper key here on purpose: the portal is a public web server and
+      # must not hold a credential that can publish events (VULN-73).
       - PORTAL_SECRET=${PORTAL_SECRET:?PORTAL_SECRET must be set (run 'make secrets')}
     networks:
       - garamatic_edge

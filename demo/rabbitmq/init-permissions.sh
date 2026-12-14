@@ -57,19 +57,26 @@ GRANTS=(
   "ticket-masala;ticket-masala;RABBITMQ_TICKETMASALA_PASSWORD;^(event_exchange|ticketmasala\..*)$;^(event_exchange|ticketmasala\..*)$;^(ticketmasala\..*|event_exchange)$"
   "gatekeeper-api;gatekeeper;RABBITMQ_GATEKEEPER_PASSWORD;^event_exchange$;^event_exchange$;^none-allowed$"
   "mailing-service;mailing;RABBITMQ_MAILING_PASSWORD;^(event_exchange(\..*)?|mailing\..*)$;^(event_exchange|event_exchange\.dlx|mailing\..*)$;^(mailing\..*|event_exchange|event_exchange\.dlx)$"
-  "odoo-integration;odoo-bridge;RABBITMQ_ODOO_PASSWORD;^(event_exchange(\..*)?|odoo-bridge\.?.*|retry-.*)$;^(event_exchange|odoo-bridge\.?.*|retry-.*)$;^(odoo-bridge\.?.*|retry-.*|event_exchange|event_exchange\.dlx|event_exchange\.retry.*)$"
+  "odoo-integration;odoo-bridge;RABBITMQ_ODOO_PASSWORD;^(event_exchange(\..*)?|odoo-bridge\.?.*|retry-.*)$;^(event_exchange|event_exchange\.dlx|event_exchange\.retry.*|odoo-bridge\.?.*|retry-.*)$;^(odoo-bridge\.?.*|retry-.*|event_exchange|event_exchange\.dlx|event_exchange\.retry.*)$"
   "agentic;agentic;RABBITMQ_AGENTIC_PASSWORD;^(event_exchange(\..*)?|agentic_consumer\.?.*|retry-.*)$;^(event_exchange|event_exchange\.dlx|agentic_consumer\.?.*|retry-.*)$;^(agentic_consumer\.?.*|retry-.*|event_exchange|event_exchange\.dlx|event_exchange\.retry.*)$"
   "heartbeat;heartbeat;RABBITMQ_HEARTBEAT_PASSWORD;^(heartbeat|amq\.gen.*)$;^(heartbeat|amq\.gen.*)$;^(amq\.gen.*|heartbeat)$"
 )
 
 # Topic permissions: user; exchange; pattern. Restricts *publish* keys, which
 # `write` on its own cannot do. Derived from the publish call sites:
-#   gatekeeper  -> $"event.{eventType}" for the ingestion types it validates
+#   gatekeeper  -> $"event.{eventType}" for the types in Gatekeeper:AllowedEventTypes
 #   ticket-masala -> event.ticket.* (DomainEventContractMapper)
 #   odoo-integration -> invoice/payment events it emits after posting
 #   agentic -> email.send plus the events it re-publishes on retry
+#
+# The gatekeeper row is the *exact* alternation of demo/docker-compose.yml's
+# Gatekeeper__AllowedEventTypes (sorted). It used to be
+# `^event\.(ticket|invoice|payment)\..*$`, which let one account publish any
+# key in three namespaces — the "ingest says ticket, broker says anything"
+# gap. bin/check-broker-grants.py compares this pattern with the compose
+# allow-list and fails if either drifts.
 TOPICS=(
-  "gatekeeper;event_exchange;^event\.(ticket|invoice|payment)\..*$"
+  "gatekeeper;event_exchange;^event\.(email\.send|invoice\.create_requested|invoice\.created|invoice\.overdue|payment\.received|ticket\.assigned|ticket\.created|ticket\.resolved|user\.created)$"
   "ticket-masala;event_exchange;^event\.(ticket|email)\..*$"
   "ticket-masala;ticketmasala.ticket.created.retry.exchange;^ticket\.created\.retry.*$"
   "odoo-bridge;event_exchange;^event\.(invoice|payment)\..*$"

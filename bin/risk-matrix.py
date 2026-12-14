@@ -111,7 +111,13 @@ THREATS = [
     ("T-78", "T,I", "masala-web assets served with no security header (add_header inheritance)", "VULN-69", "Fixed", (3, 2), (1, 2), (1, 2)),
     ("T-79", "T", "Unpinned in-browser Tailwind compiler and four SRI-less CDN resources on a published page", "VULN-70", "Fixed", (3, 3), (1, 3), (1, 3)),
     ("T-80", "T,I", "garamatic-web served no security headers and published its version", "VULN-71", "Fixed", (2, 2), (1, 2), (1, 2)),
+    ("T-81", "S,E", "The portal proxied the ingestion route and injected the machine key", "VULN-73", "Fixed", (4, 2), (1, 2), (1, 2)),
+    ("T-82", "T,S", "The ingestion endpoint republished any event type it was handed", "VULN-74", "Fixed", (3, 2), (1, 2), (1, 2)),
+    ("T-83", "D,R", "The integration harness could not start (wget healthcheck, no broker credentials)", "VULN-75", "Fixed", (3, 3), (1, 3), (1, 3)),
+    ("T-84", "T", "Integration assertions encode behaviour the hardening removed", "VULN-76", "Open", (3, 2), (3, 2), (1, 2)),
+    ("T-85", "D", "odoo-bridge grant omitted the dead-letter exchange, so cold starts failed", "VULN-77", "Fixed", (3, 3), (1, 3), (1, 3)),
 ]
+
 
 BANDS = [(12, "Critical", "#d94a3d"), (8, "High", "#e8823a"), (4, "Medium", "#e5cf6a"), (0, "Low", "#6fbf73")]
 
@@ -150,13 +156,23 @@ def check() -> list[str]:
             problems.append(f"{tid}: status {reg[tid]!r} in register, {mine[tid]!r} in matrix")
     # Cross-check totals against `threat-model/README.md`. The per-ID comparison
     # above already catches a status change; these totals catch a row that was
-    # added to one file and forgotten in the other. Update them when a wave adds
-    # findings — a stale total is a failing check, not a silent pass.
+    # added to one file and forgotten in the other. They are *read* from the
+    # register rather than written here: a hardcoded copy drifted twice (it said
+    # 74 fixed while the register said 76) and demanded an edit per wave, which
+    # is how a check quietly becomes a formality. bin/check-threat-model.py is
+    # what holds the register's prose to its own table, so reading the prose here
+    # is not circular.
+    totals = dict(
+        (word, int(n))
+        for n, word in re.findall(r"\*\*(\d+) (fixed|partial|open|not applicable)\*\*", REGISTER.read_text())
+    )
     for status in ("Fixed", "Partial", "Open"):
         n = sum(1 for s in mine.values() if s == status)
-        expected = {"Fixed": 74, "Partial": 4, "Open": 1}[status]
-        if n != expected:
-            problems.append(f"expected {expected} {status.lower()}, matrix has {n}")
+        expected = totals.get(status.lower())
+        if expected is None:
+            problems.append(f"the register's totals line has no '{status.lower()}' count")
+        elif n != expected:
+            problems.append(f"register says {expected} {status.lower()}, matrix has {n}")
     return problems
 
 

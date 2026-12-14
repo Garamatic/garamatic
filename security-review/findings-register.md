@@ -15,10 +15,10 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-14): 72 findings, **1 open, 71 closed**. VULN-01 is the
+Current state (2026-12-14): 76 findings, **2 open, 74 closed**. VULN-01 is the
 last one: it needs the key revoked in the provider console and the git history
 rewritten, both of which are the repository owner's call. `scorecard.sh`
-reports the same `open=1 closed=67`: its counters count ids rather than rows, and
+reports the same `open=2 closed=74`: its counters count ids rather than rows, and
 the one grouped row (`VULN-02\,06`) is expanded before counting.
 `bin/check-findings-register.py` holds the two documents to each other, so a
 missing row, a missing detail section or a drifted total fails `just sec`.
@@ -101,7 +101,11 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-70 | Medium | 5.3 | `config-viewer.html` loaded `cdn.tailwindcss.com` — an **unpinned in-browser compiler** — plus four cdnjs resources with no `integrity`, on a site with no CSP: third-party script execution on a published page, with nothing constraining it | 2, 5 | CLOSED |
 | VULN-71 | Low | 3.1 | `garamatic-web` set **no security headers at all** and published its nginx version in the `Server` header | 2, 4 | CLOSED |
 | VULN-72 | High | 6.5 | Every service authenticated to RabbitMQ with **one shared credential**, so the broker was a transport rather than a boundary: any holder could publish `email.send` under the transaction-mail identity or forge `event.invoice.created` and have the ERP post an invoice | 3, 5 | CLOSED |
+| VULN-73 | High | 8.2 | The portal proxied `/api/` to the gatekeeper **and injected the machine key**, making a citizen-facing web server a credential elevator: an anonymous `POST :8093/api/ingest` published any event the caller named, and mailing-service delivered `payment.received` to the address in the payload | 1, 4 | CLOSED |
+| VULN-74 | Medium | 5.3 | The ingestion endpoint **republished any `event_type` it was handed** ("unknown types pass through"), so a key holder could assert `payment.received` or `invoice.created` — financial facts nothing there verifies — and mail went out under the transactional identity | 3, 4 | CLOSED |
 
+| VULN-75 | Medium | 5.3 | The integration harness **could not start**: its `odoo` healthcheck ran `wget`, which the `odoo:17` image does not contain, and its `ticket-masala` and `gatekeeper` services were given a broker host **with no credentials**, so ingestion could never publish. `make test` reported a dependency failure, never a test result | 2, 5 | CLOSED |
+| VULN-76 | Medium | 4.3 | With the harness finally running, **13 of 125 assertions fail against services hardened since the suite last executed**: the shared API key no longer reads tickets (VULN-50), and several suites assert endpoint responses that have changed. The suite is a gate that misreports, not one that passes | 2, 5 | **open** |
 
 ---
 
@@ -3022,10 +3026,10 @@ and `agentic_consumer`.
 
 The gatekeeper is an ingestion relay: it maps an arbitrary `eventType` from its request
 body onto `event.{type}`, so it legitimately publishes the three namespaces it validates
-(`ticket`, `invoice`, `payment`). It is therefore still able to forge any of those, which is
-a property of the ingestion API rather than of the credential — and it can no longer touch
-mail. Closing that needs a fixed contract per ingestion template; it is now the only service
-with breadth.
+(`ticket`, `invoice`, `payment`). It was therefore still able to forge any of those, which is
+a property of the ingestion API rather than of the credential. **That residual is VULN-74**,
+closed in the following wave: the API now accepts a declared set of event types instead of
+"anything", and the broker pattern above was narrowed to exactly that set.
 
 **Verify** `python3 bin/check-broker-grants.py` (offline: no service may hold the operator
 account, every publishing account must have a topic permission, the seeder's applied
@@ -3034,3 +3038,166 @@ call must be deny-all, and the broker must actually execute the grant script) pl
 them initially *did not* — it read the seeder's deny-all from the table rather than the
 call that applies it, and it accepted a comment mentioning the script as proof the broker
 runs it.
+
+## VULN-73 — The portal published a machine credential (T-81)
+
+`portal/nginx.conf` carried a catch-all `location /api/` that proxied to the gatekeeper and
+set the credential for the caller:
+
+```nginx
+location /api/ {
+    set $gatekeeper http://gatekeeper-api:8080;
+    proxy_pass $gatekeeper;
+    proxy_set_header X-Api-Key "${GATEKEEPER_API_KEY}";
+}
+```
+
+It was written "to avoid CORS", and it made a citizen-facing web server an authentication
+elevator: the gatekeeper accepted the request because nginx had authenticated *itself*, and
+the caller never supplied anything. Measured on the running stack:
+
+```text
+POST http://localhost:8093/api/ingest   (anonymous)  -> 202
+POST http://localhost:8086/api/ingest   (anonymous)  -> 401
+```
+
+and four seconds later Mailhog held two messages for the address in the payload —
+`Payment Received - Invoice #INV-PROBE-1` from mailing-service and a second from the Python
+composer. That is VULN-63's harm (an open mail relay) reached through a second door, this
+one needing no credential at all, for any caller who could reach the published port. The
+SPA never used the route: it calls `/api/portal/*` only.
+
+### Fixed
+
+The proxy is gone, the key is no longer in the container's environment, `NGINX_ENVSUBST_FILTER`
+names only `PORTAL_SECRET`, and `portal/05-validate-env.sh` requires only that. `location ^~
+/api/` now answers **404** rather than letting the SPA fallback return `index.html` with a
+`200` — a caller can tell "not here" from "the app served a page". Machine ingestion is
+reached on the gatekeeper's own port with its own key, which is what `demo/docs/DEMO-FLOW.md`
+now documents.
+
+Measured after: anonymous `/api/ingest` `404`, `/` `200`, `/api/portal/tickets` `401` (the
+session control, unchanged), and no payment mail to the probe address.
+
+**Verify** `python3 bin/check-ingestion-boundary.py --id VULN-73` and
+`security-review/proofs/ingestion_boundary.sh`.
+
+## VULN-74 — The ingestion endpoint accepted any event type (T-82)
+
+`GatekeeperApi` read `event_type` from the caller, formatted `event.{event_type}` and
+published it. Unknown types were deliberately passed through "for forward-compatibility", so
+the endpoint was a generic relay into a money path: a holder of the machine key could assert
+`payment.received` or `invoice.created` — facts only the ERP and the payment provider can
+know — with any recipient, amount or invoice id, and mailing-service would deliver them under
+the transactional identity.
+
+### Fixed
+
+`Gatekeeper:AllowedEventTypes` declares the accepted set, and anything else is refused:
+
+```json
+{"error":"event_type 'payment.refunded' is not accepted by this ingestion endpoint",
+ "accepted":["email.send","invoice.create_requested","invoice.created","invoice.overdue",
+             "payment.received","ticket.assigned","ticket.created","ticket.resolved","user.created"]}
+```
+
+Three properties beyond "there is a list":
+
+- **Absent configuration means the intake contract** — `ticket.created`, `ticket.resolved` —
+  not "everything"; measured by running the same image with no override, where
+  `payment.received` → `400` and `ticket.created` → `202`.
+- **Absent and empty are distinguished.** A present-but-empty setting refuses everything
+  instead of silently falling back to the default, so a typo in a deployment fails closed.
+  The first version of the checker asserted only that the literal `configuredEventTypes is
+  null` appeared, which stays true when the assignment is coalesced with `?? ""`; it now
+  asserts the value reaches the ternary uncoalesced.
+- **The legacy `template`+`data` shape is bound too.** It always publishes `ticket.created`,
+  so it is refused when that type is not accepted — otherwise the contract had a side door.
+
+The demo and integration profiles **widen the list explicitly** (the demo has no payment
+provider or ERP producing events, so the seeder stands in for them), and the broker's topic
+permission for the gatekeeper is now the exact alternation of that list instead of
+`^event\.(ticket|invoice|payment)\..*$`. `bin/check-broker-grants.py` compares the two and
+fails if either drifts, so the API contract and the publish authority cannot disagree.
+
+**Verify** `python3 bin/check-ingestion-boundary.py --id VULN-74`,
+`python3 bin/check-broker-grants.py`, and `security-review/proofs/ingestion_boundary.sh`.
+
+## VULN-75 — The integration harness could not start (T-83)
+
+`make test` has been printing this, and it reads like infrastructure rather than like a broken
+gate:
+
+```text
+Container garamatic_odoo_test Error dependency odoo failed to start
+Container garamatic_integration_runner not started: condition "service_healthy" of service "odoo" not met
+make: *** [test] Error 1
+```
+
+The healthcheck was `["CMD", "wget", "-qO-", "http://localhost:8069/"]` and the `odoo:17`
+image has no `wget`:
+
+```text
+$ docker exec garamatic_odoo_test sh -c 'command -v wget; command -v curl; command -v python3'
+/usr/bin/curl
+/usr/bin/python3
+```
+
+So the probe could never succeed, `integration_runner` was never started, and **no test in
+that suite has executed** — while the summary line looked like a dependency problem. Underneath
+it sat a second defect: `ticket-masala` and `gatekeeper-api` were given `RabbitMQ__HostName`
+and no credentials, so the connector fell back to `guest`, which RabbitMQ refuses from another
+container. Even with the healthcheck fixed, nothing could publish:
+
+```text
+RabbitMQ.Client.Exceptions.BrokerUnreachableException ... guest
+✗ should accept invoice.create_requested event
+```
+
+Both are visible in the compose file, which is what `bin/check-integration-harness.py` reads:
+a healthcheck may not call a binary its image does not have, and a service told *where* the
+broker is must be told *who* it is. Two mutations flip it (restore `wget`; drop the
+gatekeeper's credentials).
+
+## VULN-76 — The suite's assertions drifted from the hardened services (T-84)
+
+With the harness fixed, the suite ran for the first time in this review:
+**112 passed, 13 failed, 6 of 10 suites green.** Every failure is a premise that a security
+fix changed, not a regression from this wave:
+
+| Failing assertion(s) | Cause |
+|---|---|
+| `should retrieve created ticket` (HTTP 401) | the shared API key no longer reads tickets — VULN-50 made a key-only caller a `Service` principal with one projection endpoint |
+| `should create a ticket / list tickets / send email via agentic API`, `should retrieve customer context`, `should list tickets for customer` (503) | agentic's tool calls need a delegated subject; the harness supplies none |
+| `Step 3: Support agent can view and update ticket` (400) | the update path now requires an antiforgery token (VULN-49) |
+| `should return API information or 404`, `should have API endpoints accessible`, `should handle unknown endpoints gracefully` | assert HTML/404 shapes that the SPA fallback changed |
+
+None of these is about event-type acceptance: **every ingestion assertion now passes**, including
+`payment.received`, `invoice.*` and `user.created` through the gatekeeper, which is what
+VULN-74's contract change touched. The suite itself is the finding: it encodes behaviour that
+security work intentionally removed, and nobody saw it drift because it could not run. It stays
+**open** — closing it means updating the harness to mint a delegated identity and to send the
+tokens the hardened routes require, not editing assertions until they pass.
+
+## VULN-77 — The per-service grants were incomplete on a cold broker (T-85)
+
+After the harness work, `make up` from a clean broker left `odoo-integration` exiting:
+
+```text
+ACCESS_REFUSED - write access to exchange 'event_exchange.dlx' in vhost '/' refused for user 'odoo-bridge'
+QueueDeclareAsync ... TicketResolvedConsumer.ExecuteAsync
+The HostOptions.BackgroundServiceExceptionBehavior is configured to StopHost
+```
+
+Declaring a queue whose `x-dead-letter-exchange` is `event_exchange.dlx` needs **write on that
+exchange**, and the `odoo-bridge` grant listed only `event_exchange` — so the worker died
+declaring its own queue, `make up` failed on the health condition, and `odoo-bridge` was never
+present in the queue list (`odoo-bridge.dlq` existed; `odoo-bridge` did not).
+
+VULN-72's live proof could not see this: it ran against a **warm** broker where the queues had
+already been declared, so every consumer connected and every denial held. The defect only exists
+at first boot. The grant now includes `event_exchange\.dlx` and `event_exchange\.retry.*`, and
+`make up` from a recreated broker brings `odoo-bridge` up healthy with the queue present.
+
+The lesson generalises past this row: an authorisation proof run against warm state tests the
+authorisation, not the bootstrap. Recorded so the next cold-start verification is not skipped.

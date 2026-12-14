@@ -29,8 +29,10 @@ USER 101
 # Copy built assets
 COPY --from=builder /app/dist /usr/share/nginx/html
 
-# Template nginx config so GATEKEEPER_API_KEY is injected at container start (not baked into the image)
-ENV NGINX_ENVSUBST_FILTER="^(GATEKEEPER_API_KEY|PORTAL_SECRET)$"
+# Template nginx config so PORTAL_SECRET is injected at container start (not baked into the image).
+# Only this one variable: the portal no longer holds the gatekeeper key (VULN-73),
+# and a wider filter lets any stray environment variable rewrite nginx directives.
+ENV NGINX_ENVSUBST_FILTER="^PORTAL_SECRET$"
 COPY nginx.conf /etc/nginx/templates/default.conf.template
 
 # Fail with a readable message (not nginx's "unknown variable" crash-loop)

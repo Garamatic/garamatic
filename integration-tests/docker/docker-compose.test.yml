@@ -34,6 +34,12 @@ services:
       - TEST_MODE=true
       - TICKETMASALA_ALLOW_SEED_BYPASS=true
       - RabbitMQ__HostName=rabbitmq
+      # The broker in this harness requires an account from .env; without one the
+      # connector falls back to the guest default, which RabbitMQ refuses from
+      # off-host. Nothing could publish and every ingestion assertion failed
+      # (VULN-75) — invisible while the harness could not start at all.
+      - RabbitMQ__UserName=${RABBITMQ_USER:?RABBITMQ_USER must be set (run 'make secrets')}
+      - RabbitMQ__Password=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set (run 'make secrets')}
       - Agentic__ApiKey=masala-test-key
     volumes:
       - ../../ticket-masala/config:/app/config:ro
@@ -55,6 +61,13 @@ services:
       - ASPNETCORE_ENVIRONMENT=Testing
       - TICKET_MASALA_API_URL=http://ticket-masala:8080
       - RabbitMQ__HostName=rabbitmq
+      - RabbitMQ__UserName=${RABBITMQ_USER:?RABBITMQ_USER must be set (run 'make secrets')}
+      - RabbitMQ__Password=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set (run 'make secrets')}
+      # The suite injects synthetic events of every type to exercise each
+      # consumer, so this harness needs the wider accepted set. The shipping
+      # default stays the intake contract (ticket.created,ticket.resolved) —
+      # see VULN-74.
+      - Gatekeeper__AllowedEventTypes=email.send,invoice.create_requested,invoice.created,invoice.overdue,payment.received,ticket.assigned,ticket.created,ticket.resolved,user.created
     networks:
       - garamatic_test_net
     depends_on:
@@ -127,7 +140,11 @@ services:
       odoo-db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8069/"]
+      # `wget` is not in the odoo:17 image, so this probe could never succeed and
+      # `make test` aborted before the runner started — the gate for this suite
+      # has been reporting a dependency failure, not a test result (VULN-75).
+      # `curl` is present (verified in the running image, alongside python3).
+      test: ["CMD-SHELL", "curl -sf http://localhost:8069/web > /dev/null 2>&1"]
       interval: 15s
       timeout: 15s
       retries: 30

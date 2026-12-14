@@ -132,6 +132,25 @@ def main() -> int:
     if "/etc/rabbitmq/init-permissions.sh;" not in broker_code:
         fail("init-permissions.sh is mounted but never executed by the broker command")
 
+    # 5. the gatekeeper may publish exactly the event types its ingestion API
+    #    accepts. Both halves used to be wide in different ways: the code took
+    #    any event_type and the grant allowed any key in three namespaces. They
+    #    are now the same list, and this is what keeps them the same.
+    gatekeeper_block = services.get("gatekeeper-api", "")
+    m = re.search(r"^\s*-\s*Gatekeeper__AllowedEventTypes=(\S+)\s*$", gatekeeper_block, re.M)
+    accepted = sorted(
+        t.strip() for t in (m.group(1).split(",") if m else ["ticket.created", "ticket.resolved"]) if t.strip()
+    )
+    expected = "^event\\.(" + "|".join(re.escape(t) for t in accepted) + ")$"
+    actual = next((t[2] for t in topics if t[0] == "gatekeeper" and t[1] == "event_exchange"), None)
+    if actual is None:
+        fail("gatekeeper has no topic permission on event_exchange — write alone would allow any key")
+    elif actual != expected:
+        fail(
+            "gatekeeper's publish pattern is not its accepted event types:\n"
+            f"  expected {expected}\n  actual   {actual}"
+        )
+
     if problems:
         for p in problems:
             print(f"FAIL {p}")
@@ -139,7 +158,6 @@ def main() -> int:
     print(f"ok: {len(table)} broker accounts, each scoped to its own queues; "
           f"{len(topics)} topic permission(s) pin publish keys")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -1395,6 +1395,52 @@ else
   open VULN-72 High "services are not isolated on the broker: $(python3 "$REPO/bin/check-broker-grants.py" 2>&1 | head -1 | cut -c1-160)"
 fi
 
+# --- VULN-73: the portal published a machine credential (T-81) ----------------
+# The portal proxied /api/ to the gatekeeper and injected X-Api-Key, so an
+# anonymous POST to :8093/api/ingest published any event the caller named — and
+# mailing-service delivered it to whatever address the payload carried. Measured
+# before the fix: 202 anonymously, and the mail landed. The row asserts the
+# property (no machine credential on a public server, and the path answers 404
+# rather than falling through to the SPA shell), not the absence of a string.
+if python3 "$REPO/bin/check-ingestion-boundary.py" --id VULN-73 >/dev/null 2>&1; then
+  closed VULN-73 High "the portal holds no gatekeeper credential, does not proxy the ingestion route, and answers /api/ with 404; measured live: anonymous /api/ingest -> 404, SPA 200, /api/portal/ still gated"
+else
+  open VULN-73 High "the portal can still publish events for an anonymous caller: $(python3 "$REPO/bin/check-ingestion-boundary.py" --id VULN-73 2>&1 | head -1 | cut -c1-160)"
+fi
+
+# --- VULN-74: the gatekeeper republished any event type it was handed (T-82) --
+# "Unknown types pass through for forward-compatibility" is the wrong side of the
+# trade on a money path: a key holder could assert `payment.received` — a fact
+# nothing there verifies — and mail went out under the transactional identity.
+# The accepted set is now declared (code default = the intake contract), the
+# broker topic permission is exactly that set, and the legacy template path is
+# bound by it too.
+if python3 "$REPO/bin/check-ingestion-boundary.py" --id VULN-74 >/dev/null 2>&1; then
+  closed VULN-74 Medium "the ingestion endpoint accepts a declared event-type contract, refuses anything else with 400, distinguishes absent from empty configuration, and its broker publish pattern is exactly that set; measured live: invented type -> 400, allowlisted -> 202"
+else
+  open VULN-74 Medium "the ingestion contract is not enforced: $(python3 "$REPO/bin/check-ingestion-boundary.py" --id VULN-74 2>&1 | head -1 | cut -c1-160)"
+fi
+
+# --- VULN-75: the integration harness could not start (T-83) -----------------
+# `make test` printed a dependency failure for months and never ran a test: the
+# odoo healthcheck called `wget` (absent from odoo:17) so the runner was never
+# started, and ticket-masala/gatekeeper were given a broker host with no
+# credentials so ingestion could never publish. Both are visible in the compose
+# file, which is what the checker reads.
+if python3 "$REPO/bin/check-integration-harness.py" >/dev/null 2>&1; then
+  closed VULN-75 Medium "the integration harness can start: every healthcheck binary exists in its image and every broker-connected service has credentials; measured: 6 of 10 suites now execute where none did"
+else
+  open VULN-75 Medium "the integration harness still cannot start: $(python3 "$REPO/bin/check-integration-harness.py" 2>&1 | head -1 | cut -c1-160)"
+fi
+
+# --- VULN-76: the suite's assertions drifted from the hardened services (T-84) -
+# With the harness finally running, 13 of 125 assertions fail — every one a
+# premise changed by a security fix (the shared API key no longer reads tickets
+# after VULN-50) or an endpoint whose response moved. Deliberately OPEN: it closes
+# when the suite is updated to the current behaviour, not by editing the
+# assertion. The failing names are listed in findings-register.md.
+open VULN-76 Medium "13 of 125 integration assertions still encode pre-hardening behaviour (measured 2026-12-14: 112 passed, 13 failed, 6 of 10 suites green)"
+
 printf '%s\n' "----------------------------------------------------------------------------"
 printf 'open=%d closed=%d skipped=%d\n' "$OPEN" "$CLOSED" "$SKIP"
 [ "$OPEN" -gt 0 ] && printf 'open ids: %s\n' "${OPEN_IDS[*]}"

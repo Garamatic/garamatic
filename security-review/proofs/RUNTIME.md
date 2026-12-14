@@ -1584,3 +1584,86 @@ the channel afterwards. `confirm_delivery()` is what makes the assertion real.
 Residual: the gatekeeper maps an arbitrary `eventType` onto `event.{type}`, so it can still
 forge the three namespaces it validates (`ticket`, `invoice`, `payment`). It can no longer
 publish mail. Closing that needs a fixed ingestion contract per template.
+
+## 29. The ingestion boundary, and what running the integration suite cost (VULN-73 … VULN-77)
+
+Recorded 2026-12-14. `gatekeeper-api` is built from the ticket-masala repository
+(`demo/docker-compose.yml` builds `src/GatekeeperApi/Dockerfile` from that context), which is
+why an earlier note in this review — "the gatekeeper has no broker code" — was wrong.
+
+### The elevator
+
+```text
+POST http://localhost:8093/api/ingest   (anonymous)  -> 202
+POST http://localhost:8086/api/ingest   (anonymous)  -> 401
+```
+
+`portal/nginx.conf` proxied `/api/` to the gatekeeper and injected `X-Api-Key`, so the public
+web server authenticated on the caller's behalf. Mailhog held two messages for the address in
+the payload four seconds later. After the fix: anonymous ingest `404`, SPA `200`,
+`/api/portal/tickets` `401` (unchanged), no mail to the probe.
+
+### The contract
+
+```text
+demo profile    payment.refunded  -> 400  (names the accepted set)
+demo profile    ticket.created    -> 202
+no override     payment.received  -> 400  accepted: ["ticket.created","ticket.resolved"]
+no override     ticket.created    -> 202
+```
+
+The last two lines are the same image run without `Gatekeeper__AllowedEventTypes`, which is
+the property that matters for a deployment: absence means the intake contract, not "anything".
+Present-but-empty refuses everything.
+
+### The harness that could not start
+
+`make test` had been reporting a dependency failure, so nobody read it as a broken gate. The
+`odoo` healthcheck called `wget`; the image has `curl` and `python3` and no `wget`. Behind it,
+`ticket-masala` and `gatekeeper-api` were given `RabbitMQ__HostName` with no credentials, so
+the connector fell back to `guest`, which the broker refuses from another container.
+
+First successful run of the suite in this review:
+
+```text
+Test Summary
+Passed:  6 suites    Failed:  4 suites
+individual: 112 passed, 13 failed
+ingestion assertions: all pass (payment.received, invoice.*, user.created, ticket.assigned)
+```
+
+Every one of the 13 is a premise a security fix changed, not a defect in the product; they are
+listed in the register under VULN-76, which stays **open**.
+
+### The grant that only failed cold
+
+`make up` from a recreated broker left `odoo-integration` exiting:
+
+```text
+ACCESS_REFUSED - write access to exchange 'event_exchange.dlx' in vhost '/' refused for user 'odoo-bridge'
+```
+
+Declaring a queue whose `x-dead-letter-exchange` is that exchange needs write on it. The
+VULN-72 proof ran against a **warm** broker where the queues already existed, so it could not
+see this. After adding the dead-letter and retry exchanges to the grant, `make up` from a
+recreated broker returns `UP_EXIT=0`, 27 containers, none unhealthy, and `odoo-bridge` is
+healthy with its queue present.
+
+An authorisation proof run against warm state tests the authorisation, not the bootstrap.
+
+### Checkers and their own defects
+
+`bin/check-ingestion-boundary.py` (2 properties, 7 mutations), `bin/check-integration-harness.py`
+(2 properties, 2 mutations), `security-review/proofs/ingestion_boundary.sh` (5 live
+assertions). Two mutations caught defects in the checkers rather than the code:
+
+- M6 coalesced the configuration read with `?? ""` and the row stayed CLOSED, because it
+  asserted the literal `configuredEventTypes is null` appeared — the name-not-property defect,
+  third time in this review.
+- the harness checker matched the word `wget` inside the comment explaining its removal — the
+  same mistake, twice in one wave. Comments are stripped now.
+
+`bin/risk-matrix.py` also hardcoded the expected totals (`{"Fixed": 74, ...}`), so every wave
+that added a finding failed the check until a literal was edited. It reads them from the
+register's totals line now, which `bin/check-threat-model.py` independently holds to the
+register's table.

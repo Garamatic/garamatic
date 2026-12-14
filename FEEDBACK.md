@@ -1107,3 +1107,38 @@ it accepted a *comment* mentioning the init script as proof the broker runs it. 
 same shape as defects this review has found in other people's gates: the check described the
 intent instead of the effect.
 
+## 2026-12-14 — the front door of the event bus, and a harness that had not started
+
+The broker was finally a boundary, and then the boundary turned out to have a front door:
+`portal/nginx.conf` proxied `/api/` to the gatekeeper **and injected the machine key**, so an
+anonymous `POST :8093/api/ingest` published whatever event the caller named. Four seconds
+later Mailhog held a payment receipt for the address in the payload. The SPA never used the
+route — it calls `/api/portal/*` — so it had been dead weight with a credential attached.
+
+Underneath, the ingestion endpoint republished any `event_type` it was handed, deliberately,
+"for forward-compatibility". That sentence is the whole finding: forward compatibility is worth
+something on an input edge, and this was an input edge straight into a money path. The contract
+is now declared, absence means the intake types, present-but-empty refuses everything, and the
+broker's topic permission is the same list rather than a namespace wildcard.
+
+The expensive part was regression cover. `make test` had been printing a *dependency* failure —
+the `odoo` healthcheck called `wget`, which that image does not contain — so no test in that
+suite had run, and two services had also been given a broker host and no credentials. Fixed,
+the suite ran for the first time in this review: 112 passed, 13 failed. Every failure is a
+premise a security fix changed, which is recorded as an open finding rather than papered over
+by relaxing assertions.
+
+Then the cold start caught us. `make up` from a recreated broker left `odoo-bridge` dead on
+`ACCESS_REFUSED - write access to exchange 'event_exchange.dlx'`: declaring a queue whose
+dead-letter exchange is that exchange needs write on it, and the grant listed only
+`event_exchange`. VULN-72's proof could not see it because it ran against a **warm** broker.
+That is the lesson I would keep from this wave: an authorisation proof run against warm state
+tests the authorisation, not the bootstrap.
+
+The checker defects were the usual shape, twice in one wave. One row asserted that the literal
+`configuredEventTypes is null` appeared in the file, so coalescing the read with `?? ""` left it
+green; the other matched the word `wget` inside the comment explaining its removal. Both are
+the name-not-property mistake, and both were found by mutating rather than by reading.
+`bin/risk-matrix.py` also carried hardcoded expected totals that every new finding broke — it
+reads them from the register now, because a gate that must be hand-edited per wave is a
+formality.

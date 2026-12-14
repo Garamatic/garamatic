@@ -26,9 +26,9 @@ date: "January 2027"
 | 10. What we did not apply, and why | 60 |
 | 11. Conclusion | 62 |
 | Team contributions | 63 |
-| References | 66 |
-| Appendix A — Reproducing the evidence | 67 |
-| Appendix B — Verification of the first-draft mitigation claims | 69 |
+| References | 67 |
+| Appendix A — Reproducing the evidence | 68 |
+| Appendix B — Verification of the first-draft mitigation claims | 70 |
 
 </div>
 
@@ -44,7 +44,7 @@ the rest with a concrete recommendation.
 
 | Practice | What we did | Main result |
 |---|---|---|
-| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 80 threats (16 core, 64 integration): 74 fixed, 4 partial, 1 open, 1 N/A |
+| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 85 threats (16 core, 69 integration): 78 fixed, 4 partial, 2 open, 1 N/A |
 | Risk management | Likelihood × impact (1–4 each), four bands | Inherent, current and target rating per threat |
 | Secure coding | 8 fixes implemented and tested in `agentic-service`; claims in our own draft checked against code | AI agent can no longer approve its own payments; auth fails closed |
 | SAST / DAST | semgrep, ruff, ShellCheck; OWASP ZAP 2.17.1 + 15 targeted HTTP checks; nuclei 3.11.1 over the live stack | DAST confirmed the fixes at runtime and found 6 new issues; nuclei found the Odoo database-manager takeover (T-51) |
@@ -261,7 +261,12 @@ scanning it with ZAP, and trying to log in.
 | T-78 | T, I | P3 static site | nginx replaces rather than merges `add_header`, so `masala-web`'s cache location dropped every security header from its JavaScript and CSS; the site had no CSP, no `Referrer-Policy`, no HSTS and published its version | VULN-69 | **Fixed** |
 | T-79 | T | P3 static site | `masala-web/config-viewer.html` loaded an unpinned in-browser Tailwind compiler and four cdnjs resources with no `integrity`, with no CSP to constrain them; 12 inline handlers forced any policy to allow `'unsafe-inline'` | VULN-70 | **Fixed** |
 | T-80 | T, I | P3 static site | `garamatic-web` declared no security header of any kind and published its nginx version | VULN-71 | **Fixed** |
+| T-81 | S, E | P6 portal, P5 entry | `portal/nginx.conf` proxied `/api/` to the gatekeeper **and injected the machine key**, so the citizen-facing web server authenticated itself for the caller: an anonymous `POST :8093/api/ingest` published any event the caller named, and mailing-service delivered `payment.received` to the address in the payload | VULN-73 | **Fixed** |
+| T-82 | T, S | P5 entry, P2 gatekeeper | The ingestion endpoint republished any `event_type` it was handed, so a key holder could assert `payment.received` or `invoice.created` — facts only the ERP and the payment provider can know | VULN-74 | **Fixed** |
 
+| T-83 | D, R | P7 test harness | The integration harness **could not start**: the `odoo` healthcheck called `wget`, absent from `odoo:17`, and two services were given a broker host with no credentials — so `make test` printed a dependency failure and never ran a test | VULN-75 | **Fixed** |
+| T-84 | T | P7 test harness | 13 of 125 assertions encode behaviour the security work removed (the shared key no longer reads tickets, updates need an antiforgery token, agentic needs a delegated subject) | VULN-76 | **Open** |
+| T-85 | D | P2 gatekeeper, P7 | `odoo-bridge`'s grant omitted `event_exchange.dlx`, and declaring a queue bound to it needs write on it — so a cold broker left the worker dead and `make up` failing, while a warm-broker proof showed every grant working | VULN-77 | **Fixed** |
 
 ## 3.2 Integrations and platform (T-01 – T-29)
 
@@ -356,7 +361,12 @@ Current distribution: **1 Critical, 8 High, 23 Medium, 30 Low, 1 not applicable.
 | T-78 | masala-web assets served with no security header | Reduce (repeat headers) | 3×2=6 | 1×2=2 | Low | 1×2=2 | Low |
 | T-79 | Unpinned compiler and SRI-less CDN scripts | Reduce (build-time CSS, SRI, CSP) | 3×3=9 | 1×3=3 | Low | 1×3=3 | Low |
 | T-80 | garamatic-web served no security headers | Reduce (header set) | 2×2=4 | 1×2=2 | Low | 1×2=2 | Low |
+| T-81 | Portal published a machine credential | Eliminate (no proxy, no key) | 4×2=8 | 1×2=2 | Low | 1×2=2 | Low |
+| T-82 | Ingestion accepted any event type | Reduce (declared contract) | 3×2=6 | 1×2=2 | Low | 1×2=2 | Low |
 
+| T-83 | Harness could not start | Repair (probe binary, credentials) | 3×3=9 | 1×3=3 | Low | 1×3=3 | Low |
+| T-84 | Assertions predate the hardening | Repair (mint a delegated identity) | 3×2=6 | 3×2=6 | Medium | 1×2=2 | Low |
+| T-85 | Grant omitted the dead-letter exchange | Repair (add to the write pattern) | 3×3=9 | 1×3=3 | Low | 1×3=3 | Low |
 <div class="landscape">
 <figure>
 <img src="risk-matrix.png" alt="Risk matrix, current ratings">
@@ -2049,9 +2059,11 @@ risk, especially where an AI model can trigger actions: we fixed the worst of
 those (agent self-approval, unauthenticated agent and MCP endpoints, fail-open
 configuration) and confirmed the fixes with automated tests and DAST.
 
-What remains is not a list of fixes. Of 72 findings, 71 are closed and one — the
-leaked key — needs an owner decision (revoke, then rewrite history), not code. Of
-80 threats, 74 are fixed, 4 partial and 1 open, and the partials are the ones code
+What remains is not a list of fixes. Of 76 findings, 74 are closed. Two are open:
+the leaked key needs an owner decision (revoke, then rewrite history), not code; and
+the integration harness (VULN-76) needs to be brought up to the behaviour the
+hardening introduced, which is test work rather than a defect in the product. Of
+85 threats, 78 are fixed, 4 partial and 2 open, and the partials are the ones code
 cannot finish alone: an operator's DPA assertion (T-22), prompt injection, which
 cannot be shown impossible (T-07), a malware scanner deployed rather than written
 (T-40), a broker credential boundary rather than a route guard (T-72), and a
@@ -2159,6 +2171,59 @@ arbitrary `eventType` onto `event.{type}`, so it can still forge any of the thre
 it validates. That is a property of the ingestion contract, not of the credential — and it
 can no longer reach mail.
 
+## 6.26 The front door of the event bus
+
+The last two services nobody had opened were the static sites; this wave opened the one
+*nobody had thought of as a service*: `gatekeeper-api` lives inside the ticket-masala
+repository, and it is the only unauthenticated-ish way into the event bus.
+
+Two defects, one behind the other. `portal/nginx.conf` carried a catch-all `location /api/`
+that proxied to the gatekeeper **and injected the machine key**, so the citizen-facing web
+server authenticated itself for whoever asked. Measured:
+
+```text
+POST http://localhost:8093/api/ingest   (anonymous)  -> 202
+POST http://localhost:8086/api/ingest   (anonymous)  -> 401
+```
+
+Four seconds later Mailhog held `Payment Received - Invoice #INV-PROBE-1` for the address in
+the payload. That is §6.22's open relay reached through a second door, needing no credential.
+The SPA never used the route — it calls `/api/portal/*` — so the proxy is gone, the portal
+holds no gatekeeper key, and `location ^~ /api/` answers 404 rather than letting the SPA
+fallback return a page.
+
+Underneath it, the ingestion endpoint republished **any** `event_type` it was handed,
+deliberately, "for forward-compatibility". With the key, a caller could assert
+`payment.received` — a fact only the payment provider knows — with any recipient and amount.
+`Gatekeeper:AllowedEventTypes` now declares the set; absent configuration means the intake
+contract, present-but-empty refuses everything, and the legacy template path is bound too.
+The broker's topic permission for that account is the exact alternation of the same list, and
+`bin/check-broker-grants.py` fails if the two drift.
+
+### What running the integration suite cost
+
+Chasing regression cover for the contract change meant running `make test` — which had been
+printing a *dependency* failure, so nobody read it as a broken gate:
+
+```text
+Container garamatic_integration_runner not started: condition "service_healthy" of service "odoo" not met
+```
+
+The `odoo` healthcheck called `wget`, and `odoo:17` has no `wget`. Behind that: two services
+were given a broker host and no credentials, so ingestion could never publish even once the
+probe was fixed. With both repaired the suite ran for the first time in this review —
+**112 passed, 13 failed, 6 of 10 suites green**. Every failure is a premise a security fix
+changed (the shared API key no longer reads tickets after VULN-50, updates need an antiforgery
+token, agentic needs a delegated subject), and every ingestion assertion — including
+`payment.received` — passes. That is recorded as an **open** finding: the harness must learn
+to mint a delegated identity, not have its assertions relaxed.
+
+The cold start then caught a defect in our own broker grants: declaring a queue whose
+dead-letter exchange is `event_exchange.dlx` needs **write on that exchange**, and
+`odoo-bridge` was not granted it — so a fresh `make up` left the worker dead and failed on a
+health condition, while the warm-broker proof from §6.25 showed every grant working. An
+authorisation proof run against warm state tests the authorisation, not the bootstrap.
+
 ## Work items
 
 | Work item | Where it appears | Member |
@@ -2233,11 +2298,11 @@ Actual output on 2026-12-14, at the state this report describes:
 
 ```text
 $ just sec
-open=1 closed=71 skipped=0
-open ids: VULN-01
-ok: 72 findings, scorecard = register = detail sections
-ok: 80 threats, **74 fixed**, **4 partial**, **1 open**, **1 not applicable**
-ok: STRIDE coverage S 16, T 24, R 7, I 22, D 18, E 19
+open=2 closed=74 skipped=0
+open ids: VULN-01 VULN-76
+ok: 76 findings, scorecard = register = detail sections
+ok: 85 threats, **78 fixed**, **4 partial**, **2 open**, **1 not applicable**
+ok: STRIDE coverage S 18, T 26, R 8, I 22, D 20, E 20
 ok: register = risk matrix = report
 ok: every image reference is pinned to a digest
 ok: 25 template parameters are HTML-encoded before interpolation
@@ -2245,9 +2310,9 @@ ok: /send requires a configured bearer token before it sends, in both stacks
 ok: a per-ticket gate serialises the deduplication check and the invoice creation
 ok: the invoice boundary refuses malformed money before Odoo sees it, and zero is distinct from negative
 ok: retryability is read from the exception's flag, not matched against the message
-ok: Passed!  - Failed:     0, Passed:    67, Skipped:     0, Total:    67, Duration: 366 ms - OdooIntegration.Worker.Tests.dll (net10.0)
+ok: Passed!  - Failed:     0, Passed:    67, Skipped:     0, Total:    67, Duration: 365 ms - OdooIntegration.Worker.Tests.dll (net10.0)
 ok: 7 alert rules parse and each is covered by a promtool unit test
-ok: no secret in 8 deliverable commits
+ok: no secret in 9 deliverable commits
 ok: 4 historical hit(s), all the two dead demo literals VULN-01 removes (history rewrite still outstanding)
 ok: canary planted in a throwaway repo is reported (1 finding(s))
 ```
