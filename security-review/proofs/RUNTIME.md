@@ -1287,3 +1287,82 @@ with `Customer not found` — the original defect, reproduced. Making
 `SenderAuthentication` accept everything fails 7 tests. Four scorecard mutations
 (invented customer id, authentication no longer required by default, `Classify`
 ignoring the verdict, the processor ignoring it too) each flip VULN-55 to OPEN.
+
+## §24 — A nonce that a browser accepted and a checker could not read (VULN-57, 2026-12-14)
+
+The CSP migration was already committed when its own live checker began failing
+**intermittently** on `/TicketSearch` — one run passed, the next reported an inline
+block "without the response nonce". Intermittent is the interesting case: a page
+that is sometimes wrong is usually a check that is sometimes wrong.
+
+**First hypothesis, wrong.** The layout carries an HTML comment containing a
+literal `<script>` while explaining the SRI attributes; a regex paired it with the
+next real `</script>`. Stripping comments fixed a stable false positive, not the
+intermittent one.
+
+**Second hypothesis, also wrong at first.** The checker logged in on every run,
+posting the form regardless of the saved session, so repeated runs spent its own
+five-attempt login budget and produced `429`. Real defect, fixed by probing a
+protected page before posting — but it explained the lockout, not the mismatch.
+
+**What the measurement showed.** Three consecutive fetches of the same page:
+
+```
+run 1 header nonce=zmuqAKeXEyhSBqv6goT10w==   attribute=zmuqAKeXEyhSBqv6goT10w==
+run 2 header nonce=iclUnKWsRD9GOahZ8KLEKw==   attribute=iclUnKWsRD9GOahZ8KLEKw==
+run 3 header nonce=+4FPr7EiNp/jWit7UMPDHg==   attribute=&#x2B;4FPr7EiNp/jWit7UMPDHg==
+```
+
+Standard base64 emits `+` and `/`; Razor HTML-encodes attribute values, so a nonce
+containing `+` rendered as `&#x2B;`. **A browser entity-decodes the attribute
+before comparing, so the policy was enforced correctly the whole time** — the
+failure existed only in the text. Probability of at least one `+` in 22 base64
+characters: `1 − (63/64)^22 ≈ 29%`, which is exactly the observed intermittency.
+
+**Fix, and the measurement afterwards.** The nonce is now
+`WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(16))` — still 128 bits,
+inside the CSP `base64-value` grammar, and never escaped. A unit test drives the
+middleware 200 times and asserts the alphabet and that the header carries the same
+value; reverting to `Convert.ToBase64String` fails it (`Failed: 1, Passed: 0`).
+Live, over 40 renders of `/TicketSearch`:
+
+```
+raw-byte mismatches: 0/40   entity-escaped attributes: 0/40
+```
+
+and `csp_pages_check.py` exits 0 on three consecutive runs (previously ~1 in 3):
+
+```
+ok   staff login accepted
+ok   /Dispatch/Backlog: 1 nonced block(s), 11 action(s) all resolvable
+ok   /TicketSearch: 1 nonced block(s), 2 action(s) all resolvable
+ok   /Projects: 1 nonced block(s), 0 action(s) all resolvable
+ok   /Home/AgentChat: 1 nonced block(s), 0 action(s) all resolvable
+ok   /Home/Demo: 0 nonced block(s), 1 action(s) all resolvable
+all pages consistent
+```
+
+**The guard that stops the checker from lying.** A dead session redirects to the
+login page, which answers **200** — so the checker was measuring a page it had
+never rendered, and reporting its verdict as that page's. It now refuses:
+
+```
+anonymous /Dispatch/Backlog -> final url: .../Identity/Account/Login?ReturnUrl=%2FDispatch%2FBacklog
+guard would refuse this page: True | status: 200
+```
+
+**Scorecard mutations**, each flipping VULN-57 to OPEN and each restored:
+
+```
+standard base64 again   → OPEN  nonce-needs-html-escaping
+test renamed            → OPEN  nonce-alphabet-unpinned
+'unsafe-eval' restored  → OPEN  unsafe-eval-allowed
+one onclick= restored   → OPEN  inline-event-attribute
+```
+
+**What this cost and what it bought.** The policy never stopped working — the
+defect was in the review's ability to *see* it, which is the failure mode this
+review has now recorded four times (a scorecard row that counted a pattern in the
+wrong body; a probe that called 403 "reachable"; a CSRF check that measured
+antiforgery; this one). The class is the same: a check whose failure mode is a
+plausible-looking pass, or here a plausible-looking mismatch.

@@ -1392,9 +1392,19 @@ toolbar's five buttons called `insertFormat` and `insertMention`, which **no
 script defined**. They had thrown `ReferenceError` since they were written. They
 are implemented now.
 
+One more defect surfaced only because the live check had to pass reliably: the
+nonce was standard base64, whose `+` and `/` Razor HTML-encodes when a view stamps
+the attribute. Whenever the nonce contained `+` — about one response in three — the
+rendered attribute read `&#x2B;…` and no longer matched the header as text. A
+browser entity-decodes the attribute, so the policy was enforced correctly
+throughout; what broke was every textual check of it, the review's own included.
+The value is base64url now, the alphabet is pinned by a test over 200 responses,
+and forty consecutive renders show zero mismatches where one in three did before.
+
 Verified at three levels, and the third exists because the first two cannot see a
-button that does nothing: the header itself (three integration tests asserting a
-per-response nonce, neither token, and the CDNs the views actually load); the
+button that does nothing: the header itself (four integration tests asserting a
+per-response nonce, neither token, the CDNs the views actually load, and a nonce
+alphabet that needs no escaping); the
 structural invariant (no inline handler in forty-odd views, no unnonced block,
 nonce issued by the emitter) as scorecard row `VULN-57`; and a live pass over five
 authenticated pages checking that every declared action resolves to a registered

@@ -22,6 +22,7 @@ Exit: 0 all checks pass, 1 a page declares an action nobody handles, 2 no stack,
 
 from __future__ import annotations
 
+import html as html_module
 import http.cookiejar
 import json
 import os
@@ -29,6 +30,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -79,6 +81,17 @@ def login() -> urllib.request.OpenerDirector:
         except Exception:
             pass
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+
+    # Reuse first: posting the form on every run spends a login attempt each time,
+    # which is what locked this checker out of its own budget. A live session
+    # renders a protected page; only a redirect to the login page means the form.
+    if JAR.exists():
+        probe = opener.open(f"{BASE}{PAGES[0]}")
+        body = probe.read().decode()
+        if probe.status == 200 and "name=\"Input.Password\"" not in body \
+                and not probe.url.rstrip("/").endswith("/Identity/Account/Login"):
+            return opener
+
     page = opener.open(f"{BASE}/Identity/Account/Login").read().decode()
     token = re.search(r'name="__RequestVerificationToken"[^>]*value="([^"]+)"', page)
     if not token:
@@ -117,7 +130,12 @@ def inline_scripts(html: str) -> list[tuple[str, str]]:
         if "src=" in attrs:
             continue
         nonce = re.search(r'nonce="([^"]+)"', attrs)
-        out.append((nonce.group(1) if nonce else "", match.group("body")))
+        # Compare what the browser sees: an attribute value is entity-decoded
+        # before the nonce is checked, so `&#x2B;` and `+` are the same nonce.
+        # (The generator emits base64url now so this never fires, but a checker
+        # that measures raw bytes would have reported a mismatch that is not one.)
+        value = html_module.unescape(nonce.group(1)) if nonce else ""
+        out.append((value, match.group("body")))
     return out
 
 
@@ -128,6 +146,12 @@ def main() -> int:
     for page in PAGES:
         response = opener.open(f"{BASE}{page}")
         html = response.read().decode()
+        # A dead session redirects to the login page, which answers 200. Measuring
+        # that page would report "no nonce mismatch" for a page never rendered —
+        # or, as happened once, an inexplicable mismatch. Refuse to measure it.
+        if "name=\"Input.Password\"" in html or response.url.rstrip("/").endswith("/Identity/Account/Login"):
+            fail(f"{page}: the session expired and the login page was returned")
+            continue
         header = response.headers.get("Content-Security-Policy", "")
         match = re.search(r"'nonce-([^']+)'", header)
         if not match:

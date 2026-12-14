@@ -820,3 +820,32 @@ Operational note worth keeping: the login budget (five attempts / fifteen minute
 per address) is spent by any scripted verification that logs in on every run. The
 checker now reuses a cookie jar and exits 3 with that reason, rather than reporting
 a missing token as a CSP failure.
+
+## 2026-12-14 — A nonce a browser accepted and my checker could not read
+
+**Scope:** `SecurityHeadersMiddleware`, `ContentSecurityPolicyTests`,
+`proofs/csp_pages_check.py`.
+**Deliverable:** a base64url nonce alphabet pinned by a test, a checker that
+reuses its session and refuses to measure a login page, RUNTIME §24, register and
+report corrections, two scorecard mutations.
+
+What worked: treating intermittency as information. A check that passes and then
+fails on the same input is usually a check that is luckily right half the time.
+Three consecutive fetches of one page, printed side by side, ended the guessing:
+run 3's attribute read `&#x2B;4FPr…` while its header read `+4FPr…`.
+
+What the fix was: nothing about the policy. Standard base64 emits `+`, Razor
+HTML-encodes attribute values, and a browser entity-decodes before comparing — so
+the control had been enforced correctly for six waves while every textual check of
+it, mine included, failed roughly one response in three. Switching to base64url
+made the text agree with the browser; the test asserts the alphabet over 200
+responses, and 40 consecutive renders now show 0 mismatches.
+
+The instrument problem, now seven for seven, and this one had two layers: the
+checker first misread a layout comment as a `<script>` block, then kept measuring
+a login page — which answers 200 — after its session had expired. A dead session
+now fails the run instead of being reported as that page's verdict.
+
+Also found by needing it: my scripted logins were spending the app's own
+five-attempt budget every run, because the checker posted the form regardless of
+the saved session. It now probes a protected page first.

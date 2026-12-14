@@ -1098,6 +1098,15 @@ grep -vE '^[[:space:]]*//' "$mws" 2>/dev/null | grep -q 'unsafe-eval' && v57_bad
 if ! awk '/"script-src |script-src \$?"/ || /\$"script-src/' "$mws" 2>/dev/null | grep -q 'nonce-'; then
   v57_bad="$v57_bad script-src-without-nonce"
 fi
+# The nonce is stamped into an HTML attribute, which Razor escapes. Standard
+# base64 emits '+' and '/', so for roughly one response in three the rendered
+# attribute read `&#x2B;…` and no longer matched the header byte for byte. The
+# browser decoded the entity and accepted it, so the policy worked while every
+# textual check of it — including this review's own live checker — reported a
+# mismatch that did not exist. The test pins the alphabet; this row pins the test.
+tests_csp="$REPO/ticket-masala/src/TicketMasala.Tests/Security/ContentSecurityPolicyTests.cs"
+grep -q 'WebEncoders.Base64UrlEncode' "$mws" 2>/dev/null || v57_bad="$v57_bad nonce-needs-html-escaping"
+grep -q 'Nonce_needs_no_html_escaping' "$tests_csp" 2>/dev/null || v57_bad="$v57_bad nonce-alphabet-unpinned"
 n_handlers=$(grep -rEo 'on(click|change|submit|input|keyup|keypress|focus|blur|mouseover|error)=' "$views/Views" "$views/Areas" 2>/dev/null | wc -l | tr -d ' ')
 [ "${n_handlers:-0}" -eq 0 ] || v57_bad="$v57_bad ${n_handlers}-inline-handler(s)"
 n_bare=$(grep -rE '^[[:space:]]*<script>[[:space:]]*$' "$views/Views" "$views/Areas" 2>/dev/null | wc -l | tr -d ' ')
@@ -1105,7 +1114,7 @@ n_bare=$(grep -rE '^[[:space:]]*<script>[[:space:]]*$' "$views/Views" "$views/Ar
 [ -f "$REPO/ticket-masala/src/TicketMasala.Tests/Security/ContentSecurityPolicyTests.cs" ] \
   || v57_bad="$v57_bad no-csp-test"
 if [ -z "$v57_bad" ]; then
-  closed VULN-57 Medium "script-src uses a per-response nonce with no unsafe-inline or unsafe-eval; no inline event attribute remains and every inline script carries the nonce"
+  closed VULN-57 Medium "script-src uses a per-response base64url nonce (no unsafe-inline or unsafe-eval), so the stamped attribute never needs HTML escaping and always matches the header; no inline event attribute remains; live checker over 5 authenticated pages"
 else
   open VULN-57 Medium "the policy permits script an attacker could inject:${v57_bad}"
 fi

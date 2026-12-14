@@ -84,7 +84,7 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-54 | Medium | 5.3 | 39 `[HttpPost]` actions had no budget at all: only five endpoints were limited, so every other write was floodable by simply choosing another endpoint | 2, 4 | CLOSED (proxy-address partition residual) |
 | VULN-55 | High | 7.1 | An email became a ticket with no check on its sender: no SPF/DKIM/DMARC result was read, and the ticket was filed under an invented customer id, so ingestion never worked and any sender could put text in the staff queue | 4 | CLOSED |
 | VULN-56 | Medium | 5.3 | The model provider defaulted to `openai`, so an unset variable sent ticket and customer text to a third party; any hosted provider could be selected with no acknowledgement and nothing was minimised on the way out | 3 | CLOSED (acknowledgement is an operator assertion) |
-| VULN-57 | Medium | 5.3 | The Content Security Policy allowed `'unsafe-inline'` and `'unsafe-eval'` in `script-src`, so a stored-XSS payload in ticket prose or AI output executed anyway: the control a reviewer sees and stops looking | 4 | CLOSED (style-src keeps `'unsafe-inline'`) |
+| VULN-57 | Medium | 5.3 | The Content Security Policy allowed `'unsafe-inline'` and `'unsafe-eval'` in `script-src`, so a stored-XSS payload in ticket prose or AI output executed anyway: the control a reviewer sees and stops looking | 4 | CLOSED (style-src keeps `'unsafe-inline'`; tracker removed, nonce verified live) |
 
 ---
 
@@ -2218,23 +2218,48 @@ never worked. They are implemented now (insert around the selection in
 
 | Layer | What it proves |
 |---|---|
-| `ContentSecurityPolicyTests` (3 tests) | the header carries a per-response nonce, `script-src` has neither token, and the CDNs the views actually load are still allowed |
-| scorecard row `VULN-57` | structural: nonce issued, no `unsafe-eval` in the emitting code, zero inline event attributes in 40+ views, zero unnonced `<script>` blocks |
+| `ContentSecurityPolicyTests` (4 tests) | the header carries a per-response nonce, `script-src` has neither token, the CDNs the views actually load are still allowed, and the nonce alphabet needs no HTML escaping |
+| scorecard row `VULN-57` | structural: nonce issued and base64url-encoded (with the test that pins it), no `unsafe-eval` in the emitting code, zero inline event attributes in 40+ views, zero unnonced `<script>` blocks |
 | `proofs/csp_pages_check.py` | against the live stack: every declared `data-csp-*` action resolves to a registered handler, every inline block carries the response nonce, and each block parses |
 
 Mutations: putting `'unsafe-eval'` back and reintroducing one `onclick=` each flip
-`VULN-57` to OPEN. The header is issued per response, verified live:
+`VULN-57` to OPEN; so do reverting the nonce encoding and renaming the test that
+pins it. The header is issued per response, verified live (base64url, so no
+character needs escaping in the attribute):
 
 ```
-Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-p3yl9EOq2WUsW6PI4Z0jug==' …
+Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-tnDbKiUZdtB9EhvOFVKLXA' …
 ```
 
-and a rendered page matches it:
+and a rendered page matches it byte for byte:
 
 ```
-header: script-src 'self' 'nonce-ZsLCzCuiVKI9hZBEMUvMEg=='
-body:   <script nonce="ZsLCzCuiVKI9hZBEMUvMEg==">
+header: script-src 'self' 'nonce-tnDbKiUZdtB9EhvOFVKLXA'
+body:   <script nonce="tnDbKiUZdtB9EhvOFVKLXA">
 ```
+
+**A defect the live checker found, in the nonce itself.** The first generator used
+`Convert.ToBase64String`, whose alphabet includes `+` and `/`. Razor HTML-encodes
+attribute values, so whenever the nonce contained `+` — which is about one response
+in three — the stamped attribute read `nonce="&#x2B;…"` and no longer matched the
+header byte for byte. A browser entity-decodes the attribute before comparing, so
+the policy was enforced correctly throughout; what broke was every *textual* check
+of it, including this review's own checker, which failed intermittently on
+`/TicketSearch`. The nonce is now `WebEncoders.Base64UrlEncode` (128 bits,
+`[A-Za-z0-9_-]`), a unit test asserts the alphabet over 200 responses, and the
+checker entity-decodes the attribute so it measures what a browser sees. Measured
+after the change: **0/40** raw mismatches over 40 renders, against a 29% rate
+before, and the live checker passes three consecutive runs.
+
+**Two defects in the checker itself, recorded rather than quietly fixed.** It first
+reported `/TicketSearch` as unnonced because `_Layout.cshtml` carries an HTML
+comment containing a literal `<script>` that paired with the next real `</script>`;
+comments are stripped before matching now. It then failed intermittently because a
+dead session redirects to the login page, which answers **200** — so it was
+measuring a page it had never rendered. That is exactly the class of defect this
+review keeps finding: a check whose failure mode is a plausible-looking pass. It
+now refuses to measure a login page, and it reuses its session instead of posting
+the form on every run, which had been spending its own five-attempt login budget.
 
 **Residual.** `style-src` keeps `'unsafe-inline'` on purpose: Razor and Bootstrap
 emit `style=""` attributes, which no nonce can cover, and a style attribute
