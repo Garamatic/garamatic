@@ -3,22 +3,42 @@ description: >
   Rewrites the SSH submodule URLs to HTTPS and checks out the pinned commits.
   Every job must run `actions/checkout@v4` before this action: a local action
   cannot be a job's first step, because until checkout has run the repository is
-  not on disk and the runner cannot find this file. That is exactly how the
-  first published workflow failed — six jobs, nine seconds, "Can't find
-  'action.yml' ... Did you forget to run actions/checkout before running your
-  local action?"
+  not on disk and the runner cannot find this file. That is how the first
+  published workflow failed — six jobs, nine seconds, "Can't find 'action.yml'
+  ... Did you forget to run actions/checkout before running your local action?"
 
-  The submodules are declared with SSH URLs (git@github.com:...), which a
-  runner cannot authenticate, so the URL is rewritten first. Every submodule
-  repository is public, so no credential is needed — and none is used, which is
-  also why this cannot reach a private submodule.
+  The submodules are declared with SSH URLs (git@github.com:...), which a runner
+  cannot authenticate, so the URL is rewritten first. Four of the seven are
+  private repositories (mailing-service, odoo-integration, garamatic-web,
+  integration-contracts) and cannot be cloned anonymously: pass `token` for
+  those. Without it, the three public ones clone and this fails with an error
+  that names the missing secret rather than "could not read Username".
+
+inputs:
+  token:
+    description: >
+      A token with read access to the private submodule repositories. Pass
+      `secrets.SUBMODULE_TOKEN`; the workflow's own GITHUB_TOKEN only reaches
+      the repository it runs in. Used to rewrite the submodule URLs to an
+      authenticated HTTPS form, never printed.
+    required: false
+    default: ""
 
 runs:
   using: composite
   steps:
     - name: Rewrite the submodule URLs from SSH to HTTPS
       shell: bash
-      run: git config --global url."https://github.com/".insteadOf "git@github.com:"
+      env:
+        SUBMODULE_TOKEN: ${{ inputs.token }}
+      run: |
+        set -uo pipefail
+        if [ -n "${SUBMODULE_TOKEN}" ]; then
+          # x-access-token is the username GitHub expects for a token in a URL.
+          git config --global url."https://x-access-token:${SUBMODULE_TOKEN}@github.com/".insteadOf "git@github.com:"
+        else
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+        fi
 
     - name: Check out the pinned submodule commits
       shell: bash
@@ -27,10 +47,17 @@ runs:
         if git submodule update --init --recursive 2>&1 | tee /tmp/submodules.log; then
           exit 0
         fi
-        # The failure this catches is not a flake: a submodule pointer names a
-        # commit that exists only in a local clone, so nothing that clones this
-        # repository — a runner, a lecturer, a teammate — can build it.
+        # The failures this distinguishes are both real and different:
+        #
+        #  - "not our ref": a submodule pointer names a commit that exists only
+        #    in a local clone, so nothing that clones this repository — a
+        #    runner, a lecturer, a teammate — can build it.
+        #  - "could not read Username": one of the private submodules
+        #    (mailing-service, odoo-integration, garamatic-web,
+        #    integration-contracts) needs a token that was not supplied.
         if grep -q "not our ref" /tmp/submodules.log; then
           echo "::error::A pinned submodule commit is not on its remote. The meta-repository is committed but its submodules are not pushed, so this checkout cannot be reproduced from the published repository."
+        elif grep -qE "could not read Username|Authentication failed" /tmp/submodules.log; then
+          echo "::error::A submodule repository is private and no credential was supplied. Four submodules are private: add a repository secret SUBMODULE_TOKEN with read access to them, or make them public. Anonymous HTTPS cannot clone a private repository."
         fi
         exit 1

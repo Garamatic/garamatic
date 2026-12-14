@@ -135,10 +135,15 @@ def check_run_paths(name: str, where: str, script: str) -> None:
         if not source.is_file():
             continue
         declared = set(re.findall(r"^([a-zA-Z0-9_-]+):", source.read_text(), re.MULTILINE))
-        # `{{1,2}}` because this is an f-string: unescaped braces are a format
-        # field, which silently turned the pattern into `-(1, 2)` here.
-        pattern = rf"\b{tool}\s+(?:-{{1,2}}[\w-]+\s+)*([a-zA-Z0-9_-]+)"
-        for target in re.findall(pattern, script):
+        # The tool has to be in command position — start of a line, or after
+        # `;`, `&&`, `||`, `|` or `$(`. A `\b` match anywhere in the text also
+        # matched prose inside an error message ("... or make them public"),
+        # which is how this check first failed on its own wording.
+        pattern = re.compile(
+            rf"(?:^|[;&|]|\$\()\s*{tool}\s+(?:-{{1,2}}[\w-]+\s+)*([A-Za-z0-9_-]+)",
+            re.MULTILINE,
+        )
+        for target in pattern.findall(script):
             if target not in declared:
                 fail(where, f"calls `{tool} {target}`, which is not a target in {source.name}")
 

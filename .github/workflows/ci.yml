@@ -39,6 +39,8 @@ jobs:
           submodules: false
           persist-credentials: false
       - uses: ./.github/actions/checkout-submodules
+        with:
+          token: ${{ secrets.SUBMODULE_TOKEN }}
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
@@ -56,6 +58,8 @@ jobs:
           submodules: false
           persist-credentials: false
       - uses: ./.github/actions/checkout-submodules
+        with:
+          token: ${{ secrets.SUBMODULE_TOKEN }}
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
@@ -79,6 +83,8 @@ jobs:
           submodules: false
           persist-credentials: false
       - uses: ./.github/actions/checkout-submodules
+        with:
+          token: ${{ secrets.SUBMODULE_TOKEN }}
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
@@ -96,6 +102,8 @@ jobs:
           submodules: false
           persist-credentials: false
       - uses: ./.github/actions/checkout-submodules
+        with:
+          token: ${{ secrets.SUBMODULE_TOKEN }}
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -129,6 +137,8 @@ jobs:
           submodules: false
           persist-credentials: false
       - uses: ./.github/actions/checkout-submodules
+        with:
+          token: ${{ secrets.SUBMODULE_TOKEN }}
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -151,6 +161,8 @@ jobs:
           submodules: false
           persist-credentials: false
       - uses: ./.github/actions/checkout-submodules
+        with:
+          token: ${{ secrets.SUBMODULE_TOKEN }}
       - name: Generate the credentials compose requires
         # Proves the documented fresh-clone path as well: `make secrets` is the
         # step that broke twice without any check noticing (VULN-30).
