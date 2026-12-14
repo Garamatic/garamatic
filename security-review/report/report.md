@@ -20,15 +20,15 @@ date: "January 2027"
 | 4. Risk assessment | 22 |
 | 5. Secure coding | 26 |
 | 6. Security testing | 31 |
-| 7. Dependency management (SCA) | 48 |
-| 8. Secrets management | 50 |
-| 9. Logging and monitoring | 52 |
-| 10. What we did not apply, and why | 54 |
-| 11. Conclusion | 56 |
-| Team contributions | 57 |
-| References | 58 |
-| Appendix A — Reproducing the evidence | 59 |
-| Appendix B — Verification of the first-draft mitigation claims | 61 |
+| 7. Dependency management (SCA) | 51 |
+| 8. Secrets management | 53 |
+| 9. Logging and monitoring | 55 |
+| 10. What we did not apply, and why | 57 |
+| 11. Conclusion | 59 |
+| Team contributions | 60 |
+| References | 61 |
+| Appendix A — Reproducing the evidence | 62 |
+| Appendix B — Verification of the first-draft mitigation claims | 63 |
 
 </div>
 
@@ -2045,7 +2045,7 @@ just dast-active-staff   # authenticated staff scan via the cookie proxy (~10 mi
 just sca-images       # 7 images: fixable CVEs (0) + CycloneDX SBOM each
 just sca-python       # pip-audit from uv.lock (0 advisories)
 just sca-iac          # Dockerfile misconfiguration (0 unaccepted)
-make secrets          # 17 required variables -> gitignored .env
+make secrets          # 18 required variables -> gitignored .env
 just setup-check       # proves a clean and a partial .env both succeed
 just sec-alerts        # 7 Prometheus rules: parse, fire, and stay quiet
 docker compose -f demo/docker-compose.yml --env-file .env up -d --build \
@@ -2058,29 +2058,19 @@ Actual output on 2026-12-14, at the state this report describes:
 
 ```text
 $ just sec
-open=1 closed=61 skipped=0
+open=1 closed=63 skipped=0
 open ids: VULN-01
-ok: 62 findings, scorecard = register = detail sections
-ok: 71 threats, 65 fixed, 4 partial, 1 open, 1 not applicable
-ok: STRIDE coverage S 15, T 18, R 5, I 17, D 16, E 18
+ok: 64 findings, scorecard = register = detail sections
+ok: 73 threats, **66 fixed**, **5 partial**, **1 open**, **1 not applicable**
+ok: STRIDE coverage S 16, T 19, R 5, I 18, D 16, E 19
 ok: register = risk matrix = report
 ok: every image reference is pinned to a digest
+ok: 25 template parameters are HTML-encoded before interpolation
+ok: /send requires a configured bearer token before it sends, in both stacks
 ok: 7 alert rules parse and each is covered by a promtool unit test
-ok: no secret in 29 deliverable commits
+ok: no secret in 2 deliverable commits
 ok: 4 historical hit(s), all the two dead demo literals VULN-01 removes
 ok: canary planted in a throwaway repo is reported
-
-$ just ai-sec
-open=0 closed=9 skipped=0
-
-$ just sec-proofs
-13 passed in 4.51s
-
-$ cd agentic-service && OTEL_SDK_DISABLED=true uv run --extra dev pytest
-326 passed
-
-$ dotnet test ticket-masala/src/TicketMasala.Tests/TicketMasala.Tests.csproj
-Passed! - Failed: 0, Passed: 514, Skipped: 0, Total: 514
 ```
 
 The agent delegation end-to-end proof (`security-review/proofs/agent_delegation_e2e.sh`) last ran

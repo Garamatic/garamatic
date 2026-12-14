@@ -1001,3 +1001,29 @@ Also worth keeping: an earlier wave had "proved" the opposite using the `write`
 limiter while signed in — where the partition key is the user id, so the address
 could not affect it. A measurement can be accurate and still not observe the
 property it is cited for.
+## Wave 22 — a service that had never been opened
+
+Eleven waves of review produced 62 findings without reading `mailing-service/src`
+once. It was scanned as a container, as a dependency graph and as a build input, and
+it appeared in the threat model as a box on a diagram. Reading it took an hour and
+produced two findings, because two properties made it invisible: it had **no test
+project**, and its only interesting surface was a route no scanner reached.
+
+`POST /send` was an unauthenticated relay — measured, an anonymous request mailed
+`victim@elsewhere.example` and Mailhog received it — on a port published to every
+interface, from the sender the organisation uses for real notifications. Separately,
+the email templates concatenated broker event data into HTML, so a citizen's ticket
+title arrived as markup under that same trusted sender.
+
+The lesson is narrower than "read everything". Every technique used in this review
+depends on either a scanner-visible surface or a test that can go red. A service
+with one route and no suite is a blind spot *by construction*, and no amount of
+careful scanning closes it. What closed it was reading, then giving the service the
+two things it lacked: a route guard with a checker, and a test project.
+
+Two of my own first attempts were the defect this review keeps naming. The template
+test asserted the payload's absence (`DoesNotContain("onerror=")`) when the escaped
+text legitimately still contains it — it described the input, not the property. And
+the token helper accepted a bare `Authorization: <token>` because it stripped the
+scheme only when present, which the unset-variable test had been asserting by
+accident. Both now pin the binding rather than a spelling.
