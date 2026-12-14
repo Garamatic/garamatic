@@ -127,6 +127,17 @@ not before, and neither of them closes it:
   first `ghp_` string was 33 characters where the rule needs 36 — both "passed"
   without exercising a single rule. A synthetic value is only a test if you have
   first watched it fail on its own.
+- A **history gate with two scopes** (`bin/secret-scan.sh`, wired into `just sec`
+  on 2026-12-14). Before it the scan ran inside these proofs or by hand, so nothing
+  failed a build: `just sec` was green while a full-history scan reported four
+  hits. `range` scans the commits this branch has that `origin/main` does not and
+  fails on any hit; `history` scans everything and fails on any hit that is **not**
+  one of the two literals above, so a *new* secret in old commits surfaces instead
+  of blending into the known ones. `--selftest` plants a synthetic key in a
+  throwaway repository and fails unless the scan reports it — a gate nobody has
+  watched fail is not a gate. Measured: `range` 0 of 20 commits, `history` 4 hits
+  (all known), selftest reports the canary, and removing one literal from the known
+  list turns `history` red on the file that carries it.
 - A **non-destructive rehearsal** (`proofs/vuln_01_rewrite_plan.sh`): clones
   `ticket-masala`, runs `git filter-repo` on the clone, and proves the result —
   1 key before, 0 after, 695 commits re-hashed, 996 files still in `HEAD`. The

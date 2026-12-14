@@ -24,6 +24,18 @@ sec:
     python3 bin/check-findings-register.py
     python3 bin/check-threat-model.py
     python3 bin/pin-images.py --check
+    bash bin/secret-scan.sh
+    bash bin/secret-scan.sh history
+    bash bin/secret-scan.sh --selftest
+
+# VULN-01: two scopes, because they answer different questions. `range` asks
+# whether this work introduced a secret; `history` asks whether history holds
+# anything other than the two dead demo literals the rewrite plan removes, and
+# `--selftest` proves the scan can fail at all.
+sec-secrets:
+    bash bin/secret-scan.sh
+    bash bin/secret-scan.sh history
+    bash bin/secret-scan.sh --selftest
 
 sec-strict:
     ./security-review/proofs/scorecard.sh --strict

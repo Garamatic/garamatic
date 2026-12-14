@@ -24,8 +24,13 @@ services: ticket-masala (web + tests), security-review (meta-repo)
     the login form on every run and spending the five-attempt login budget.
 - Scorecard row `VULN-57` now also requires `WebEncoders.Base64UrlEncode` in the
   emitter and the test that pins it; the closed-summary sentence names both.
-- Records: `findings-register.md` VULN-57 detail, `proofs/RUNTIME.md` §24,
-  `report.md` §6.17, `security-review/README.md` proof table.
+- `bin/secret-scan.sh` (new): three scopes for VULN-01 — `range` (commits not on
+  `origin/main`), `history` (everything, tolerating only the two dead demo
+  literals), `--selftest` (synthetic key in a throwaway repo must be reported).
+  Wired into `just sec` and exposed as `just sec-secrets`. Before it, `just sec`
+  was green while a full-history scan reported four hits: nothing enforced it.
+- Records: `findings-register.md` VULN-57 and VULN-01 details, `proofs/RUNTIME.md`
+  §24, `report.md` §6.17, `security-review/README.md` proof table.
 
 ## Decisions
 - Fix the generator **and** make the checker entity-decode. The generator removes
@@ -49,5 +54,8 @@ services: ticket-masala (web + tests), security-review (meta-repo)
   the change (was ~1 in 3).
 - Mutations: standard base64 and a renamed test each flip VULN-57 to OPEN;
   `'unsafe-eval'` and an `onclick=` (from the earlier wave) still do.
-- `just sec` 1 open / 55 closed · `--strict` exit 1 · register, threat model and
-  pin checks green · `report.pdf` rebuilt (60 pp).
+- `just sec` 1 open / 55 closed · `--strict` exit 1 · register, threat model, pin
+  and both secret scopes green · `report.pdf` rebuilt (60 pp).
+- Secret gate mutations: removing `garamatic-agentic-secret-key` from the known
+  list turns `history` red on `DEMO_REVIEW_REPORT.md`; the canary fails the run
+  when the scan stops matching (verified by the first draft, which matched nothing).
