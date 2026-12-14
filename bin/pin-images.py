@@ -44,7 +44,12 @@ DOCKERFILE_FROM = re.compile(
     re.IGNORECASE,
 )
 
-DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
+# A digest *group*, so a doubled `@sha256:A@sha256:A` is recognised as malformed
+# rather than passing as "pinned" (VULN-58).
+DIGEST = re.compile(r"(@sha256:[0-9a-f]{64})+")
+# Exactly one digest and nothing after it. `--check` matched a trailing digest
+# only, so three references carrying the same digest twice passed the gate.
+PINNED = re.compile(r"^[^@\s]+@sha256:[0-9a-f]{64}$")
 
 
 def dockerfiles() -> list[Path]:
@@ -106,7 +111,7 @@ def check() -> int:
     for path, _kind, _match, ref in targets():
         if ref.startswith("$") or ref == "scratch":
             continue
-        if not DIGEST.search(ref):
+        if not PINNED.match(ref):
             unpinned.append((path.relative_to(ROOT), ref))
     if not unpinned:
         print("ok: every image reference is pinned to a digest")
@@ -130,7 +135,7 @@ def pin(refresh: bool) -> int:
         if not has_tag(ref):
             print(f"  warn: {path.relative_to(ROOT)}: {ref!r} has no tag, only a digest")
         base = strip_digest(ref)
-        if DIGEST.search(ref) and not refresh:
+        if PINNED.match(ref) and not refresh:
             continue
         if base not in cache:
             cache[base] = resolve(base)

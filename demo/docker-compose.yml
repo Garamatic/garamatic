@@ -602,6 +602,8 @@ services:
       - '--storage.tsdb.path=/prometheus'
     volumes:
       - ../monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      # Detection rules, loaded by the `rule_files` entry in that config.
+      - ../monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       # Scrape credential for the guarded /metrics endpoints (T-52).
       # Written by `make secrets`; read here, never baked into an image.
       - ../.secrets/metrics_token:/etc/prometheus/metrics_token:ro
@@ -722,7 +724,7 @@ services:
   # HEALTH DASHBOARD — Lightweight JSON API + HTML UI
   # ════════════════════════════════════════════════════════════
   heartbeat-monitor:
-    image: python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
+    image: python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
     container_name: garamatic_heartbeat_monitor
     ports:
       - "8084:8080"
@@ -752,7 +754,7 @@ services:
       retries: 5
 
   heartbeat-publisher:
-    image: python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
+    image: python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
     container_name: garamatic_heartbeat_publisher
     environment:
       - RABBITMQ_HOST=rabbitmq
