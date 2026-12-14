@@ -1082,3 +1082,28 @@ failed on the comment explaining its removal (it now matches the tag), and a `pr
 `HEAD`, which I reverted and reapplied as 16 lines. The habit worth keeping is the same
 each time: run the check against the defect, not against a description of it.
 
+## 2026-12-14 — the broker was a transport, not a boundary
+
+Eleven containers authenticated to RabbitMQ with one account. The broker could answer "is
+this caller authenticated?" and never "is this caller allowed?", and the consequence was
+concrete: `mailing.queue` is bound to `email.send`, and `odoo-bridge` to
+`event.invoice.create_requested` with auto-posting on, so one credential could mail anyone or
+make the ERP post an invoice.
+
+RabbitMQ's permission model has three parts and the stack exercises all of them in ways the
+examples do not make obvious. Binding a queue is a **write** to that queue, and binding also
+needs **read** on the exchange — both discovered from `ACCESS_REFUSED` messages against the
+running broker, not from reading. Then the part that actually decides authority: `write` on
+an exchange permits any routing key, so the publish allow-list has to be a topic permission
+(`^event\.(ticket|email)\..*$` and so on), or the account is a shared credential with a
+different name.
+
+Two mistakes are worth keeping. The denial probe first printed **ALLOWED for all four**
+attempts, including an account whose grants are deny-all: `basic_publish` is fire-and-forget
+and the 403 arrives afterwards, so only `confirm_delivery()` makes the assertion mean
+anything. And the offline checker passed three mutations it should have caught — it read the
+seeder's deny-all from the grant table rather than the `rabbitmqctl` call that applies it, and
+it accepted a *comment* mentioning the init script as proof the broker runs it. Both are the
+same shape as defects this review has found in other people's gates: the check described the
+intent instead of the effect.
+

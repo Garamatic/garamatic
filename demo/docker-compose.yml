@@ -28,6 +28,27 @@ services:
       # default `guest` user is never provisioned.
       - RABBITMQ_DEFAULT_USER=${RABBITMQ_USER:?RABBITMQ_USER must be set}
       - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
+      # The operator account above is for the management UI and for this init
+      # step. Services never use it: each gets its own account below, granted
+      # only the queues it consumes and the routing keys it publishes.
+      - RABBITMQ_USER=${RABBITMQ_USER:?RABBITMQ_USER must be set}
+      - RABBITMQ_TICKETMASALA_PASSWORD=${RABBITMQ_TICKETMASALA_PASSWORD:?RABBITMQ_TICKETMASALA_PASSWORD must be set}
+      - RABBITMQ_GATEKEEPER_PASSWORD=${RABBITMQ_GATEKEEPER_PASSWORD:?RABBITMQ_GATEKEEPER_PASSWORD must be set}
+      - RABBITMQ_MAILING_PASSWORD=${RABBITMQ_MAILING_PASSWORD:?RABBITMQ_MAILING_PASSWORD must be set}
+      - RABBITMQ_ODOO_PASSWORD=${RABBITMQ_ODOO_PASSWORD:?RABBITMQ_ODOO_PASSWORD must be set}
+      - RABBITMQ_AGENTIC_PASSWORD=${RABBITMQ_AGENTIC_PASSWORD:?RABBITMQ_AGENTIC_PASSWORD must be set}
+      - RABBITMQ_HEARTBEAT_PASSWORD=${RABBITMQ_HEARTBEAT_PASSWORD:?RABBITMQ_HEARTBEAT_PASSWORD must be set}
+      - RABBITMQ_SEEDER_PASSWORD=${RABBITMQ_SEEDER_PASSWORD:?RABBITMQ_SEEDER_PASSWORD must be set}
+    volumes:
+      - ./rabbitmq/init-permissions.sh:/etc/rabbitmq/init-permissions.sh:ro
+    # The stock image has no init hook, so the server runs in the background of
+    # this command while demo/rabbitmq/init-permissions.sh applies the grants,
+    # then `wait` keeps the container attached to it.
+    command: >
+      bash -c "rabbitmq-server &
+      until rabbitmq-diagnostics -q check_running >/dev/null 2>&1; do sleep 1; done;
+      /etc/rabbitmq/init-permissions.sh;
+      wait"
     networks:
       - garamatic_app
     healthcheck:
@@ -69,8 +90,8 @@ services:
       - MASALA_SEEDED_CUSTOMER_PASSWORD=${MASALA_SEEDED_CUSTOMER_PASSWORD:?MASALA_SEEDED_CUSTOMER_PASSWORD must be set (run 'make secrets')}
       - RabbitMQ__HostName=rabbitmq
       - RabbitMQ__Port=5672
-      - RabbitMQ__UserName=${RABBITMQ_USER:?RABBITMQ_USER must be set}
-      - RabbitMQ__Password=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
+      - RabbitMQ__UserName=ticket-masala
+      - RabbitMQ__Password=${RABBITMQ_TICKETMASALA_PASSWORD:?RABBITMQ_TICKETMASALA_PASSWORD must be set}
       - OPENAI_BASE_URL=${LLAMA_BASE_URL:-http://llama:8080/v1}
       - OPENAI_API_KEY=${LLAMA_API_KEY:?LLAMA_API_KEY must be set (run 'make secrets')}
       - OpenAI__Provider=llamacpp
@@ -127,8 +148,8 @@ services:
       - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
       - RabbitMQ__HostName=rabbitmq
       - RabbitMQ__Port=5672
-      - RabbitMQ__UserName=${RABBITMQ_USER:?RABBITMQ_USER must be set}
-      - RabbitMQ__Password=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
+      - RabbitMQ__UserName=gatekeeper
+      - RabbitMQ__Password=${RABBITMQ_GATEKEEPER_PASSWORD:?RABBITMQ_GATEKEEPER_PASSWORD must be set}
       - Gatekeeper__ApiKey=${GATEKEEPER_API_KEY:?GATEKEEPER_API_KEY must be set}
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4318
       - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
@@ -161,8 +182,8 @@ services:
       - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
       - RabbitMQ__Host=rabbitmq
       - RabbitMQ__Port=5672
-      - RabbitMQ__Username=${RABBITMQ_USER:?RABBITMQ_USER must be set}
-      - RabbitMQ__Password=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
+      - RabbitMQ__Username=mailing
+      - RabbitMQ__Password=${RABBITMQ_MAILING_PASSWORD:?RABBITMQ_MAILING_PASSWORD must be set}
       - SendGrid__ApiKey=${SENDGRID_API_KEY}
       - SendGrid__FromEmail=${SENDGRID_FROM_EMAIL:-demo@garamatic.io}
       - SendGrid__FromName=${SENDGRID_FROM_NAME:-Garamatic Demo}
@@ -232,8 +253,8 @@ services:
       - ticket_api_key=${AGENTIC_API_KEY:?AGENTIC_API_KEY must be set}
       - odoo_bridge_url=http://odoo-integration:8080
       - rabbitmq_host=rabbitmq
-      - rabbitmq_user=${RABBITMQ_USER:?RABBITMQ_USER must be set}
-      - rabbitmq_pass=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
+      - rabbitmq_user=agentic
+      - rabbitmq_pass=${RABBITMQ_AGENTIC_PASSWORD:?RABBITMQ_AGENTIC_PASSWORD must be set}
       # LLM defaults to the local llama.cpp container. Switching to a hosted
       # provider (openrouter/openai) sends ticket and customer text to a third
       # party, so it also requires ALLOW_THIRD_PARTY_LLM=1 — the service refuses
@@ -289,8 +310,8 @@ services:
       - API_KEY=${AGENTIC_API_KEY:?AGENTIC_API_KEY must be set}
       - odoo_bridge_url=http://odoo-integration:8080
       - rabbitmq_host=rabbitmq
-      - rabbitmq_user=${RABBITMQ_USER:?RABBITMQ_USER must be set}
-      - rabbitmq_pass=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
+      - rabbitmq_user=agentic
+      - rabbitmq_pass=${RABBITMQ_AGENTIC_PASSWORD:?RABBITMQ_AGENTIC_PASSWORD must be set}
       - LLM_PROVIDER=${LLM_PROVIDER:-llamacpp}
       - LLM_MODEL=${LLM_MODEL:-qwen3.5:2b-q4_K_M}
       - ALLOW_THIRD_PARTY_LLM=${ALLOW_THIRD_PARTY_LLM:-0}
@@ -335,8 +356,8 @@ services:
     container_name: garamatic_demo_agentic_consumer
     environment:
       - rabbitmq_host=rabbitmq
-      - rabbitmq_user=${RABBITMQ_USER:?RABBITMQ_USER must be set}
-      - rabbitmq_pass=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
+      - rabbitmq_user=agentic
+      - rabbitmq_pass=${RABBITMQ_AGENTIC_PASSWORD:?RABBITMQ_AGENTIC_PASSWORD must be set}
       - ticket_api_url=http://ticket-masala:8080
       - ticket_api_key=${AGENTIC_API_KEY:?AGENTIC_API_KEY must be set}
       - LLM_PROVIDER=${LLM_PROVIDER:-llamacpp}
@@ -379,8 +400,8 @@ services:
       - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
       - RabbitMQ__HostName=rabbitmq
       - RabbitMQ__Port=5672
-      - RabbitMQ__UserName=${RABBITMQ_USER:?RABBITMQ_USER must be set}
-      - RabbitMQ__Password=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
+      - RabbitMQ__UserName=odoo-bridge
+      - RabbitMQ__Password=${RABBITMQ_ODOO_PASSWORD:?RABBITMQ_ODOO_PASSWORD must be set}
       - HealthChecks__Port=8080
       - LiteDb__ConnectionString=Filename=/app/data/seeded_state.db;Connection=shared
       - Odoo__BaseUrl=http://odoo:8069
@@ -559,8 +580,8 @@ services:
       - RABBITMQ_URL=http://rabbitmq:15672
       # The management API needs these: there is no guest account, so an
       # unauthenticated readiness probe answers 401 forever and the seed aborts.
-      - RABBITMQ_USER=${RABBITMQ_USER:?RABBITMQ_USER must be set}
-      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
+      - RABBITMQ_USER=seeder
+      - RABBITMQ_PASSWORD=${RABBITMQ_SEEDER_PASSWORD:?RABBITMQ_SEEDER_PASSWORD must be set}
       - MAILHOG_URL=http://mailhog:8025
       - GATEKEEPER_API_KEY=${GATEKEEPER_API_KEY:?GATEKEEPER_API_KEY must be set}
       - SEED_COUNT=1
@@ -733,8 +754,8 @@ services:
     environment:
       - RABBITMQ_HOST=rabbitmq
       - RABBITMQ_PORT=5672
-      - RABBITMQ_USER=${RABBITMQ_USER:?RABBITMQ_USER must be set}
-      - RABBITMQ_PASS=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
+      - RABBITMQ_USER=heartbeat
+      - RABBITMQ_PASS=${RABBITMQ_HEARTBEAT_PASSWORD:?RABBITMQ_HEARTBEAT_PASSWORD must be set}
       - HEARTBEAT_TIMEOUT=3.0
       - PORT=8080
     volumes:
@@ -761,8 +782,8 @@ services:
     environment:
       - RABBITMQ_HOST=rabbitmq
       - RABBITMQ_PORT=5672
-      - RABBITMQ_USER=${RABBITMQ_USER:?RABBITMQ_USER must be set}
-      - RABBITMQ_PASS=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
+      - RABBITMQ_USER=heartbeat
+      - RABBITMQ_PASS=${RABBITMQ_HEARTBEAT_PASSWORD:?RABBITMQ_HEARTBEAT_PASSWORD must be set}
       - HEARTBEAT_INTERVAL=1.0
     volumes:
       - ../scripts/heartbeat-publisher.py:/app/heartbeat-publisher.py:ro

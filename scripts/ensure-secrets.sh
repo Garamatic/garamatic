@@ -38,9 +38,24 @@ gen() { openssl rand -hex "$1"; }
 # name:generator:length — mirrors what docker compose refuses to start without.
 # Keep this list in sync with the ':?' references in the compose files;
 # bin/setup-check.py fails if it drifts.
+#
+# No comments inside REQUIRED: it is parsed with `IFS=: read`, which does not
+# skip `#` lines — a comment there became a credential named "# One broker
+# account ..." and was written into .env as one.
+#
+# One broker account per service (fixed username, generated password) so the
+# broker is an authorisation boundary; the grants are in
+# demo/rabbitmq/init-permissions.sh.
 REQUIRED="
 RABBITMQ_USER:fixed:garamatic
 RABBITMQ_PASSWORD:hex:24
+RABBITMQ_TICKETMASALA_PASSWORD:hex:24
+RABBITMQ_GATEKEEPER_PASSWORD:hex:24
+RABBITMQ_MAILING_PASSWORD:hex:24
+RABBITMQ_ODOO_PASSWORD:hex:24
+RABBITMQ_AGENTIC_PASSWORD:hex:24
+RABBITMQ_HEARTBEAT_PASSWORD:hex:24
+RABBITMQ_SEEDER_PASSWORD:hex:24
 POSTGRES_PASSWORD:hex:24
 ODOO_ADMIN_USER:fixed:admin
 ODOO_ADMIN_PASSWORD:hex:24

@@ -1383,6 +1383,18 @@ else
   open VULN-71 Low "garamatic-web headers are missing or shadowed: $(python3 "$REPO/bin/check-web-headers.py" --id VULN-71 2>&1 | head -1 | cut -c1-160)"
 fi
 
+# --- VULN-72: every service shared one broker credential (T-72) --------------
+# The broker was a transport with an authentication step bolted on: any holder of
+# the one credential could publish `email.send` under the transaction-mail identity,
+# or forge `event.invoice.created` and have the ERP post an invoice. Proven on the
+# live stack (proofs/broker_grants_live.sh): the deny-lists hold, and each consumer
+# is connected under its own account.
+if python3 "$REPO/bin/check-broker-grants.py" >/dev/null 2>&1; then
+  closed VULN-72 High "one RabbitMQ account per service, each scoped to its own queues and publish keys by topic permission; the seeder holds no broker rights; measured live: 4/4 denials hold and 4/4 consumers connect under their own accounts"
+else
+  open VULN-72 High "services are not isolated on the broker: $(python3 "$REPO/bin/check-broker-grants.py" 2>&1 | head -1 | cut -c1-160)"
+fi
+
 printf '%s\n' "----------------------------------------------------------------------------"
 printf 'open=%d closed=%d skipped=%d\n' "$OPEN" "$CLOSED" "$SKIP"
 [ "$OPEN" -gt 0 ] && printf 'open ids: %s\n' "${OPEN_IDS[*]}"

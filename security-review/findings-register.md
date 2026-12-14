@@ -15,7 +15,7 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-14): 71 findings, **1 open, 70 closed**. VULN-01 is the
+Current state (2026-12-14): 72 findings, **1 open, 71 closed**. VULN-01 is the
 last one: it needs the key revoked in the provider console and the git history
 rewritten, both of which are the repository owner's call. `scorecard.sh`
 reports the same `open=1 closed=67`: its counters count ids rather than rows, and
@@ -100,6 +100,7 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-69 | Medium | 5.3 | `masala-web` served **every `/assets/*.js` and `/assets/*.css` with no security header** — nginx replaces rather than merges `add_header`, and the cache location declared its own `Cache-Control`, so nosniff, X-Frame-Options and CSP were dropped for the whole static half of the site | 4, 5 | CLOSED |
 | VULN-70 | Medium | 5.3 | `config-viewer.html` loaded `cdn.tailwindcss.com` — an **unpinned in-browser compiler** — plus four cdnjs resources with no `integrity`, on a site with no CSP: third-party script execution on a published page, with nothing constraining it | 2, 5 | CLOSED |
 | VULN-71 | Low | 3.1 | `garamatic-web` set **no security headers at all** and published its nginx version in the `Server` header | 2, 4 | CLOSED |
+| VULN-72 | High | 6.5 | Every service authenticated to RabbitMQ with **one shared credential**, so the broker was a transport rather than a boundary: any holder could publish `email.send` under the transaction-mail identity or forge `event.invoice.created` and have the ERP post an invoice | 3, 5 | CLOSED |
 
 
 ---
@@ -2967,3 +2968,69 @@ request.
 `GET /script.js` both return the header set and `Server: nginx`. The page's script was run
 under the policy in headless Chromium: `#uptime` filled (`UPTIME: 805d 19:55:15`) and no
 CSP violation was logged.
+
+## VULN-72 — One broker credential for eleven services (T-72)
+
+The stack had per-service HTTP credentials and a single AMQP account. Every one of
+`ticket-masala`, `gatekeeper-api`, `mailing-service`, `odoo-integration`, the three agentic
+containers, the seeder and the two heartbeat containers connected as `garamatic`, so the
+broker could answer "is this caller authenticated?" and never "is this caller allowed?".
+
+The consequence is not theoretical. `mailing.queue` is bound to `email.send`, so anything
+holding the credential could send arbitrary mail under the transactional-mail identity —
+the same harm VULN-63 closed at the HTTP route, one layer down. `odoo-bridge` is bound to
+`event.invoice.create_requested`, and `AutoPostInvoices` is on, so a forged event becomes a
+posted invoice.
+
+### Fixed
+
+`demo/rabbitmq/init-permissions.sh` creates one account per service (fixed username,
+generated password from `make secrets`) and grants three things per account:
+
+- `configure` — the exchanges and queues that service declares;
+- `write` — the exchanges it publishes to **and its own queues**, because binding a queue
+  is a write to that queue (measured: without this, every `QueueBind` failed with
+  `ACCESS_REFUSED - write access to queue 'mailing.deadletter'`);
+- `read` — its own queues and the exchanges it binds to (binding also needs read on the
+  exchange: `ACCESS_REFUSED - read access to exchange 'event_exchange.dlx'`).
+
+`write` alone cannot restrict *which* routing key is published, so the publish authority
+comes from topic permissions, pinned per service:
+`ticket-masala → ^event\.(ticket|email)\..*$`, `odoo-bridge → ^event\.(invoice|payment)\..*$`,
+`agentic → email.send + event\.{ticket,invoice,payment}\.*`,
+`mailing → its own keys`, `heartbeat → heartbeat` only, `gatekeeper → ^event\.(ticket|invoice|payment)\..*$`.
+The seeder, which only prints the management URL, gets the `monitoring` tag and deny-all.
+
+Measured live (`proofs/broker_grants_live.sh`, 8/8):
+
+```text
+ok   agentic_consumer consumed by 'agentic'
+ok   mailing.queue consumed by 'mailing'
+ok   odoo-bridge consumed by 'odoo-bridge'
+ok   ticketmasala.ticket.created consumed by 'ticket-masala'
+ok   heartbeat publishes event.ticket.created -> denied
+ok   ticket-masala publishes email.send -> denied
+ok   ticket-masala reads mailing.queue -> denied
+ok   seeder publishes event.ticket.created -> denied
+```
+
+and the flows still run: an ingestion POST through the gatekeeper (`202`) produced mail in
+Mailhog and was consumed by `mailing.queue`, `ticketmasala.ticket.created`, `odoo-bridge`
+and `agentic_consumer`.
+
+### Residual, stated rather than hidden
+
+The gatekeeper is an ingestion relay: it maps an arbitrary `eventType` from its request
+body onto `event.{type}`, so it legitimately publishes the three namespaces it validates
+(`ticket`, `invoice`, `payment`). It is therefore still able to forge any of those, which is
+a property of the ingestion API rather than of the credential — and it can no longer touch
+mail. Closing that needs a fixed contract per ingestion template; it is now the only service
+with breadth.
+
+**Verify** `python3 bin/check-broker-grants.py` (offline: no service may hold the operator
+account, every publishing account must have a topic permission, the seeder's applied
+call must be deny-all, and the broker must actually execute the grant script) plus
+`security-review/proofs/broker_grants_live.sh`. Four mutations flip the checker; two of
+them initially *did not* — it read the seeder's deny-all from the table rather than the
+call that applies it, and it accepted a comment mentioning the script as proof the broker
+runs it.

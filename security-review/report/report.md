@@ -26,9 +26,9 @@ date: "January 2027"
 | 10. What we did not apply, and why | 60 |
 | 11. Conclusion | 62 |
 | Team contributions | 63 |
-| References | 65 |
-| Appendix A — Reproducing the evidence | 66 |
-| Appendix B — Verification of the first-draft mitigation claims | 68 |
+| References | 66 |
+| Appendix A — Reproducing the evidence | 67 |
+| Appendix B — Verification of the first-draft mitigation claims | 69 |
 
 </div>
 
@@ -44,7 +44,7 @@ the rest with a concrete recommendation.
 
 | Practice | What we did | Main result |
 |---|---|---|
-| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 80 threats (16 core, 64 integration): 73 fixed, 5 partial, 1 open, 1 N/A |
+| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 80 threats (16 core, 64 integration): 74 fixed, 4 partial, 1 open, 1 N/A |
 | Risk management | Likelihood × impact (1–4 each), four bands | Inherent, current and target rating per threat |
 | Secure coding | 8 fixes implemented and tested in `agentic-service`; claims in our own draft checked against code | AI agent can no longer approve its own payments; auth fails closed |
 | SAST / DAST | semgrep, ruff, ShellCheck; OWASP ZAP 2.17.1 + 15 targeted HTTP checks; nuclei 3.11.1 over the live stack | DAST confirmed the fixes at runtime and found 6 new issues; nuclei found the Odoo database-manager takeover (T-51) |
@@ -252,7 +252,7 @@ scanning it with ZAP, and trying to log in.
 | T-69 | D | P5 health probe | The agent's health probe reported any failure of `list_tickets(limit=1)` as an outage, so a correctly refused service list made a healthy dependency report itself down | VULN-50 | **Fixed** — the probe calls the API's unauthenticated liveness route; 5xx and network errors are failures |
 | T-70 | D | Detection | The review's alert recommendations were prose: `monitoring/prometheus/prometheus.yml` carried no `rule_files`, so Prometheus had never evaluated a single rule and nothing would have said a service had stopped answering | VULN-58 | **Fixed** — seven rules loaded by the running config; a promtool unit test asserts each fires on the traffic shape it is written for and stays quiet below it; a real 401 burst fired `AuthenticationFailureSpike`. Residual: no Alertmanager receiver |
 | T-71 | S, E | P3/P5 entry | The forwarded-header trust lists were cleared and the comment claimed that silenced `X-Forwarded-For`; an empty list means trust every peer, so a caller chose the address the rate limiters partition on | VULN-62 | **Fixed** |
-| T-72 | S, E | P4 mailing-service, P5 entry | `POST /send` mailed any recipient, subject and body with no credential, from the service's configured sender, on a port published to every interface — an open relay once a SendGrid key is set | VULN-63 | **Partial** |
+| T-72 | S, E | P4 mailing-service, P5 entry | `POST /send` mailed any recipient, subject and body with no credential, from the service's configured sender — an open relay once a SendGrid key is set; and one shared broker credential let any service publish `email.send` or a forged invoice event | VULN-63, VULN-72 | **Fixed** |
 | T-73 | T, I | P4 mailing-service | Transactional email HTML interpolated broker event data raw, so a citizen's ticket title became markup in mail sent under the service's own verified sender | VULN-64 | **Fixed** |
 | T-74 | T, I | P2 invoice pipeline | Concurrent redelivery of one resolved ticket created duplicate posted invoices — the consumer starts a task per delivery, deduplication and creation are check-then-act, and Odoo has no unique constraint on `ref` | VULN-65 | **Fixed** |
 | T-75 | D, R | P2 detectability | The invoice test project stopped compiling in June and nothing constructed the state machine, so the money path had no working tests | VULN-66 | **Fixed** |
@@ -2049,9 +2049,9 @@ risk, especially where an AI model can trigger actions: we fixed the worst of
 those (agent self-approval, unauthenticated agent and MCP endpoints, fail-open
 configuration) and confirmed the fixes with automated tests and DAST.
 
-What remains is not a list of fixes. Of 71 findings, 70 are closed and one — the
+What remains is not a list of fixes. Of 72 findings, 71 are closed and one — the
 leaked key — needs an owner decision (revoke, then rewrite history), not code. Of
-80 threats, 73 are fixed, 5 partial and 1 open, and the partials are the ones code
+80 threats, 74 are fixed, 4 partial and 1 open, and the partials are the ones code
 cannot finish alone: an operator's DPA assertion (T-22), prompt injection, which
 cannot be shown impossible (T-07), a malware scanner deployed rather than written
 (T-40), a broker credential boundary rather than a route guard (T-72), and a
@@ -2118,6 +2118,46 @@ is the gate, and it fails if it parsed fewer `location` blocks than the file dec
 because a checker that reads a subset reports CLOSED for code it never saw. That is not
 theoretical: the first version of this checker reported `VULN-69` closed while inspecting
 one block out of three.
+
+## 6.25 Every service held the same broker credential
+
+The stack had per-service HTTP credentials and one AMQP account: `ticket-masala`,
+`gatekeeper-api`, `mailing-service`, `odoo-integration`, the three agentic containers, the
+seeder and both heartbeat containers all connected as `garamatic`. The broker could answer
+"is this caller authenticated?" and never "is this caller allowed?".
+
+That is not a cosmetic gap. `mailing.queue` is bound to the `email.send` routing key, so any
+holder of the credential could send arbitrary mail under the transactional-mail identity —
+the harm §6.22 closed at the HTTP route, one layer down. And `odoo-bridge` is bound to
+`event.invoice.create_requested` with auto-posting on, so one forged event becomes a posted
+invoice.
+
+Each service now holds its own account, and the publish authority is pinned by topic
+permission rather than by the exchange alone. Two details took measurement to find, and both
+are invisible in the RabbitMQ documentation's examples: binding a queue is a **write** to that
+queue, and binding also needs **read** on the exchange. Without the first, every `QueueBind`
+answered `ACCESS_REFUSED - write access to queue 'mailing.deadletter'`; without the second,
+`ACCESS_REFUSED - read access to exchange 'event_exchange.dlx'`.
+
+The claim is the denial, so it was measured as one (`security-review/proofs/broker_grants_live.sh`):
+
+```text
+ok   ticket-masala publishes email.send -> denied
+ok   heartbeat publishes event.ticket.created -> denied
+ok   ticket-masala reads mailing.queue -> denied
+ok   seeder publishes event.ticket.created -> denied
+```
+
+`basic_publish` is fire-and-forget, so the first version of that probe printed **ALLOWED for
+all four**, including the seeder whose grants are deny-all — the refusal arrives after the
+call returns. The publisher-confirm channel is what makes the assertion mean anything, and
+the live flows were then re-run to show the grants did not break delivery: an ingestion POST
+through the gatekeeper produced mail in Mailhog and was consumed by four services.
+
+One residual is stated rather than hidden: the gatekeeper is an ingestion relay, mapping an
+arbitrary `eventType` onto `event.{type}`, so it can still forge any of the three namespaces
+it validates. That is a property of the ingestion contract, not of the credential — and it
+can no longer reach mail.
 
 ## Work items
 
@@ -2193,10 +2233,10 @@ Actual output on 2026-12-14, at the state this report describes:
 
 ```text
 $ just sec
-open=1 closed=70 skipped=0
+open=1 closed=71 skipped=0
 open ids: VULN-01
-ok: 71 findings, scorecard = register = detail sections
-ok: 80 threats, **73 fixed**, **5 partial**, **1 open**, **1 not applicable**
+ok: 72 findings, scorecard = register = detail sections
+ok: 80 threats, **74 fixed**, **4 partial**, **1 open**, **1 not applicable**
 ok: STRIDE coverage S 16, T 24, R 7, I 22, D 18, E 19
 ok: register = risk matrix = report
 ok: every image reference is pinned to a digest
@@ -2205,9 +2245,9 @@ ok: /send requires a configured bearer token before it sends, in both stacks
 ok: a per-ticket gate serialises the deduplication check and the invoice creation
 ok: the invoice boundary refuses malformed money before Odoo sees it, and zero is distinct from negative
 ok: retryability is read from the exception's flag, not matched against the message
-ok: Passed!  - Failed:     0, Passed:    67, Skipped:     0, Total:    67, Duration: 365 ms - OdooIntegration.Worker.Tests.dll (net10.0)
+ok: Passed!  - Failed:     0, Passed:    67, Skipped:     0, Total:    67, Duration: 366 ms - OdooIntegration.Worker.Tests.dll (net10.0)
 ok: 7 alert rules parse and each is covered by a promtool unit test
-ok: no secret in 7 deliverable commits
+ok: no secret in 8 deliverable commits
 ok: 4 historical hit(s), all the two dead demo literals VULN-01 removes (history rewrite still outstanding)
 ok: canary planted in a throwaway repo is reported (1 finding(s))
 ```

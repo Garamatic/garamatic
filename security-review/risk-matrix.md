@@ -43,7 +43,7 @@ Current distribution: Low 57, Medium 20, High 2.
 | T-42 | E | Missing role checks; anonymous SeedController | claim check T13, VULN-11, VULN-31 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-51 | S,I | Odoo master password at image default: unauthenticated dump | VULN-28 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
 | T-54 | S,E | Anonymous full CRUD on /api/v1/work-containers | VULN-31 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
-| T-72 | S,E | Unauthenticated /send relayed mail from the service's own sender | VULN-63 | Partial | 4x4=16 | 1x4=4 Medium | 1x4=4 |
+| T-72 | S,E | Unauthenticated /send relayed mail; one shared broker credential | VULN-63, VULN-72 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
 | T-74 | T,I | Concurrent redelivery produced duplicate posted invoices | VULN-65 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
 | T-01 | S | Citizen identity is any typed email | VULN-04 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
 | T-02 | S | Static gatekeeper key in public nginx image | VULN-05 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |

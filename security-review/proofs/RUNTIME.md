@@ -1541,3 +1541,46 @@ its server scope was truncated by a comment containing the word "location". It n
 the number of blocks it parsed differs from the number declared, so a partial parse cannot
 report CLOSED — and that coverage check immediately surfaced `location /health`, which
 shadowed the header set with an `add_header Content-Type` of its own.
+
+## 27. The broker as a boundary: one account per service (VULN-72)
+
+Every service authenticated to RabbitMQ as `garamatic`. Measured against the management API
+before the change: eleven containers, one account, no per-service authority. `mailing.queue`
+is bound to `email.send` and `odoo-bridge` to `event.invoice.create_requested` with
+auto-posting on, so one credential could mail anyone or make the ERP post an invoice.
+
+`demo/rabbitmq/init-permissions.sh` now creates one account per service and applies
+`configure`/`write`/`read` plus topic permissions; the live proof is
+`proofs/broker_grants_live.sh`:
+
+```text
+ok   agentic_consumer consumed by 'agentic'
+ok   mailing.queue consumed by 'mailing'
+ok   odoo-bridge consumed by 'odoo-bridge'
+ok   ticketmasala.ticket.created consumed by 'ticket-masala'
+ok   heartbeat publishes event.ticket.created -> denied
+ok   ticket-masala publishes email.send -> denied
+ok   ticket-masala reads mailing.queue -> denied
+ok   seeder publishes event.ticket.created -> denied
+```
+
+Flow check after the change (gatekeeper ingestion, `202`): mail arrived in Mailhog for the
+submitted address and the queues reported deliveries on `mailing.queue`,
+`ticketmasala.ticket.created`, `odoo-bridge` and `agentic_consumer`.
+
+Permission semantics that had to be measured, not assumed:
+
+```text
+QueueBind on mailing.deadletter -> ACCESS_REFUSED - write access to queue 'mailing.deadletter'
+  => binding a queue is a write to that queue
+QueueBind to event_exchange.dlx  -> ACCESS_REFUSED - read access to exchange 'event_exchange.dlx'
+  => binding also needs read on the exchange
+```
+
+The first version of the denial probe printed `ALLOWED` for all four attempts, including the
+seeder whose grants are deny-all: `basic_publish` is fire-and-forget and the 403 arrives on
+the channel afterwards. `confirm_delivery()` is what makes the assertion real.
+
+Residual: the gatekeeper maps an arbitrary `eventType` onto `event.{type}`, so it can still
+forge the three namespaces it validates (`ticket`, `invoice`, `payment`). It can no longer
+publish mail. Closing that needs a fixed ingestion contract per template.
