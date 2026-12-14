@@ -1227,6 +1227,34 @@ else
   open VULN-60 Medium "session lifetime is unbounded or the cap is not wired:${v60_bad}"
 fi
 
+# --- VULN-61: the staff cookie was Lax on someone else's justification (T-31) -
+# The record said SameSite=Strict would break the mailed magic link. That link
+# issues `portal_session`, not the Identity application cookie, and no external
+# identity provider signs staff in — so the constraint did not apply, and the
+# staff cookie was being sent on cross-site top-level navigations it never needs
+# to serve. The exact values are asserted, not the presence of the word.
+v61_bad=""
+staff_samesite=$(awk '/ConfigureApplicationCookie\(options =>/{f=1} f{print} f&&/^        }\);/{exit}' "$ext" 2>/dev/null \
+  | grep -E 'options\.Cookie\.SameSite[[:space:]]*=' | head -1)
+grep -q 'SameSiteMode\.Strict' <<<"${staff_samesite:-}" \
+  || v61_bad="$v61_bad staff-cookie-not-strict"
+portal_samesite=$(grep -E 'SameSite = SameSiteMode\.' "$REPO/ticket-masala/src/TicketMasala.Web/Controllers/PortalsApiController.cs" 2>/dev/null | head -1)
+grep -q 'SameSiteMode\.Lax' <<<"${portal_samesite:-}" \
+  || v61_bad="$v61_bad portal-cookie-not-lax"
+# No external provider may be registered while the staff cookie is Strict: that
+# is the one thing that would make Strict a functional break, not a trade-off.
+if grep -rqE 'Add(Google|Microsoft|Facebook|Twitter|OpenIdConnect|OAuth)\(' \
+     "$REPO/ticket-masala/src/TicketMasala.Web/" --include='*.cs' 2>/dev/null; then
+  v61_bad="$v61_bad external-provider-with-strict-cookie"
+fi
+[ -f "$REPO/ticket-masala/src/TicketMasala.Tests/Security/SameSiteWiringTests.cs" ] \
+  || v61_bad="$v61_bad no-wiring-test"
+if [ -z "$v61_bad" ]; then
+  closed VULN-61 Low "the staff cookie is SameSite=Strict (nothing signs staff in cross-site, and no external provider is registered) while the portal cookie stays Lax because the mailed link is a genuine cross-site first navigation; both read from the registered options"
+else
+  open VULN-61 Low "the cookie SameSite settings do not match their reasons:${v61_bad}"
+fi
+
 printf '%s\n' "----------------------------------------------------------------------------"
 printf 'open=%d closed=%d skipped=%d\n' "$OPEN" "$CLOSED" "$SKIP"
 [ "$OPEN" -gt 0 ] && printf 'open ids: %s\n' "${OPEN_IDS[*]}"

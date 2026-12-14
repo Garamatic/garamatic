@@ -203,7 +203,7 @@ Numbered to match the claim check: T-30 is the draft's T1, T-43 its T14.
 | ID | STRIDE | Element | Threat | In place (verified) | Recommended | Status |
 |:-----|:---------|:-------------|:----------------|:---------------------------|:--------------------------|:----------|
 | T-30 | S | P3 login | Brute force / credential stuffing | Password policy (8+ chars, four classes); partitioned login rate limit; 5-attempt / 5-minute Identity lockout (`lockoutOnFailure: true`, VULN-47) | 2FA for Admin and PM | **Fixed** |
-| T-31 | S | E2 → P3 | Session cookie theft | HttpOnly; `Secure` = `Always` in Production, `SameAsRequest` otherwise; HSTS + HTTPS redirect; absolute 12 h session cap stamped in the ticket and enforced on every request (VULN-60), so sliding renewal cannot extend a session forever | `SameSite=Strict` (blocked by the mailed magic link); name the tunnel proxy so `SameAsRequest` sees HTTPS | **Partial** |
+| T-31 | S | E2 → P3 | Session cookie theft | HttpOnly; `Secure` = `Always` in Production, `SameAsRequest` otherwise; HSTS + HTTPS redirect; absolute 12 h session cap stamped in the ticket and enforced on every request (VULN-60), so sliding renewal cannot extend a session forever; `SameSite=Strict` on the staff cookie, with the portal cookie kept `Lax` for the mailed link's cross-site first hop (VULN-61) | Name the tunnel proxy so `SameAsRequest` sees HTTPS | **Partial** |
 | T-32 | S | P3 reset | Password-reset abuse | Identity single-use expiring tokens; reset page rate-limited | Require confirmed email (`RequireConfirmedEmail` is `false`) | **Fixed** |
 | T-33 | T | P3 → D1 | SQL injection | EF Core + LINQ; the single raw FTS5 query passes its term as a parameter | Keep raw SQL in one reviewed repository | **Fixed** |
 | T-34 | T | E2 → P3 | CSRF | `[ValidateAntiForgeryToken]` on all MVC POST actions (incl. Admin `UsersController.ToggleLock`, VULN-49) enforced by assembly reflection test; `SameSite=Lax` | — | **Fixed** |
@@ -1526,6 +1526,50 @@ T-31 stays **Partial**: `SameSite=Lax` remains (a `Strict` cookie is not sent on
 the first navigation from a mail client, which breaks the magic link), and behind
 the tunnel `SameAsRequest` emits no `Secure` until the proxy is named.
 
+## 6.20 A cookie set `Lax` for another cookie's reason
+
+The record had said for several waves that `SameSite=Strict` was impossible on the
+staff cookie because *"a `Strict` cookie is not sent on the first navigation from a
+mail client, which breaks the magic link."* That sentence is about
+`portal_session` — the cookie the mailed link actually sets — and it was never true
+of the Identity application cookie, which is issued by a same-site form POST at
+`/Identity/Account/Login`. A correct statement attached to the wrong object, and
+the object it was attached to was the one being left weak.
+
+Two facts from the code decide it. The verify endpoint appends `portal_session`,
+not the application cookie. And no external identity provider is registered —
+`AddGoogle`, `AddMicrosoft` and `AddOpenIdConnect` appear nowhere, so
+`GetExternalAuthenticationSchemesAsync()` returns nothing and there is no
+cross-site sign-in path at all. The scaffolded external-login pages are dead code
+without a provider, which is exactly the kind of thing that makes a constraint look
+real while nothing can exercise it.
+
+| Cookie | Setting | Reason |
+|---|---|---|
+| `.AspNetCore.Identity.Application` (staff) | `Strict` | issued by a same-site POST; no provider signs staff in cross-site |
+| `portal_session` (citizen) | `Lax` | the first request genuinely comes from a mail client, and the redirect that follows inherits that initiator's site |
+
+**The cost is stated next to the setting, not discovered later**: a deep link to a
+staff page followed from an email arrives with no cookie, so the first request
+shows the login page and the second works.
+
+Observed on the rebuilt container:
+
+```
+POST /Identity/Account/Login   ->  302
+Set-Cookie: .AspNetCore.Identity.Application=…; path=/; samesite=strict; httponly
+```
+
+No `secure` attribute appears, because the app sees HTTP behind the tunnel — the
+remaining T-31 residual, and the reason it stays **Partial**.
+
+`../proofs/agent_delegation_e2e.sh` passes **21/21** against that container, so nothing
+server-side was relying on `Lax`. The honest limit: SameSite is enforced by
+browsers, so curl cannot demonstrate a cross-site navigation in either direction.
+That half rests on the two facts above and on the assertion in
+`SameSiteWiringTests`, which reads the options the application registered rather
+than the source text.
+
 # 7. Dependency management (SCA)
 
 | Source | Tool | Result (2026-12-12) |
@@ -1895,9 +1939,9 @@ Actual output on 2026-12-14, at the state this report describes:
 
 ```text
 $ just sec
-open=1 closed=59 skipped=0
+open=1 closed=60 skipped=0
 open ids: VULN-01
-ok: 60 findings, scorecard = register = detail sections
+ok: 61 findings, scorecard = register = detail sections
 ok: 70 threats, 64 fixed, 4 partial, 1 open, 1 not applicable
 ok: STRIDE coverage S 14, T 18, R 5, I 17, D 16, E 17
 ok: register = risk matrix = report
@@ -1917,7 +1961,7 @@ $ cd agentic-service && OTEL_SDK_DISABLED=true uv run --extra dev pytest
 326 passed
 
 $ dotnet test ticket-masala/src/TicketMasala.Tests/TicketMasala.Tests.csproj
-Passed! - Failed: 0, Passed: 505, Skipped: 0, Total: 505
+Passed! - Failed: 0, Passed: 507, Skipped: 0, Total: 507
 ```
 
 The agent delegation end-to-end proof (`security-review/proofs/agent_delegation_e2e.sh`) last ran
@@ -1950,7 +1994,7 @@ applied after the check.
 | Threat | Claim in the draft | What the code does | Verdict |
 |:-------|:---------------------------|:--------------------------------------------|:----------|
 | T-30 | Account lockout after failed logins | Lockout is configured (5 attempts) but `lockoutOnFailure: false` at both call sites, so it never fires; rate limiting is the only bound | **Partial** |
-| T-31 | Session cookie Strict, 30-minute lifetime | `SameSite=Lax`, 8 h sliding bounded by a 12 h absolute cap, `Secure` = `Always` in Production / `SameAsRequest` otherwise; HttpOnly and HSTS are present | **Partial** |
+| T-31 | Session cookie Strict, 30-minute lifetime | `SameSite=Strict` (portal cookie `Lax`), 8 h sliding bounded by a 12 h absolute cap, `Secure` = `Always` in Production / `SameAsRequest` otherwise; HttpOnly and HSTS are present | **Partial** |
 | T-32 | Password-reset abuse prevented | Identity single-use expiring tokens; reset page rate-limited | **Fixed** |
 | T-33 | All queries parameterised | EF Core and LINQ; the one raw FTS5 query passes its term as a parameter | **Fixed** |
 | T-34 | CSRF tokens on every form | 33 of 41 POST actions carry a token; no global filter; `SameSite=Lax` mitigates the rest | **Partial** |
@@ -1972,7 +2016,7 @@ Paths are relative to `ticket-masala/src/TicketMasala.Web/`.
 | Threat | Evidence | What it shows |
 |:-------|:---------------------------|:--------------------------------------------|
 | T-30 | `Areas/Identity/Pages/Account/Login.cshtml.cs:135,169` | both sign-in calls pass `lockoutOnFailure: false`; the 5-attempt policy at `Extensions/WebApplicationBuilderExtensions.cs:65-67` can never trigger |
-| T-31 | `Extensions/WebApplicationBuilderExtensions.cs`, `Security/AbsoluteSessionPolicy.cs` | `HttpOnly = true`, `SameSite = Lax`, `ExpireTimeSpan = 8 h` sliding **plus** an absolute cap (`Session:AbsoluteLifetimeMinutes`, default 720) stamped at sign-in and enforced in `OnValidatePrincipal`; `SecurePolicy` = `Always` in Production, `SameAsRequest` otherwise |
+| T-31 | `Extensions/WebApplicationBuilderExtensions.cs`, `Security/AbsoluteSessionPolicy.cs` | `HttpOnly = true`, `SameSite = Strict`, `ExpireTimeSpan = 8 h` sliding **plus** an absolute cap (`Session:AbsoluteLifetimeMinutes`, default 720) stamped at sign-in and enforced in `OnValidatePrincipal`; `SecurePolicy` = `Always` in Production, `SameAsRequest` otherwise |
 | T-32 | `Extensions/WebApplicationBuilderExtensions.cs:69`; `ForgotPassword.cshtml.cs:22` | `AddDefaultTokenProviders()` (single-use, expiring); reset page carries the `login` rate-limit policy |
 | T-33 | `Repositories/EfCoreKnowledgeSnippetRepository.cs:48-50` | the single raw query is `FromSqlRaw(sql, searchTerm)`, which EF Core sends as a parameter |
 | T-34 | `Program.cs`, `Extensions/*.cs`; 33 of 41 `[HttpPost]` actions | no global `AutoValidateAntiforgeryTokenAttribute`; without a token: `TicketController.GenerateAiSummary`, `ProjectsController.GenerateAiRoadmap`, `PortalsApiController.Submit` |

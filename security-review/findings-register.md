@@ -15,7 +15,7 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-14): 60 findings, **1 open, 59 closed**. VULN-01 is the
+Current state (2026-12-14): 61 findings, **1 open, 60 closed**. VULN-01 is the
 last one: it needs the key revoked in the provider console and the git history
 rewritten, both of which are the repository owner's call. `scorecard.sh`
 prints `open=1 closed=55` because VULN-02 and VULN-06 share one row; the ids do
@@ -88,6 +88,7 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-58 | Medium | 5.3 | Prometheus had no `rule_files`, so none of the review's recommended alerts had ever been evaluated: the detection chapter was a paragraph, and a branch that fell over would have been noticed by a person looking | 3 | CLOSED (no Alertmanager receiver; stated) |
 | VULN-59 | High | 7.1 | An upload was validated by its **name** and stored with the multipart `Content-Type` the caller chose — the same field `Preview` consults when deciding inline rendering — so a text payload named `photo.png` was accepted and the type a later sink trusts was attacker-controlled | 4 | CLOSED (no antivirus signature scan) |
 | VULN-60 | Medium | 5.3 | Sliding expiration renewed the staff cookie on every request, so an active session never ended and a stolen cookie stayed valid for as long as the holder kept using it: the 8 h `ExpireTimeSpan` was an idle timeout wearing a lifetime's name | 4 | CLOSED (`SameSite=Lax` and `Secure`-behind-tunnel remain, T-31) |
+| VULN-61 | Low | 3.1 | The staff cookie was `SameSite=Lax`, justified in the record by the mailed magic link — a link that issues the **portal** cookie. Nothing signs staff in from another site (no external provider is registered; the login is a same-site form POST), so the cookie was being sent on cross-site top-level navigations it never needs to serve | 4 | CLOSED (the deep-link cost is stated) |
 
 ---
 
@@ -2514,3 +2515,51 @@ was uncommitted, so it silently deleted the wiring the tests were measuring. The
 baseline then failed and looked like a defect in the new code. Mutations are now
 restored from an explicit backup and verified byte-identical, which is the reason
 the log below says so.
+
+## VULN-61 — A cookie set `Lax` for a link that belongs to another cookie (T-31)
+
+**Found** while looking for a way to close T-31's last codeable residual. The
+record said `SameSite=Strict` was impossible because "a `Strict` cookie is not
+sent on the first navigation from a mail client, which breaks the magic link". That
+is true of **`portal_session`** — the cookie the mailed link actually sets — and it
+was never true of the Identity application cookie, which is issued by a same-site
+form POST at `/Identity/Account/Login`.
+
+Two facts settle it, both read from the code rather than assumed:
+
+- the magic link's verify endpoint appends `portal_session`, not the application
+  cookie (`PortalsApiController`, `Response.Cookies.Append(SessionCookieName, …)`);
+- **no external identity provider is registered** — `AddGoogle`/`AddMicrosoft`/
+  `AddOpenIdConnect` appear nowhere, so `GetExternalAuthenticationSchemesAsync()`
+  returns an empty list and no cross-site sign-in path exists. The scaffolded
+  external-login *pages* are dead code without a provider.
+
+**Fixed** the staff cookie is `SameSite=Strict`. The portal cookie stays `Lax`,
+and now says why in the code: the citizen's first request genuinely arrives by
+clicking a link in a mail client, and the redirect that follows inherits that
+initiator's site, so `Strict` would leave them appearing signed out on arrival.
+
+**The cost, stated rather than discovered later** a deep link to a staff page
+followed from an email or another site arrives with no cookie, so the first
+request shows the login page and the second works. That is the trade-off this
+setting buys, and it is written next to the setting.
+
+**Verify** `SameSiteWiringTests` reads the options the application registered for
+`IdentityConstants.ApplicationScheme` and asserts `Strict` plus `HttpOnly`, because
+a value in the source that nothing binds is this review's recurring defect.
+Scorecard row `VULN-61` asserts the exact values on both cookies, and refuses to
+pass if an external provider is registered while the staff cookie is `Strict` —
+that combination would be a functional break rather than a trade-off. Three
+mutations flip it: staff cookie back to `Lax`, portal cookie tightened to
+`Strict`, and a provider registered under a `Strict` cookie.
+
+**Live** the rebuilt container answers the login POST with `302` and
+
+```
+Set-Cookie: .AspNetCore.Identity.Application=…; path=/; samesite=strict; httponly
+```
+
+and `agent_delegation_e2e.sh` passes **21/21** against it, so no server-side flow
+depended on `Lax`. SameSite is enforced by browsers, not servers: curl cannot
+demonstrate a cross-site navigation either way, so that half rests on the
+reasoning above plus the assertion on the configured value.

@@ -954,3 +954,23 @@ Worth keeping, in order of how much it cost:
 - **`GetValue<int?>` throws on a typo.** My first `LifetimeFrom` used it, so a
   malformed setting crashed startup instead of falling back. The test caught it
   before the code shipped — the one place this wave where a test failed first.
+## Wave 20 — the justification was true, of a different object
+
+For several waves the record said `SameSite=Strict` was impossible on the staff
+cookie because "a `Strict` cookie is not sent on the first navigation from a mail
+client, which breaks the magic link". The sentence is correct about
+`portal_session` — the cookie that link actually sets — and was never about the
+Identity cookie, which a same-site form POST issues. A true statement attached to
+the wrong object, and the object it was attached to was the one left weak.
+
+Worth keeping: two facts settled it in a minute, and both were in the code the
+whole time. The verify endpoint appends `portal_session`. And no external identity
+provider is registered, so `GetExternalAuthenticationSchemesAsync()` returns
+nothing — while the scaffolded external-login pages sit there making the
+constraint *look* real. Removing that scaffolding would have made the truth
+visible sooner.
+
+The honest gap: SameSite is enforced by browsers. curl cannot show a cross-site
+navigation behaving either way, so the user-visible half rests on reasoning plus
+the assertion on the registered value. Saying that is better than running a check
+that cannot fail.
