@@ -203,7 +203,7 @@ Numbered to match the claim check: T-30 is the draft's T1, T-43 its T14.
 | ID | STRIDE | Element | Threat | In place (verified) | Recommended | Status |
 |:-----|:---------|:-------------|:----------------|:---------------------------|:--------------------------|:----------|
 | T-30 | S | P3 login | Brute force / credential stuffing | Password policy (8+ chars, four classes); partitioned login rate limit; 5-attempt / 5-minute Identity lockout (`lockoutOnFailure: true`, VULN-47) | 2FA for Admin and PM | **Fixed** |
-| T-31 | S | E2 → P3 | Session cookie theft | HttpOnly; `Secure` = `Always` in Production, `SameAsRequest` otherwise; HSTS + HTTPS redirect | An absolute lifetime cap; `SameSite=Strict` (blocked by the mailed magic link); name the tunnel proxy so `SameAsRequest` sees HTTPS | **Partial** |
+| T-31 | S | E2 → P3 | Session cookie theft | HttpOnly; `Secure` = `Always` in Production, `SameAsRequest` otherwise; HSTS + HTTPS redirect; absolute 12 h session cap stamped in the ticket and enforced on every request (VULN-60), so sliding renewal cannot extend a session forever | `SameSite=Strict` (blocked by the mailed magic link); name the tunnel proxy so `SameAsRequest` sees HTTPS | **Partial** |
 | T-32 | S | P3 reset | Password-reset abuse | Identity single-use expiring tokens; reset page rate-limited | Require confirmed email (`RequireConfirmedEmail` is `false`) | **Fixed** |
 | T-33 | T | P3 → D1 | SQL injection | EF Core + LINQ; the single raw FTS5 query passes its term as a parameter | Keep raw SQL in one reviewed repository | **Fixed** |
 | T-34 | T | E2 → P3 | CSRF | `[ValidateAntiForgeryToken]` on all MVC POST actions (incl. Admin `UsersController.ToggleLock`, VULN-49) enforced by assembly reflection test; `SameSite=Lax` | — | **Fixed** |
@@ -1479,6 +1479,53 @@ exporter carries no client-address label, so the 401 and 403 rules aggregate per
 service: enough to notice credential guessing, not enough to attribute it. Both are
 in T-70's status.
 
+## 6.19 An idle timeout wearing a lifetime's name
+
+The record for T-31 said "8 h sliding lifetime" for six waves, which reads like a
+bound and is not one. Sliding expiration restarts the clock on every request, so
+`ExpireTimeSpan = 8h` describes **abandonment**, never a maximum: a session in
+continuous use never expired, and a cookie stolen from a busy staff member stayed
+valid for as long as the thief kept using it. The control was present, configured
+as written, and unbounded in the only sense that matters.
+
+The cap now travels inside the authentication ticket, because that is the only
+place that survives both sliding renewal and the security-stamp refresh — a claim
+would have been regenerated every 30 minutes and silently reset the clock:
+
+```csharp
+options.Events.OnSigningIn = context =>
+    context.Properties.Items[AbsoluteSessionPolicy.StartedAtItemKey] = /* now */;
+
+options.Events.OnValidatePrincipal = async context =>
+{
+    if (!AbsoluteSessionPolicy.HasExpired(startedAt, now, lifetime)) return;
+    context.RejectPrincipal();
+    await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+};
+```
+
+Two decisions are worth stating. A ticket with **no** stamp is refused, not
+granted an unbounded life — the fail-closed direction, at the cost of one
+re-authentication for sessions minted before the change. And a malformed
+`Session:AbsoluteLifetimeMinutes` falls back to the 12 h default rather than
+throwing at startup or lifting the cap, so a typo cannot disable the control.
+
+**The test split follows the failure modes.** `AbsoluteSessionTests` pins the
+boundaries of the decision; `AbsoluteSessionWiringTests` reads the options the
+application actually registered for `IdentityConstants.ApplicationScheme` and
+drives the real events. The second exists because the first kind of suite passed
+happily elsewhere in this review while nothing was wired to it.
+
+The scorecard row slices the `ConfigureApplicationCookie` block and the
+`OnValidatePrincipal` block and pins both refusal branches. **My first version of
+that row grepped the guard's name**, so `return false;` inside it stayed CLOSED —
+the name-not-property defect, produced by the row written to catch it. The fourth
+mutation found it, and the bodies are pinned now.
+
+T-31 stays **Partial**: `SameSite=Lax` remains (a `Strict` cookie is not sent on
+the first navigation from a mail client, which breaks the magic link), and behind
+the tunnel `SameAsRequest` emits no `Secure` until the proxy is named.
+
 # 7. Dependency management (SCA)
 
 | Source | Tool | Result (2026-12-12) |
@@ -1848,25 +1895,29 @@ Actual output on 2026-12-14, at the state this report describes:
 
 ```text
 $ just sec
-open=1 closed=57 skipped=0
+open=1 closed=59 skipped=0
 open ids: VULN-01
-ok: 58 findings, scorecard = register = detail sections
+ok: 60 findings, scorecard = register = detail sections
 ok: 70 threats, 64 fixed, 4 partial, 1 open, 1 not applicable
+ok: STRIDE coverage S 14, T 18, R 5, I 17, D 16, E 17
+ok: register = risk matrix = report
 ok: every image reference is pinned to a digest
 ok: 7 alert rules parse and each is covered by a promtool unit test
-ok: no secret in 22 deliverable commits
+ok: no secret in 27 deliverable commits
+ok: 4 historical hit(s), all the two dead demo literals VULN-01 removes
+ok: canary planted in a throwaway repo is reported
 
 $ just ai-sec
 open=0 closed=9 skipped=0
 
 $ just sec-proofs
-13 passed in 5.25s
+13 passed in 4.51s
 
 $ cd agentic-service && OTEL_SDK_DISABLED=true uv run --extra dev pytest
-326 passed in 1.75s
+326 passed
 
 $ dotnet test ticket-masala/src/TicketMasala.Tests/TicketMasala.Tests.csproj
-Passed! - Failed: 0, Passed: 468, Skipped: 0, Total: 468
+Passed! - Failed: 0, Passed: 505, Skipped: 0, Total: 505
 ```
 
 The agent delegation end-to-end proof (`security-review/proofs/agent_delegation_e2e.sh`) last ran
@@ -1899,7 +1950,7 @@ applied after the check.
 | Threat | Claim in the draft | What the code does | Verdict |
 |:-------|:---------------------------|:--------------------------------------------|:----------|
 | T-30 | Account lockout after failed logins | Lockout is configured (5 attempts) but `lockoutOnFailure: false` at both call sites, so it never fires; rate limiting is the only bound | **Partial** |
-| T-31 | Session cookie Strict, 30-minute lifetime | `SameSite=Lax`, 8 h sliding, `Secure` = `Always` in Production / `SameAsRequest` otherwise; HttpOnly and HSTS are present | **Partial** |
+| T-31 | Session cookie Strict, 30-minute lifetime | `SameSite=Lax`, 8 h sliding bounded by a 12 h absolute cap, `Secure` = `Always` in Production / `SameAsRequest` otherwise; HttpOnly and HSTS are present | **Partial** |
 | T-32 | Password-reset abuse prevented | Identity single-use expiring tokens; reset page rate-limited | **Fixed** |
 | T-33 | All queries parameterised | EF Core and LINQ; the one raw FTS5 query passes its term as a parameter | **Fixed** |
 | T-34 | CSRF tokens on every form | 33 of 41 POST actions carry a token; no global filter; `SameSite=Lax` mitigates the rest | **Partial** |
@@ -1921,7 +1972,7 @@ Paths are relative to `ticket-masala/src/TicketMasala.Web/`.
 | Threat | Evidence | What it shows |
 |:-------|:---------------------------|:--------------------------------------------|
 | T-30 | `Areas/Identity/Pages/Account/Login.cshtml.cs:135,169` | both sign-in calls pass `lockoutOnFailure: false`; the 5-attempt policy at `Extensions/WebApplicationBuilderExtensions.cs:65-67` can never trigger |
-| T-31 | `Extensions/WebApplicationBuilderExtensions.cs:94-102` | `HttpOnly = true`, `SameSite = Lax`, `ExpireTimeSpan = 8 h`, `SlidingExpiration = true`, `SecurePolicy` set to `Always` only when `IsProduction()` |
+| T-31 | `Extensions/WebApplicationBuilderExtensions.cs`, `Security/AbsoluteSessionPolicy.cs` | `HttpOnly = true`, `SameSite = Lax`, `ExpireTimeSpan = 8 h` sliding **plus** an absolute cap (`Session:AbsoluteLifetimeMinutes`, default 720) stamped at sign-in and enforced in `OnValidatePrincipal`; `SecurePolicy` = `Always` in Production, `SameAsRequest` otherwise |
 | T-32 | `Extensions/WebApplicationBuilderExtensions.cs:69`; `ForgotPassword.cshtml.cs:22` | `AddDefaultTokenProviders()` (single-use, expiring); reset page carries the `login` rate-limit policy |
 | T-33 | `Repositories/EfCoreKnowledgeSnippetRepository.cs:48-50` | the single raw query is `FromSqlRaw(sql, searchTerm)`, which EF Core sends as a parameter |
 | T-34 | `Program.cs`, `Extensions/*.cs`; 33 of 41 `[HttpPost]` actions | no global `AutoValidateAntiforgeryTokenAttribute`; without a token: `TicketController.GenerateAiSummary`, `ProjectsController.GenerateAiRoadmap`, `PortalsApiController.Submit` |

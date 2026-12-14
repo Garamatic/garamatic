@@ -15,7 +15,7 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-14): 59 findings, **1 open, 58 closed**. VULN-01 is the
+Current state (2026-12-14): 60 findings, **1 open, 59 closed**. VULN-01 is the
 last one: it needs the key revoked in the provider console and the git history
 rewritten, both of which are the repository owner's call. `scorecard.sh`
 prints `open=1 closed=55` because VULN-02 and VULN-06 share one row; the ids do
@@ -87,6 +87,7 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-57 | Medium | 5.3 | The Content Security Policy allowed `'unsafe-inline'` and `'unsafe-eval'` in `script-src`, so a stored-XSS payload in ticket prose or AI output executed anyway: the control a reviewer sees and stops looking | 4 | CLOSED (style-src keeps `'unsafe-inline'`; tracker removed, nonce verified live) |
 | VULN-58 | Medium | 5.3 | Prometheus had no `rule_files`, so none of the review's recommended alerts had ever been evaluated: the detection chapter was a paragraph, and a branch that fell over would have been noticed by a person looking | 3 | CLOSED (no Alertmanager receiver; stated) |
 | VULN-59 | High | 7.1 | An upload was validated by its **name** and stored with the multipart `Content-Type` the caller chose — the same field `Preview` consults when deciding inline rendering — so a text payload named `photo.png` was accepted and the type a later sink trusts was attacker-controlled | 4 | CLOSED (no antivirus signature scan) |
+| VULN-60 | Medium | 5.3 | Sliding expiration renewed the staff cookie on every request, so an active session never ended and a stolen cookie stayed valid for as long as the holder kept using it: the 8 h `ExpireTimeSpan` was an idle timeout wearing a lifetime's name | 4 | CLOSED (`SameSite=Lax` and `Secure`-behind-tunnel remain, T-31) |
 
 ---
 
@@ -2451,3 +2452,65 @@ test. It now supplies real signatures per format.
 **Residual** no antivirus/malware signature scan (ClamAV or a scanner API):
 content-type confusion and executable smuggling are now blocked, a genuinely
 malicious *valid* PDF or OOXML document is not. T-40 stays **Partial** for that.
+
+## VULN-60 — The session had an idle timeout, not a lifetime (T-31)
+
+**Found** while reading the cookie configuration for T-31's residual. The setup
+looked reasonable and was not:
+
+```csharp
+options.ExpireTimeSpan = TimeSpan.FromHours(8);
+options.SlidingExpiration = true;
+```
+
+With sliding expiration, `ExpireTimeSpan` is an **idle** timeout. Every request
+renewed the cookie from now, so a session in continuous use never ended — the
+8 hours described abandonment, never a maximum. A stolen cookie replayed twice a
+day was therefore valid indefinitely, and the record described it as an "8 h
+lifetime", which is what made it invisible.
+
+**Fixed** with an absolute cap carried in the authentication ticket:
+
+- `AbsoluteSessionPolicy.HasExpired(startedAt, now, lifetime)` — a pure
+  decision, so the boundaries are testable without HTTP. An absent, unparsable
+  or future-dated stamp is **expired**: a ticket with no bound is refused rather
+  than granted one silently.
+- `options.Events.OnSigningIn` stamps the sign-in instant into
+  `Properties.Items`, which survive both sliding renewal and the
+  security-stamp refresh — a claim would have been regenerated and reset the
+  clock.
+- `options.Events.OnValidatePrincipal` refuses anything past the cap and clears
+  the cookie with `SignOutAsync`.
+- Configurable through `Session:AbsoluteLifetimeMinutes` (default 720 = 12 h,
+  surfaced in `appsettings.json`). A malformed value falls back to the default
+  rather than throwing at startup or lifting the cap.
+
+**Verify** two suites, because the halves fail differently.
+`AbsoluteSessionTests` covers the decision — inside, just past, absent,
+unparsable, future-dated, and a malformed configured lifetime.
+`AbsoluteSessionWiringTests` reads the options the **application** registered for
+`IdentityConstants.ApplicationScheme` and drives the real events, because a
+correct function wired to nothing leaves every session unbounded. Live sessions
+minted before this change carry no stamp and are refused once, which is the
+intended fail-closed behaviour.
+
+Scorecard row `VULN-60` slices the `ConfigureApplicationCookie` block and the
+`OnValidatePrincipal` block rather than grepping the file, and pins the bodies of
+both refusal branches. Four mutations flip it: unregistering
+`OnValidatePrincipal`, computing the cap without enforcing it, and making either
+guard return `false`. The first attempt at the row grepped the guard's *name* and
+stayed CLOSED with `return false;` inside it — the name-not-property defect, in
+the row written to catch it; that is why the bodies are pinned now.
+
+**Residual (T-31 stays Partial)** `SameSite=Lax` is unchanged: `Strict` breaks
+the first navigation of the mailed magic link, which is a UX decision, not a
+patch. `Secure` is `Always` in Production and `SameAsRequest` elsewhere, so
+behind the tunnel the browser-facing hop is HTTPS while the app still sees HTTP
+until the proxy is named in `ForwardedHeaders:KnownProxies`.
+
+**A trap worth naming.** While mutation-testing I restored a file with
+`git checkout -- <file>`, which reverts to **HEAD** — and the change under test
+was uncommitted, so it silently deleted the wiring the tests were measuring. The
+baseline then failed and looked like a defect in the new code. Mutations are now
+restored from an explicit backup and verified byte-identical, which is the reason
+the log below says so.

@@ -933,3 +933,24 @@ column; and my first "make Preview trust the column" mutation landed in `Downloa
 because both functions contain the same line. Each was caught only by mutating,
 and each mutation had to be rewritten once to be a real mutation.
 
+## Wave 19 — an idle timeout that everyone read as a lifetime
+
+`ExpireTimeSpan = 8h` with `SlidingExpiration = true` is an idle timeout. Every
+request renewed it, so a session in continuous use never ended — the number
+described abandonment, never a maximum. Six waves of records called it "8 h
+sliding lifetime", and the phrase is why nobody looked again: it sounds like a
+bound.
+
+Worth keeping, in order of how much it cost:
+
+- **`git checkout -- <file>` restores HEAD.** I used it to undo mutation 1, and
+  the change under test was uncommitted, so it deleted the wiring the tests were
+  measuring. The baseline then failed and looked like a defect in the new code.
+  Mutations are restored from a backup and verified byte-identical now.
+- **The row grepped the guard's name.** Mutation 4 replaced `return true;` with
+  `return false;` inside the missing-stamp guard and the row stayed CLOSED,
+  because the condition was still present. The name-not-property defect, in the
+  row written to catch it, for the third time in this review.
+- **`GetValue<int?>` throws on a typo.** My first `LifetimeFrom` used it, so a
+  malformed setting crashed startup instead of falling back. The test caught it
+  before the code shipped — the one place this wave where a test failed first.

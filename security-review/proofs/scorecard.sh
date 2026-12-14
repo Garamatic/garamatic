@@ -1185,6 +1185,48 @@ else
   open VULN-58 Medium "detection rules are not wired:${v58_bad}"
 fi
 
+# --- VULN-60: the session had no upper bound (T-31) --------------------------
+# Sliding expiration renews the cookie on every request, so a session that is
+# used never ends and a stolen cookie stays valid for as long as it is used.
+# The property is that an absolute cap is *wired* to the application cookie
+# scheme and refuses a ticket past it: a correct decision function that nothing
+# calls would leave every session unbounded, which is the state this row exists
+# to detect.
+v60_bad=""
+ext="$REPO/ticket-masala/src/TicketMasala.Web/Extensions/WebApplicationBuilderExtensions.cs"
+policy="$REPO/ticket-masala/src/TicketMasala.Web/Security/AbsoluteSessionPolicy.cs"
+[ -f "$policy" ] || v60_bad="$v60_bad no-session-policy"
+cookie_block=$(awk '/ConfigureApplicationCookie\(options =>/{f=1} f{print} f&&/^        }\);/{exit}' "$ext" 2>/dev/null)
+grep -q 'options\.Events\.OnSigningIn = ' <<<"$cookie_block" \
+  || v60_bad="$v60_bad sign-in-not-stamped"
+grep -q 'StartedAtItemKey\] =' <<<"$cookie_block" \
+  || v60_bad="$v60_bad start-instant-not-recorded"
+grep -q 'options\.Events\.OnValidatePrincipal = ' <<<"$cookie_block" \
+  || v60_bad="$v60_bad principal-never-validated"
+validate_block=$(awk '/options\.Events\.OnValidatePrincipal = /{f=1} f{print} f&&/^            };/{exit}' "$ext" 2>/dev/null)
+grep -q 'AbsoluteSessionPolicy\.HasExpired' <<<"$validate_block" \
+  || v60_bad="$v60_bad cap-not-enforced"
+grep -q 'SignOutAsync' <<<"$validate_block" \
+  || v60_bad="$v60_bad expired-cookie-not-cleared"
+grep -q 'LifetimeFrom(builder\.Configuration)' "$ext" 2>/dev/null \
+  || v60_bad="$v60_bad lifetime-not-configurable"
+# A ticket with no start instant must be refused, not handed an unbounded life.
+# The branch body is pinned, not the condition's name: `return false;` inside
+# this guard is exactly the defect, and a grep for the guard would miss it.
+missing_stamp=$(awk '/IsNullOrWhiteSpace\(startedAt\)/{f=1} f{print; n++} n==3{exit}' "$policy" 2>/dev/null)
+grep -q 'return true;' <<<"$missing_stamp" \
+  || v60_bad="$v60_bad missing-stamp-accepted"
+future_stamp=$(awk '/elapsed < TimeSpan\.Zero/{f=1} f{print; n++} n==3{exit}' "$policy" 2>/dev/null)
+grep -q 'return true;' <<<"$future_stamp" \
+  || v60_bad="$v60_bad future-stamp-accepted"
+[ -f "$REPO/ticket-masala/src/TicketMasala.Tests/Security/AbsoluteSessionWiringTests.cs" ] \
+  || v60_bad="$v60_bad no-wiring-test"
+if [ -z "$v60_bad" ]; then
+  closed VULN-60 Medium "the application cookie stamps its sign-in instant and refuses any ticket past the absolute cap (12 h default, configurable via Session:AbsoluteLifetimeMinutes), clearing the cookie; a missing or future stamp is refused rather than granted an unbounded session"
+else
+  open VULN-60 Medium "session lifetime is unbounded or the cap is not wired:${v60_bad}"
+fi
+
 printf '%s\n' "----------------------------------------------------------------------------"
 printf 'open=%d closed=%d skipped=%d\n' "$OPEN" "$CLOSED" "$SKIP"
 [ "$OPEN" -gt 0 ] && printf 'open ids: %s\n' "${OPEN_IDS[*]}"
