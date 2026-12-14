@@ -17,18 +17,18 @@ date: "January 2027"
 | 1. Introduction | 4 |
 | 2. Data flow diagram | 6 |
 | 3. Threat modeling | 10 |
-| 4. Risk assessment | 21 |
-| 5. Secure coding | 25 |
-| 6. Security testing | 30 |
-| 7. Dependency management (SCA) | 44 |
-| 8. Secrets management | 46 |
-| 9. Logging and monitoring | 48 |
-| 10. What we did not apply, and why | 50 |
-| 11. Conclusion | 52 |
-| Team contributions | 53 |
-| References | 54 |
-| Appendix A — Reproducing the evidence | 55 |
-| Appendix B — Verification of the first-draft mitigation claims | 56 |
+| 4. Risk assessment | 22 |
+| 5. Secure coding | 26 |
+| 6. Security testing | 31 |
+| 7. Dependency management (SCA) | 48 |
+| 8. Secrets management | 50 |
+| 9. Logging and monitoring | 52 |
+| 10. What we did not apply, and why | 54 |
+| 11. Conclusion | 56 |
+| Team contributions | 57 |
+| References | 58 |
+| Appendix A — Reproducing the evidence | 59 |
+| Appendix B — Verification of the first-draft mitigation claims | 61 |
 
 </div>
 
@@ -44,14 +44,14 @@ the rest with a concrete recommendation.
 
 | Practice | What we did | Main result |
 |---|---|---|
-| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 69 threats (14 core, 55 integration): 63 fixed, 4 partial, 1 open, 1 N/A |
+| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 70 threats (14 core, 56 integration): 64 fixed, 4 partial, 1 open, 1 N/A |
 | Risk management | Likelihood × impact (1–4 each), four bands | Inherent, current and target rating per threat |
 | Secure coding | 8 fixes implemented and tested in `agentic-service`; claims in our own draft checked against code | AI agent can no longer approve its own payments; auth fails closed |
 | SAST / DAST | semgrep, ruff, ShellCheck; OWASP ZAP 2.17.1 + 15 targeted HTTP checks; nuclei 3.11.1 over the live stack | DAST confirmed the fixes at runtime and found 6 new issues; nuclei found the Odoo database-manager takeover (T-51) |
 | Runtime verification | Full stack started with Docker; the citizen flow driven over HTTP | 3 defects that every static pass missed, all fixed and re-tested |
 | SCA | `npm audit`, OSV for 59 NuGet packages, `pip-audit` from `uv.lock`, `trivy image`, `trivy config` | All four scans clean: JS, NuGet, Python (was 97 advisories) and images (was 218); 6 root Dockerfiles and one floating tag fixed |
 | Secrets management | gitleaks over full history; compose defaults removed | Leaked API key in git history; shared keys baked into images |
-| Logging & monitoring | Reviewed what is logged and what is watched | Good telemetry stack, but **no alerting** and gaps in security events |
+| Logging & monitoring | Reviewed what is logged and what is watched | Good telemetry stack; alerting was **advice until this review made it code** (§6.18), and gaps remain in security events |
 
 The most important lesson: our own first draft described mitigations in the
 present tense that the code did not have (account lockout, a CSP that blocks
@@ -169,7 +169,7 @@ Key flows for the threat analysis:
 We went through each diagram element by element and asked which STRIDE
 categories applied (spoofing, tampering, repudiation, information disclosure,
 denial of service, elevation of privilege), following the STRIDE-per-element
-approach. That produced **69 threats**: 55 from the integrations, the platform
+approach. That produced **70 threats**: 56 from the integrations, the platform
 and the build (T-01 – T-29, plus T-44 – T-67 added by the live scans, the runtime
 waves and the build-input analysis) and 14 from the core application (T-30 – T-43).
 
@@ -250,6 +250,7 @@ scanning it with ZAP, and trying to log in.
 | T-67 | D | P3 middleware | `UseRateLimiter()` was registered before `UseRouting()`, so no endpoint was selected and no policy was read: every budget was inert | VULN-44 | **Fixed** |
 | T-68 | D | P3 sign-in | The sign-in page and the credential POST shared one per-address rate-limit bucket, so a handful of reloads left the form answering 429 to everyone at that address | VULN-51 | **Fixed** |
 | T-69 | D | P5 health probe | The agent's health probe reported any failure of `list_tickets(limit=1)` as an outage, so a correctly refused service list made a healthy dependency report itself down | VULN-50 | **Fixed** — the probe calls the API's unauthenticated liveness route; 5xx and network errors are failures |
+| T-70 | D | Detection | The review's alert recommendations were prose: `monitoring/prometheus/prometheus.yml` carried no `rule_files`, so Prometheus had never evaluated a single rule and nothing would have said a service had stopped answering | VULN-58 | **Fixed** — seven rules loaded by the running config; a promtool unit test asserts each fires on the traffic shape it is written for and stays quiet below it; a real 401 burst fired `AuthenticationFailureSpike`. Residual: no Alertmanager receiver |
 
 
 ## 3.2 Integrations and platform (T-01 – T-29)
@@ -334,11 +335,12 @@ Current distribution: **1 Critical, 8 High, 23 Medium, 30 Low, 1 not applicable.
 | T-03 | Confused deputy: shared agent key | Reduce | 3×4=12 | 1×4=4 | Medium | 1×4=4 | Medium |
 | T-68 | Sign-in page reloads spent the attempt budget | Reduce | 3×2=6 | 1×2=2 | Low | 1×2=2 | Low |
 | T-69 | Health probe read a refused list as an outage | Reduce | 2×2=4 | 1×2=2 | Low | 1×2=2 | Low |
+| T-70 | No alert rules loaded | Reduce (rules + unit test) | 3×2=6 | 1×2=2 | Low | 1×2=2 | Low |
 
 <div class="landscape">
 <figure>
 <img src="risk-matrix.png" alt="Risk matrix, current ratings">
-<figcaption>Figure 4 — Likelihood × impact matrix for the 69 threats, current ratings. Each cell lists the threats rated there and the cell's score.</figcaption>
+<figcaption>Figure 4 — Likelihood × impact matrix for the 70 threats, current ratings. Each cell lists the threats rated there and the cell's score.</figcaption>
 </figure>
 </div>
 
@@ -1418,6 +1420,65 @@ that cannot execute script. `img-src` allows `https:`, so a payload that reaches
 the DOM can still beacon out through an image URL. Neither is script execution;
 both are recorded.
 
+## 6.18 Nobody was being told
+
+The review carried a table of recommended alerts from the first pass, and the
+"known weaknesses" table said plainly: *no alert rules — nobody is told when
+something happens*. Reading `monitoring/prometheus/prometheus.yml` showed the
+sentence was generous. There was **no `rule_files` directive at all**, so no rule
+had ever been evaluated by anything. Seven waves of analysis had produced a
+recommendation that lived in a document, where the only thing making it look
+present was that someone had written it down.
+
+Seven rules now load in the running Prometheus, written against metric names
+queried from that instance rather than copied from documentation —
+`microsoft_aspnetcore_hosting_http_server_request_duration_count` carries
+`http_response_status_code`, `http_route` and `error_type`, which is what makes a
+5xx-ratio rule and a per-route denial rule possible at all:
+
+| Rule | Expression | Threshold |
+|---|---|---|
+| `GaramaticTargetDown` | `up == 0` | 2 min |
+| `GaramaticServerErrorRate` | 5xx / handled, per job | > 5% over 5 min |
+| `GaramaticMetricsMissing` | `absent(...)` | 10 min |
+| `AuthenticationFailureSpike` | 401s per job | > 20 in 5 min |
+| `LoginFailureSpike` | password attempts − successes | > 5 in 15 min |
+| `AuthorizationDenialSpike` | 403s per job | > 20 in 5 min |
+| `RateLimitSaturation` | 429s per job | > 50 in 5 min |
+
+**A rule that has never fired is a paragraph with syntax.** `promtool test rules`
+feeds synthetic counters through each expression: ten cases, three of which assert
+that *nothing* fires below the threshold. Confirmed by mutation — moving any of
+seven thresholds (`up == 0` → `up < 2`, five numeric limits, and
+`absent(request metric)` → `absent(up)`) turns the test red.
+
+The first mutation run reported all five mutations caught. They were all the same
+error — `path '/p/alerts.yml' does not exist` — because the container runtime on
+this laptop does not share `/tmp`, so the mount arrived empty. Rerun from `$HOME`,
+seven of seven fail for the right reason. A mutation study that fails for the
+wrong reason is worse than none: it produces exactly the confidence it was
+supposed to deny.
+
+**Evidence from real traffic.** Forty unauthenticated requests, deliberately under
+the 50-token global budget so they would be 401s rather than 429s:
+
+```
+GaramaticTargetDown          state=inactive health=ok
+GaramaticServerErrorRate     state=inactive health=ok
+GaramaticMetricsMissing      state=inactive health=ok
+AuthenticationFailureSpike   state=firing   health=ok   value=36.16
+LoginFailureSpike            state=inactive health=ok
+AuthorizationDenialSpike     state=inactive health=ok
+RateLimitSaturation          state=inactive health=ok
+```
+
+**What this does not cover.** There is no Alertmanager and no receiver, so an
+alert is evaluated, exposed at `/api/v1/alerts` and visible as the `ALERTS` metric,
+but it pages nobody — where alerts go is a deployment decision, not code. The .NET
+exporter carries no client-address label, so the 401 and 403 rules aggregate per
+service: enough to notice credential guessing, not enough to attribute it. Both are
+in T-70's status.
+
 # 7. Dependency management (SCA)
 
 | Source | Tool | Result (2026-12-12) |
@@ -1617,7 +1678,7 @@ history) and `RequireConfirmedEmail` was enabled (`VULN-16`).
 
 | Gap | Effect |
 |---|---|
-| **No alert rules** (no Prometheus rules, no Grafana contact points) | Nobody is told when something happens; dashboards only help someone already looking |
+| ~~**No alert rules**~~ | **Fixed (VULN-58 / T-70)** — seven rules now load in the running Prometheus and a promtool unit test proves each fires on its traffic shape and stays quiet below it; a real 401 burst fired `AuthenticationFailureSpike`. What remains is delivery: no Alertmanager receiver, so an alert is visible in the API and in `ALERTS` but pages nobody |
 | Lockout disabled (T-30) | Fixed (VULN-47): `lockoutOnFailure: true` now activates the 5-attempt lockout and its log line |
 | agentic-service does not log rejected authentication | Credential guessing against the agent leaves no trace |
 | Agent tool calls logged without argument values | Fixed (VULN-53): every call writes `agent.tool_call` with subject, tool, thread, argument *names* and outcome. Values are deliberately absent — they carry customer data — so reconstructing an action needs the ticket, not the log |
@@ -1664,7 +1725,7 @@ the threats and findings above).
 | SCA | Automated dependency updates | No Dependabot/Renovate configuration; the repo has no GitHub CI at all, so the usual integrations do not apply | Renovate with a lockfile-only policy, since `npm audit` counts moved within three weeks (§7) |
 | Secrets | A secret manager (Vault, cloud KMS), rotation automation | Single-host Docker Compose on home servers; introducing a secret manager is an infrastructure change we were not authorised to make | Docker secrets or `sops`-encrypted env files, plus a rotation runbook for the shared service keys (gatekeeper, agent, MCP, portal) |
 | Secrets | `gitleaks` as a gate | Written: `scripts/pre-commit-secret-scan.sh` is in `.pre-commit-config.yaml`, with `.gitleaks.toml` narrowing the rules to real credentials (18 false positives on this tree before the allowlist, 0 after). Re-verified with probes gitleaks actually matches — `ghp_…` (36 chars), `glpat-…`, `sk_live_…` each exit 1; clean tree exits 0. Not yet universal: `pre-commit` itself is not installed on the analysis host, and the hook only guards repositories that run it. My earlier probe was a 33-character `ghp_`, one rule-length short, so it proved nothing | `pre-commit install` in every clone; the same script as a CI step so a skipped local hook is not the only line of defence |
-| Logging / monitoring | Alert rules, retention limits, SIEM forwarding | The Prometheus/Grafana stack exists but has no rule files and no contact points; changing a live monitoring stack was outside this review | Implement the five alerts in §9 in a rule file, set Loki retention, then test one alert end to end |
+| Logging / monitoring | Alert rules, retention limits, SIEM forwarding | Seven rules now load and are unit-tested (§6.18); Loki retention and a delivery receiver are still unset | Set Loki retention; add an Alertmanager receiver; forward security events to a SIEM |
 | All practices | Third-party penetration test, formal risk acceptance | Not available to a course project, and acceptance is the system owner's decision, not ours | Commission a test before any public deployment; record acceptance decisions with dates |
 
 One practice does not apply as the assignment phrases it: **least-privilege
@@ -1683,16 +1744,27 @@ risk, especially where an AI model can trigger actions: we fixed the worst of
 those (agent self-approval, unauthenticated agent and MCP endpoints, fail-open
 configuration) and confirmed the fixes with automated tests and DAST.
 
-What remains, in priority order: revoke the leaked API key and purge it from
-history — the only open finding; fix upload validation and the missing access
-checks; turn on account lockout; add alert rules; and build the agent chat proxy.
-Everything we changed now compiles and 449 tests pass, so the outstanding work is
-about coverage of the running system, not about whether the code builds.
+What remains is not a list of fixes. Of 58 findings, 57 are closed and one — the
+leaked key — needs an owner decision (revoke, then rewrite history), not code. Of
+70 threats, 64 are fixed, 4 partial and 1 open, and the partials are the ones code
+cannot finish: an operator's DPA assertion (T-22), prompt injection, which cannot
+be shown impossible (T-07), a malware scanner deployed rather than written (T-40),
+and a session-lifetime trade-off (T-31).
 
-The instrument that made this possible is `just sec`: seventeen findings, each
-with a deterministic check, starting at 17 open and now reporting 3. A control we
-cannot demonstrate with a command is one we have not verified — that principle is
-what changed most between our first draft and this report.
+Everything we changed compiles and 468 tests pass, the stack runs, and the
+detection rules are exercised by a unit test that fails when a threshold moves.
+The outstanding work is delivery and deployment: where an alert page goes, which
+proxy may set a forwarding header, and a browser-driven regression suite — none of
+which is a defect in the code we reviewed.
+
+The instrument that made this possible is `just sec`: one deterministic check per
+finding, plus the consistency checkers that keep the register, the risk matrix and
+this report describing the same system. It began at 17 open and reports 1, and on
+the way it caught more defects in its own checks than in the code — a scorecard
+row that could not fail, a gate that accepted a malformed digest, a mutation run
+that proved nothing because the container could not see the file. A control we
+cannot demonstrate with a command is one we have not verified; a check that has
+never failed is not yet a check.
 
 # Team contributions
 
@@ -1763,30 +1835,43 @@ just dast-active-staff   # authenticated staff scan via the cookie proxy (~10 mi
 just sca-images       # 7 images: fixable CVEs (0) + CycloneDX SBOM each
 just sca-python       # pip-audit from uv.lock (0 advisories)
 just sca-iac          # Dockerfile misconfiguration (0 unaccepted)
-make secrets          # 15 required variables -> gitignored .env
+make secrets          # 17 required variables -> gitignored .env
 just setup-check       # proves a clean and a partial .env both succeed
+just sec-alerts        # 7 Prometheus rules: parse, fire, and stay quiet
 docker compose -f demo/docker-compose.yml --env-file .env up -d --build \
   rabbitmq mailhog ticket-masala gatekeeper-api portal   # runtime run, §6.3
 just report           # rebuilds the risk matrix, checks consistency, builds this PDF
 cd agentic-service && OTEL_SDK_DISABLED=true uv run --extra dev pytest   # 264 tests
 ```
 
-Actual output on 2026-12-13, at the state this report describes:
+Actual output on 2026-12-14, at the state this report describes:
 
 ```text
 $ just sec
-open=1 closed=53 skipped=0
+open=1 closed=57 skipped=0
 open ids: VULN-01
+ok: 58 findings, scorecard = register = detail sections
+ok: 70 threats, 64 fixed, 4 partial, 1 open, 1 not applicable
+ok: every image reference is pinned to a digest
+ok: 7 alert rules parse and each is covered by a promtool unit test
+ok: no secret in 22 deliverable commits
 
 $ just ai-sec
 open=0 closed=9 skipped=0
 
 $ just sec-proofs
-13 passed
+13 passed in 5.25s
 
-$ security-review/proofs/agent_delegation_e2e.sh
-pass=14 fail=0
+$ cd agentic-service && OTEL_SDK_DISABLED=true uv run --extra dev pytest
+326 passed in 1.75s
+
+$ dotnet test ticket-masala/src/TicketMasala.Tests/TicketMasala.Tests.csproj
+Passed! - Failed: 0, Passed: 468, Skipped: 0, Total: 468
 ```
+
+The agent delegation end-to-end proof (`security-review/proofs/agent_delegation_e2e.sh`) last ran
+`pass=21 fail=0` on 2026-12-13 against the rebuilt container; it needs the running
+stack, so it is not part of the offline gate above.
 
 | Artefact | Path |
 |---|---|

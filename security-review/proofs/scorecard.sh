@@ -26,9 +26,21 @@ trap 'rm -rf "$TMP"' EXIT
 OPEN=0; CLOSED=0; SKIP=0
 declare -a OPEN_IDS=()
 
-open()   { OPEN=$((OPEN+1)); OPEN_IDS+=("$1"); printf '%-8s %-8s OPEN    %s\n' "$1" "$2" "$3"; }
-closed() { CLOSED=$((CLOSED+1)); printf '%-8s %-8s CLOSED  %s\n' "$1" "$2" "$3"; }
-skip()   { SKIP=$((SKIP+1)); printf '%-8s %-8s SKIP    %s\n' "$1" "$2" "$3"; }
+# One row can cover more than one finding (`VULN-02\,06`), so the counters count
+# *ids*, not rows. Counting rows made the summary read "1 open / 56 closed" while
+# the register said 58 findings — two true statements that look like a
+# contradiction, which is worse than either number alone.
+count_ids() {
+  # The group separator is a literal backslash followed by a comma, which is
+  # awkward inside parameter expansion; counting commas is the same question.
+  local commas
+  commas=$(printf '%s' "$1" | tr -cd ',' | wc -c | tr -d ' ')
+  echo $((commas + 1))
+}
+
+open()   { local n; n=$(count_ids "$1"); OPEN=$((OPEN+n)); OPEN_IDS+=("$1"); printf '%-8s %-8s OPEN    %s\n' "$1" "$2" "$3"; }
+closed() { local n; n=$(count_ids "$1"); CLOSED=$((CLOSED+n)); printf '%-8s %-8s CLOSED  %s\n' "$1" "$2" "$3"; }
+skip()   { local n; n=$(count_ids "$1"); SKIP=$((SKIP+n)); printf '%-8s %-8s SKIP    %s\n' "$1" "$2" "$3"; }
 
 have() { command -v "$1" >/dev/null 2>&1; }
 # Source greps. Build output and dependency trees are excluded: `dotnet build`
@@ -1117,6 +1129,30 @@ if [ -z "$v57_bad" ]; then
   closed VULN-57 Medium "script-src uses a per-response base64url nonce (no unsafe-inline or unsafe-eval), so the stamped attribute never needs HTML escaping and always matches the header; no inline event attribute remains; live checker over 5 authenticated pages"
 else
   open VULN-57 Medium "the policy permits script an attacker could inject:${v57_bad}"
+fi
+
+# --- VULN-58: the review listed alerting as advice, not as code (T-70) -------
+# Prometheus had no `rule_files` at all, so no rule had ever been evaluated: the
+# report's recommended alerts were a paragraph. The properties are (a) the rules
+# are loaded by the running config, and (b) each one fires on the traffic shape
+# it is written for and stays quiet below the threshold — which only
+# `promtool test rules` can answer, so this row delegates to the checker rather
+# than grepping for a spelling.
+v58_bad=""
+grep -q 'rule_files' "$REPO/monitoring/prometheus/prometheus.yml" 2>/dev/null \
+  || v58_bad="$v58_bad config-loads-no-rules"
+grep -q 'alerts.yml:/etc/prometheus/alerts.yml' "$REPO/demo/docker-compose.yml" 2>/dev/null \
+  || v58_bad="$v58_bad rules-not-mounted"
+[ -f "$REPO/monitoring/prometheus/alerts.yml" ] || v58_bad="$v58_bad no-rules-file"
+[ -f "$REPO/monitoring/prometheus/alerts.test.yml" ] || v58_bad="$v58_bad no-unit-test"
+if [ -z "$v58_bad" ]; then
+  if out=$(bash "$REPO/bin/check-alert-rules.sh" 2>&1); then
+    closed VULN-58 Medium "seven Prometheus rules are loaded by the running config and promtool proves each fires on its traffic shape and stays quiet below threshold"
+  else
+    open VULN-58 Medium "alert rules do not hold: $(printf '%s\n' "$out" | head -1)"
+  fi
+else
+  open VULN-58 Medium "detection rules are not wired:${v58_bad}"
 fi
 
 printf '%s\n' "----------------------------------------------------------------------------"

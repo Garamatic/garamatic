@@ -187,13 +187,14 @@ finding holds the evidence and CVSS vector.
 | T-67 | D | P3 middleware | `UseRateLimiter()` was registered before `UseRouting()`, so no endpoint was selected and no `[EnableRateLimiting]` policy was read: the login, external-submission, api and general budgets were all inert | VULN-44 | **Fixed** — the limiter runs after authorisation, `login` is partitioned per client address, budgets are configurable and an execution test proves the 429. Residual: the partition key is the connection address, which behind the tunnel is the proxy |
 | T-68 | D | P3 sign-in | The sign-in page and the credential POST shared one per-address rate-limit bucket, so six reloads of `/Identity/Account/Login` spent the attempt budget and the page answered 429 to everything afterwards — a household, an office, or every citizen behind the tunnel could not sign in | VULN-51 | **Fixed** — the partition key is `address:METHOD` and page loads get 20× the attempt budget; attempts keep the configured cap |
 | T-69 | D | P5 health probe → ticket API | The agent's health probe called `list_tickets(limit=1)` and reported any failure as an outage, so once the service credential was (correctly) refused that list, a healthy dependency reported itself as down | VULN-50 | **Fixed** — the probe calls the API's own unauthenticated liveness route; 5xx and network errors are failures, and a refused business call is no longer part of the question |
+| T-70 | D | Detection | The review listed "no alert rules" as a weakness and left it as advice: `prometheus.yml` had no `rule_files`, so not one recommended alert had ever been evaluated | VULN-58 | **Fixed** — seven rules (target down, 5xx ratio, metrics missing, 401 spike, failed-password spike, 403 spike, 429 saturation) loaded by the running config; `bin/check-alert-rules.sh` proves each fires on its traffic shape and stays quiet below threshold, and a real 401 burst fired `AuthenticationFailureSpike` live. Residual: no Alertmanager receiver, so an alert is visible but pages nobody |
 
 T-01…T-29 come from the integration and platform analysis (§2–§3); T-30…T-43
 are the core-application threats, checked claim by claim against the code in
 `report/draft-claim-check.md` and numbered to match it (`T-30` = draft `T1`).
 
-Totals (script-checked): 69 threats — **63 fixed**, **4 partial**, **1 open**, **1 not applicable**.
-All six STRIDE categories are represented (S 14, T 18, R 5, I 17, D 15, E 17;
+Totals (script-checked): 70 threats — **64 fixed**, **4 partial**, **1 open**, **1 not applicable**.
+All six STRIDE categories are represented (S 14, T 18, R 5, I 17, D 16, E 17;
 a threat can carry more than one letter).
 
 ## 6. A functional regression the fix introduced, now repaired

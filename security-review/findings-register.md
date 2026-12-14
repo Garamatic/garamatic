@@ -15,7 +15,7 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-14): 57 findings, **1 open, 56 closed**. VULN-01 is the
+Current state (2026-12-14): 58 findings, **1 open, 57 closed**. VULN-01 is the
 last one: it needs the key revoked in the provider console and the git history
 rewritten, both of which are the repository owner's call. `scorecard.sh`
 prints `open=1 closed=55` because VULN-02 and VULN-06 share one row; the ids do
@@ -85,6 +85,7 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-55 | High | 7.1 | An email became a ticket with no check on its sender: no SPF/DKIM/DMARC result was read, and the ticket was filed under an invented customer id, so ingestion never worked and any sender could put text in the staff queue | 4 | CLOSED |
 | VULN-56 | Medium | 5.3 | The model provider defaulted to `openai`, so an unset variable sent ticket and customer text to a third party; any hosted provider could be selected with no acknowledgement and nothing was minimised on the way out | 3 | CLOSED (acknowledgement is an operator assertion) |
 | VULN-57 | Medium | 5.3 | The Content Security Policy allowed `'unsafe-inline'` and `'unsafe-eval'` in `script-src`, so a stored-XSS payload in ticket prose or AI output executed anyway: the control a reviewer sees and stops looking | 4 | CLOSED (style-src keeps `'unsafe-inline'`; tracker removed, nonce verified live) |
+| VULN-58 | Medium | 5.3 | Prometheus had no `rule_files`, so none of the review's recommended alerts had ever been evaluated: the detection chapter was a paragraph, and a branch that fell over would have been noticed by a person looking | 3 | CLOSED (no Alertmanager receiver; stated) |
 
 ---
 
@@ -2278,3 +2279,78 @@ cannot execute script (CSS injection can exfiltrate through selectors, which is 
 narrower and slower channel than script). `img-src` allows `https:`, so a payload
 that reaches the DOM can still beacon out through an image URL if it can also
 construct one — recorded rather than claimed otherwise.
+
+## VULN-58 — The detection chapter was advice, not code (T-70)
+
+**Found** while closing T-13. The report carried a table of recommended alerts —
+credential attack, lockout, service down, LLM cost spike — and the "known
+weaknesses" table admitted "**No alert rules** (no Prometheus rules, no Grafana
+contact points): nobody is told when something happens". Reading
+`monitoring/prometheus/prometheus.yml` showed the sentence was generous:
+there was **no `rule_files` directive at all**, so no rule had ever been
+evaluated by anything. The recommendation was a paragraph in a document that
+only a reader would see.
+
+This is the review's recurring defect in its purest form — a control that exists
+as prose, where the only thing that made it look present was that someone had
+written it down.
+
+**Fixed**, in three parts, because any one alone would be decorative:
+
+- **Seven rules** in `monitoring/prometheus/alerts.yml`, written against metric
+  names queried from the running Prometheus rather than assumed from a library
+  README:
+  `GaramaticTargetDown` (`up == 0`, 2m), `GaramaticServerErrorRate` (5xx share
+  of handled requests > 5%, 5m), `GaramaticMetricsMissing`
+  (`absent(...)` — the instrumentation disappearing blinds every other rule, so
+  it needs its own alarm), `AuthenticationFailureSpike` (> 20 × 401 in 5m),
+  `LoginFailureSpike` (password-check attempts minus successes > 5 in 15m),
+  `AuthorizationDenialSpike` (> 20 × 403 in 5m) and `RateLimitSaturation`
+  (> 50 × 429 in 5m).
+- **The rules are loaded.** `rule_files:` in the Prometheus config, and the file
+  mounted read-only in `demo/docker-compose.yml`. Verified live:
+  `/api/v1/rules` lists 7 rules across 2 groups, all `health=ok`.
+- **A unit test that can fail.** `monitoring/prometheus/alerts.test.yml` feeds
+  synthetic counters through each expression with `promtool test rules`. Ten
+  cases: each alert must fire on the shape it is written for, and three of them
+  assert **no** alert below threshold — otherwise an expression like `up < 2`
+  passes while being permanently on. Seven mutations (five thresholds, `up == 0`
+  → `up < 2`, and `absent(request metric)` → `absent(up)`) each turn it red.
+
+**Evidence from real traffic, not a synthetic test.** Forty unauthenticated
+requests to `/api/v1/work-containers` (under the 50-token global budget, so 401s
+and not 429s) produced a genuine firing alert:
+
+```
+GaramaticTargetDown          state=inactive health=ok
+GaramaticServerErrorRate     state=inactive health=ok
+GaramaticMetricsMissing      state=inactive health=ok
+AuthenticationFailureSpike   state=firing   health=ok   value=36.16
+LoginFailureSpike            state=inactive health=ok
+AuthorizationDenialSpike     state=inactive health=ok
+RateLimitSaturation          state=inactive health=ok
+```
+
+**Three defects found while building it, all mine.**
+
+- The first mutation run reported all five mutations "caught" — and every one was
+  the same `path '/p/alerts.yml' does not exist` error, because colima does not
+  share `/tmp` with the VM. The mutations had proved nothing. Rerun from
+  `$HOME`, seven of seven fail for the right reason, and the gate script now says
+  "the rules file was not visible inside the container (mount, not syntax)" when
+  that happens, so the next person is not misled the same way.
+- `bin/pin-images.py --check` accepted three references of the form
+  `python:3.11-slim@sha256:A@sha256:A`: its digest regex was anchored at the end
+  of the string, so any trailing digest counted as pinned. The gate now requires
+  exactly one digest and nothing after it; the three malformed references were
+  deduped, and reintroducing one flips the check.
+- The compose warning `SENDGRID_API_KEY is not set` is pre-existing and optional,
+  noted here so it is not mistaken for fallout.
+
+**Residual, stated rather than papered over.** Prometheus evaluates the rules and
+exposes them (`/api/v1/rules`, `/api/v1/alerts`, the `ALERTS` metric), so the
+detection is real and testable — but **nothing pages a human**: there is no
+Alertmanager and no receiver, which is a deployment decision (where alerts go)
+rather than code. The .NET exporter also carries no client-address label, so the
+401 and 403 rules aggregate per service: enough to notice credential guessing,
+not enough to attribute it to a source. Both are recorded in T-70's status line.

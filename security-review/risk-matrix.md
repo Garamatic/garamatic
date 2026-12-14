@@ -19,7 +19,7 @@ Medium / High / Critical. Bands: **1-3 Low**, **4-6 Medium**, **8-9 High**,
 Three ratings per threat: **inherent** (no controls), **current** (the
 controls verified in the code today), **target** (after the recommendations).
 
-Current distribution: Low 48, Medium 18, High 2.
+Current distribution: Low 49, Medium 18, High 2.
 
 | ID | STRIDE | Threat | Finding | Status | Inherent | Current | Target |
 |---|---|---|---|---|---|---|---|
@@ -84,6 +84,7 @@ Current distribution: Low 48, Medium 18, High 2.
 | T-67 | D | Rate limiting registered before routing, so no policy applied | VULN-44 | Fixed | 3x2=6 | 1x2=2 Low | 1x1=1 |
 | T-68 | D | Sign-in page reloads spent the login-attempt budget | VULN-51 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-69 | D | Health probe read a refused list as an outage | VULN-50 | Fixed | 2x2=4 | 1x2=2 Low | 1x2=2 |
+| T-70 | D | No alert rules: Prometheus loaded none, so nobody was told | VULN-58 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-10 | T | Keywords in ticket prose auto-raise priority and dispatch | AI-08, VULN-43 | Fixed | 3x2=6 | 1x1=1 Low | 1x1=1 |
 | T-20 | I | Raw exception text in streaming errors | AI-09 | Fixed | 3x1=3 | 1x1=1 Low | 1x1=1 |
 | T-52 | I | /metrics unauthenticated on all five back-end services | VULN-29 | Fixed | 3x1=3 | 1x1=1 Low | 1x1=1 |

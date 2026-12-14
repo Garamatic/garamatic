@@ -864,3 +864,30 @@ My first selftest canary was 48 copies of the letter `a`. The scan correctly
 ignored it, so the "selftest" reported failure and I nearly read it as the scan
 being broken. It was the canary being worthless: entropy rules exist to reject
 that key. A synthetic value is only a test once you have watched it fail on its own.
+
+### Wave 15 — the detection chapter was a paragraph
+
+The report had recommended five alerts since the first pass and its own
+"known weaknesses" table admitted nobody was told when something happened. The
+truth was worse than the admission: `monitoring/prometheus/prometheus.yml` had no
+`rule_files` directive, so Prometheus had never evaluated one rule. Seven rules and
+a `promtool` unit test now cover it, and a real 401 burst fired an alert on the
+running stack. Details in §6.18.
+
+The mistake worth keeping is the mutation run. My first attempt reported all five
+mutations "caught" and spent no thought on it — until the output showed the same
+`path '/p/alerts.yml' does not exist` five times. Colima does not share `/tmp`, so
+the container saw an empty directory; every mutation had "failed" because the rules
+were invisible, not because the threshold moved. Rerun from `$HOME`, seven of seven
+fail on the assertion. It is the same defect this review keeps finding in other
+people's gates, committed by the gate I wrote to find them, and the fix is a message
+that says which of the two happened.
+
+Second one: `bin/pin-images.py --check` had been green since T-13 while three
+compose references read `python:3.11-slim@sha256:A@sha256:A`. The digest regex was
+anchored at the end, so any trailing digest counted as pinned. Requiring exactly one
+digest caught them immediately.
+
+Both are recorded in the register under VULN-58 rather than quietly repaired,
+because "the gate I added last wave accepted malformed input" is the more useful
+sentence.
