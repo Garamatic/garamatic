@@ -1255,6 +1255,34 @@ else
   open VULN-61 Low "the cookie SameSite settings do not match their reasons:${v61_bad}"
 fi
 
+# --- VULN-62: an empty forwarded-header trust list trusted every peer (T-71) -
+# The code cleared KnownProxies and KnownIPNetworks and the comment said that made
+# X-Forwarded-For inert. Measured, an empty list makes the middleware apply the
+# headers from any peer, so a caller chose the client address that every rate
+# limiter partitions on. The property is that no named proxy switches the feature
+# off rather than leaving it permissive; the live proof is forwarded_header_trust.sh.
+v62_bad=""
+trust_src="$REPO/ticket-masala/src/TicketMasala.Web/Security/ForwardedHeaderTrust.cs"
+[ -f "$trust_src" ] || v62_bad="$v62_bad no-trust-decision"
+grep -q 'IsEnabled' "$trust_src" 2>/dev/null \
+  || v62_bad="$v62_bad no-enablement-decision"
+# The binding, not the word: `ForwardedHeaders.None` must be assigned inside the
+# branch that runs when the list is empty.
+empty_branch=$(awk '/!TicketMasala\.Web\.Security\.ForwardedHeaderTrust\.IsEnabled/{f=1} f{print; n++} n==4{exit}' "$ext" 2>/dev/null)
+grep -q 'ForwardedHeaders\.None' <<<"${empty_branch:-}" \
+  || v62_bad="$v62_bad empty-list-left-permissive"
+grep -q 'ForwardedHeaderTrust\.ParseProxies' "$ext" 2>/dev/null \
+  || v62_bad="$v62_bad proxies-not-parsed"
+[ -f "$REPO/security-review/proofs/forwarded_header_trust.sh" ] \
+  || v62_bad="$v62_bad no-live-proof"
+[ -f "$REPO/ticket-masala/src/TicketMasala.Tests/Security/ForwardedHeaderDisableTests.cs" ] \
+  || v62_bad="$v62_bad no-regression-test"
+if [ -z "$v62_bad" ]; then
+  closed VULN-62 Medium "no named proxy disables forwarded-header processing instead of leaving both trust lists empty (which the middleware reads as trust-every-peer); measured: the forged address is ignored by default, honoured only from a named proxy"
+else
+  open VULN-62 Medium "forwarded headers may be trusted without a named proxy:${v62_bad}"
+fi
+
 printf '%s\n' "----------------------------------------------------------------------------"
 printf 'open=%d closed=%d skipped=%d\n' "$OPEN" "$CLOSED" "$SKIP"
 [ "$OPEN" -gt 0 ] && printf 'open ids: %s\n' "${OPEN_IDS[*]}"

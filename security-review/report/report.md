@@ -44,7 +44,7 @@ the rest with a concrete recommendation.
 
 | Practice | What we did | Main result |
 |---|---|---|
-| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 70 threats (14 core, 56 integration): 64 fixed, 4 partial, 1 open, 1 N/A |
+| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 71 threats (14 core, 57 integration): 65 fixed, 4 partial, 1 open, 1 N/A |
 | Risk management | Likelihood × impact (1–4 each), four bands | Inherent, current and target rating per threat |
 | Secure coding | 8 fixes implemented and tested in `agentic-service`; claims in our own draft checked against code | AI agent can no longer approve its own payments; auth fails closed |
 | SAST / DAST | semgrep, ruff, ShellCheck; OWASP ZAP 2.17.1 + 15 targeted HTTP checks; nuclei 3.11.1 over the live stack | DAST confirmed the fixes at runtime and found 6 new issues; nuclei found the Odoo database-manager takeover (T-51) |
@@ -169,7 +169,7 @@ Key flows for the threat analysis:
 We went through each diagram element by element and asked which STRIDE
 categories applied (spoofing, tampering, repudiation, information disclosure,
 denial of service, elevation of privilege), following the STRIDE-per-element
-approach. That produced **70 threats**: 56 from the integrations, the platform
+approach. That produced **71 threats**: 57 from the integrations, the platform
 and the build (T-01 – T-29, plus T-44 – T-67 added by the live scans, the runtime
 waves and the build-input analysis) and 14 from the core application (T-30 – T-43).
 
@@ -251,6 +251,7 @@ scanning it with ZAP, and trying to log in.
 | T-68 | D | P3 sign-in | The sign-in page and the credential POST shared one per-address rate-limit bucket, so a handful of reloads left the form answering 429 to everyone at that address | VULN-51 | **Fixed** |
 | T-69 | D | P5 health probe | The agent's health probe reported any failure of `list_tickets(limit=1)` as an outage, so a correctly refused service list made a healthy dependency report itself down | VULN-50 | **Fixed** — the probe calls the API's unauthenticated liveness route; 5xx and network errors are failures |
 | T-70 | D | Detection | The review's alert recommendations were prose: `monitoring/prometheus/prometheus.yml` carried no `rule_files`, so Prometheus had never evaluated a single rule and nothing would have said a service had stopped answering | VULN-58 | **Fixed** — seven rules loaded by the running config; a promtool unit test asserts each fires on the traffic shape it is written for and stays quiet below it; a real 401 burst fired `AuthenticationFailureSpike`. Residual: no Alertmanager receiver |
+| T-71 | S, E | P3/P5 entry | The forwarded-header trust lists were cleared and the comment claimed that silenced `X-Forwarded-For`; an empty list means trust every peer, so a caller chose the address the rate limiters partition on | VULN-62 | **Fixed** |
 
 
 ## 3.2 Integrations and platform (T-01 – T-29)
@@ -336,11 +337,12 @@ Current distribution: **1 Critical, 8 High, 23 Medium, 30 Low, 1 not applicable.
 | T-68 | Sign-in page reloads spent the attempt budget | Reduce | 3×2=6 | 1×2=2 | Low | 1×2=2 | Low |
 | T-69 | Health probe read a refused list as an outage | Reduce | 2×2=4 | 1×2=2 | Low | 1×2=2 | Low |
 | T-70 | No alert rules loaded | Reduce (rules + unit test) | 3×2=6 | 1×2=2 | Low | 1×2=2 | Low |
+| T-71 | Forwarded headers trusted from any peer | Reduce (switch off with no proxy named) | 3×3=9 | 1×3=3 | Low | 1×3=3 | Low |
 
 <div class="landscape">
 <figure>
 <img src="risk-matrix.png" alt="Risk matrix, current ratings">
-<figcaption>Figure 4 — Likelihood × impact matrix for the 70 threats, current ratings. Each cell lists the threats rated there and the cell's score.</figcaption>
+<figcaption>Figure 4 — Likelihood × impact matrix for the 71 threats, current ratings. Each cell lists the threats rated there and the cell's score.</figcaption>
 </figure>
 </div>
 
@@ -1570,6 +1572,49 @@ That half rests on the two facts above and on the assertion in
 `SameSiteWiringTests`, which reads the options the application registered rather
 than the source text.
 
+## 6.21 An empty allow-list that allowed everything
+
+Chasing T-31's last residual — whether naming a proxy really produces a `Secure`
+cookie — produced a different answer than the question. The app cleared both
+forwarded-header trust lists and the comment said why:
+
+```csharp
+// Trusting every proxy (or the implicit loopback default) would let any caller set
+// X-Forwarded-For and pick its own partition …
+options.KnownIPNetworks.Clear();
+options.KnownProxies.Clear();
+```
+
+Measured against the running app, that conclusion is backwards:
+
+```
+no proxy named          + X-Forwarded-For: 203.0.113.7  ->  app sees 203.0.113.7
+127.0.0.1 named         + X-Forwarded-For: 203.0.113.7  ->  app sees 203.0.113.7
+192.0.2.9 named         + X-Forwarded-For: 203.0.113.7  ->  app sees 127.0.0.1
+```
+
+With both lists empty the middleware does not check the peer at all — an empty
+list is the *absence* of a restriction, not a restriction to nothing. So the
+default handed every caller the client address, and every partitioned rate limiter
+keys on it: `login` (5 attempts per 15 min), `write` (30 per 5 min), `ai`, and the
+global budget. The comment described a control the code had removed.
+
+**Fixed** with a rule rather than a value: no named proxy means
+`ForwardedHeaders.None`. A named proxy enables the feature and is the only peer
+whose headers are read; an unparsable entry narrows trust (it is skipped) rather
+than widening it.
+
+The observable is the address the application logs for itself, and
+`../proofs/forwarded_header_trust.sh` asserts all three cells, including the one
+that proves the list constrains trust instead of decorating it.
+
+**An earlier measurement had said otherwise, and why.** A previous wave tested
+this by spending a staff member's `write` budget and concluded a forged
+`X-Forwarded-For` did not escape it — true, and irrelevant: that limiter partitions
+by *user* when the caller is signed in, so the address never entered the key. The
+claim was measured on a limiter that could not observe the property. Section 23 of
+`security-review/proofs/RUNTIME.md` records the correction.
+
 # 7. Dependency management (SCA)
 
 | Source | Tool | Result (2026-12-12) |
@@ -1837,7 +1882,7 @@ configuration) and confirmed the fixes with automated tests and DAST.
 
 What remains is not a list of fixes. Of 59 findings, 58 are closed and one — the
 leaked key — needs an owner decision (revoke, then rewrite history), not code. Of
-70 threats, 64 are fixed, 4 partial and 1 open, and the partials are the ones code
+71 threats, 65 are fixed, 4 partial and 1 open, and the partials are the ones code
 cannot finish: an operator's DPA assertion (T-22), prompt injection, which cannot
 be shown impossible (T-07), a malware scanner deployed rather than written (T-40),
 and a session-lifetime trade-off (T-31).
@@ -1939,15 +1984,15 @@ Actual output on 2026-12-14, at the state this report describes:
 
 ```text
 $ just sec
-open=1 closed=60 skipped=0
+open=1 closed=61 skipped=0
 open ids: VULN-01
-ok: 61 findings, scorecard = register = detail sections
-ok: 70 threats, 64 fixed, 4 partial, 1 open, 1 not applicable
-ok: STRIDE coverage S 14, T 18, R 5, I 17, D 16, E 17
+ok: 62 findings, scorecard = register = detail sections
+ok: 71 threats, 65 fixed, 4 partial, 1 open, 1 not applicable
+ok: STRIDE coverage S 15, T 18, R 5, I 17, D 16, E 18
 ok: register = risk matrix = report
 ok: every image reference is pinned to a digest
 ok: 7 alert rules parse and each is covered by a promtool unit test
-ok: no secret in 27 deliverable commits
+ok: no secret in 29 deliverable commits
 ok: 4 historical hit(s), all the two dead demo literals VULN-01 removes
 ok: canary planted in a throwaway repo is reported
 
@@ -1961,7 +2006,7 @@ $ cd agentic-service && OTEL_SDK_DISABLED=true uv run --extra dev pytest
 326 passed
 
 $ dotnet test ticket-masala/src/TicketMasala.Tests/TicketMasala.Tests.csproj
-Passed! - Failed: 0, Passed: 507, Skipped: 0, Total: 507
+Passed! - Failed: 0, Passed: 514, Skipped: 0, Total: 514
 ```
 
 The agent delegation end-to-end proof (`security-review/proofs/agent_delegation_e2e.sh`) last ran

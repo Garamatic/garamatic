@@ -101,6 +101,7 @@ THREATS = [
     ("T-68", "D", "Sign-in page reloads spent the login-attempt budget", "VULN-51", "Fixed", (3, 2), (1, 2), (1, 2)),
     ("T-69", "D", "Health probe read a refused list as an outage", "VULN-50", "Fixed", (2, 2), (1, 2), (1, 2)),
     ("T-70", "D", "No alert rules: Prometheus loaded none, so nobody was told", "VULN-58", "Fixed", (3, 2), (1, 2), (1, 2)),
+    ("T-71", "S,E", "Empty forwarded-header trust list trusted every peer", "VULN-62", "Fixed", (3, 3), (1, 3), (1, 3)),
 ]
 
 BANDS = [(12, "Critical", "#d94a3d"), (8, "High", "#e8823a"), (4, "Medium", "#e5cf6a"), (0, "Low", "#6fbf73")]
@@ -144,7 +145,7 @@ def check() -> list[str]:
     # findings — a stale total is a failing check, not a silent pass.
     for status in ("Fixed", "Partial", "Open"):
         n = sum(1 for s in mine.values() if s == status)
-        expected = {"Fixed": 64, "Partial": 4, "Open": 1}[status]
+        expected = {"Fixed": 65, "Partial": 4, "Open": 1}[status]
         if n != expected:
             problems.append(f"expected {expected} {status.lower()}, matrix has {n}")
     return problems

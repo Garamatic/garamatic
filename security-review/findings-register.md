@@ -15,7 +15,7 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-14): 61 findings, **1 open, 60 closed**. VULN-01 is the
+Current state (2026-12-14): 62 findings, **1 open, 61 closed**. VULN-01 is the
 last one: it needs the key revoked in the provider console and the git history
 rewritten, both of which are the repository owner's call. `scorecard.sh`
 prints `open=1 closed=55` because VULN-02 and VULN-06 share one row; the ids do
@@ -89,6 +89,7 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-59 | High | 7.1 | An upload was validated by its **name** and stored with the multipart `Content-Type` the caller chose — the same field `Preview` consults when deciding inline rendering — so a text payload named `photo.png` was accepted and the type a later sink trusts was attacker-controlled | 4 | CLOSED (no antivirus signature scan) |
 | VULN-60 | Medium | 5.3 | Sliding expiration renewed the staff cookie on every request, so an active session never ended and a stolen cookie stayed valid for as long as the holder kept using it: the 8 h `ExpireTimeSpan` was an idle timeout wearing a lifetime's name | 4 | CLOSED (`SameSite=Lax` and `Secure`-behind-tunnel remain, T-31) |
 | VULN-61 | Low | 3.1 | The staff cookie was `SameSite=Lax`, justified in the record by the mailed magic link — a link that issues the **portal** cookie. Nothing signs staff in from another site (no external provider is registered; the login is a same-site form POST), so the cookie was being sent on cross-site top-level navigations it never needs to serve | 4 | CLOSED (the deep-link cost is stated) |
+| VULN-62 | Medium | 6.5 | Both forwarded-header trust lists were cleared, and the code comment said that made `X-Forwarded-For` inert. Measured, an empty list makes the middleware trust **every** peer, so a caller chose the client address that all partitioned rate limiters key on — the brute-force and flood budgets could be evaded by adding a header | 4 | CLOSED |
 
 ---
 
@@ -2563,3 +2564,59 @@ and `agent_delegation_e2e.sh` passes **21/21** against it, so no server-side flo
 depended on `Lax`. SameSite is enforced by browsers, not servers: curl cannot
 demonstrate a cross-site navigation either way, so that half rests on the
 reasoning above plus the assertion on the configured value.
+
+## VULN-62 — An empty allow-list that allowed everything (T-71)
+
+**Found** while trying to close T-31's last residual. The question was whether
+naming a proxy in `ForwardedHeaders:KnownProxies` produces a `Secure` cookie; the
+answer was yes, and the control asked about turned out not to be the one in force.
+
+The code cleared both trust lists and said why:
+
+```csharp
+// Trusting every proxy (or the implicit loopback default) would let any caller set
+// X-Forwarded-For and pick its own partition …
+options.KnownIPNetworks.Clear();
+options.KnownProxies.Clear();
+```
+
+Measured against the running app, with `X-Forwarded-For: 203.0.113.7` and the
+address the application logs for itself:
+
+| Trust list | Address the app saw |
+|---|---|
+| nothing named | **203.0.113.7** |
+| `127.0.0.1` named | 203.0.113.7 |
+| `192.0.2.9` named | 127.0.0.1 |
+
+With both lists empty the middleware does not check the peer at all. An empty
+list is the *absence* of a restriction, not a restriction to nothing, so the
+shipped default trusted every caller. Every partitioned limiter keys on that
+address — `login` (5 per 15 min), `write` (30 per 5 min), `ai`, and the global
+budget — so the protection against credential stuffing and flooding was evadable
+by adding one header.
+
+**Fixed** with a rule rather than a value: no named proxy means
+`ForwardedHeaders.None`. A named proxy enables the feature and is the only peer
+whose headers are read. An entry that is not an IP address is skipped, which
+narrows trust rather than widening it, and does not stop the app from starting.
+
+**Verify** `ForwardedHeaderDisableTests` pins the four states: nothing named
+disables the feature, a named proxy enables it and trusts only that address, an
+unusable entry leaves it off, and the parser keeps valid entries while dropping
+the rest. `../proofs/forwarded_header_trust.sh` measures the three cells above on
+the running application. Scorecard row `VULN-62` slices the branch that runs when
+the list is empty and requires `ForwardedHeaders.None` inside it; mutating that
+away, or making the branch unreachable, flips the row.
+
+**Why an earlier wave said the opposite.** That wave spent a staff member's
+`write` budget and concluded a forged `X-Forwarded-For` did not escape it. True
+and irrelevant: when the caller is signed in, that limiter partitions by *user
+id*, so the address never entered the key. The claim was measured on a limiter
+that could not observe the property it was cited for. Section 23 of
+`security-review/proofs/RUNTIME.md` records the correction.
+
+**Correction to this finding's own draft** my first scorecard row for it passed
+while the permissive default was restored, because I asserted the presence of
+`ForwardedHeaders.None` anywhere in the file. It now slices the empty-list branch,
+and both mutations fail.

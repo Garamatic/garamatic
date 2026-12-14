@@ -974,3 +974,30 @@ The honest gap: SameSite is enforced by browsers. curl cannot show a cross-site
 navigation behaving either way, so the user-visible half rests on reasoning plus
 the assertion on the registered value. Saying that is better than running a check
 that cannot fail.
+## Wave 21 — the allow-list that allowed everything
+
+Chasing a residual produced a different finding. The question was whether naming a
+proxy yields a `Secure` cookie; the answer was yes, and the control in force was
+not that one. Both forwarded-header trust lists were cleared, with a comment
+explaining that this made `X-Forwarded-For` inert. Measured, an empty list makes
+the middleware skip the peer check entirely: one header decided the client address,
+and every partitioned rate limiter keys on it.
+
+Three of my own measurements of this were wrong before the fourth was right, and
+each looked like a verdict:
+
+- the antiforgery cookie (its `SecurePolicy` is not `SameAsRequest`, so it never
+  carries `Secure` — "plain" in every case, including the one that must differ);
+- two app instances started concurrently, reporting the wrong one;
+- a relative DLL path after `cd`, so the app never started and `http=000` was read
+  as a result.
+
+What fixed the diagnosis was printing the raw line instead of the verdict. That is
+the same lesson as the mutation studies that "caught" a missing path: a check whose
+failure mode is a plausible-looking pass is worse than no check, and the cheap
+defence is to look at the evidence rather than at the summary.
+
+Also worth keeping: an earlier wave had "proved" the opposite using the `write`
+limiter while signed in — where the partition key is the user id, so the address
+could not affect it. A measurement can be accurate and still not observe the
+property it is cited for.

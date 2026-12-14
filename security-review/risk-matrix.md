@@ -19,7 +19,7 @@ Medium / High / Critical. Bands: **1-3 Low**, **4-6 Medium**, **8-9 High**,
 Three ratings per threat: **inherent** (no controls), **current** (the
 controls verified in the code today), **target** (after the recommendations).
 
-Current distribution: Low 49, Medium 18, High 2.
+Current distribution: Low 50, Medium 18, High 2.
 
 | ID | STRIDE | Threat | Finding | Status | Inherent | Current | Target |
 |---|---|---|---|---|---|---|---|
@@ -57,6 +57,7 @@ Current distribution: Low 49, Medium 18, High 2.
 | T-47 | T,E | CDN scripts loaded without Subresource Integrity | VULN-24 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-48 | T,E | Container base images ship fixable advisories | VULN-25 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-49 | T,E | Python lockfile carried 97 advisories, never audited | VULN-26 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
+| T-71 | S,E | Empty forwarded-header trust list trusted every peer | VULN-62 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-05 | S,R | Forged email From: creates a ticket as someone else | new, VULN-55 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-15 | R,T | X-Request-ID echoed into logs unvalidated | DAST-05 | Fixed | 2x2=4 | 1x2=2 Low | 1x2=2 |
 | T-19 | I | Wildcard CORS; public /metrics and /docs; no headers | VULN-08, VULN-15, VULN-29, DAST-01..06 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |

@@ -127,21 +127,22 @@
 <text xml:space="preserve" text-anchor="start" x="240.88" y="-39.65" font-family="Helvetica,sans-Serif" font-size="8.00">2 Low</text>
 <polygon fill="#6fbf73" stroke="none" points="307.75,-29.25 307.75,-335.25 419.75,-335.25 419.75,-29.25 307.75,-29.25"/>
 <polygon fill="none" stroke="black" points="307.75,-29.25 307.75,-335.25 419.75,-335.25 419.75,-29.25 307.75,-29.25"/>
-<text xml:space="preserve" text-anchor="start" x="354" y="-247.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;01</text>
-<text xml:space="preserve" text-anchor="start" x="354" y="-237.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;02</text>
-<text xml:space="preserve" text-anchor="start" x="354" y="-227.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;06</text>
-<text xml:space="preserve" text-anchor="start" x="354" y="-217.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;09</text>
-<text xml:space="preserve" text-anchor="start" x="354" y="-207.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;14</text>
-<text xml:space="preserve" text-anchor="start" x="354" y="-197.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;17</text>
-<text xml:space="preserve" text-anchor="start" x="354" y="-187.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;18</text>
-<text xml:space="preserve" text-anchor="start" x="354" y="-177.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;34</text>
-<text xml:space="preserve" text-anchor="start" x="354" y="-167.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;35</text>
-<text xml:space="preserve" text-anchor="start" x="354" y="-157.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;37</text>
-<text xml:space="preserve" text-anchor="start" x="354" y="-147.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;38</text>
-<text xml:space="preserve" text-anchor="start" x="354" y="-137.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;47</text>
-<text xml:space="preserve" text-anchor="start" x="354" y="-127.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;48</text>
-<text xml:space="preserve" text-anchor="start" x="354" y="-117.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;49</text>
-<text xml:space="preserve" text-anchor="start" x="352.88" y="-109.65" font-family="Helvetica,sans-Serif" font-size="8.00">3 Low</text>
+<text xml:space="preserve" text-anchor="start" x="354" y="-252.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;01</text>
+<text xml:space="preserve" text-anchor="start" x="354" y="-242.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;02</text>
+<text xml:space="preserve" text-anchor="start" x="354" y="-232.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;06</text>
+<text xml:space="preserve" text-anchor="start" x="354" y="-222.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;09</text>
+<text xml:space="preserve" text-anchor="start" x="354" y="-212.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;14</text>
+<text xml:space="preserve" text-anchor="start" x="354" y="-202.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;17</text>
+<text xml:space="preserve" text-anchor="start" x="354" y="-192.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;18</text>
+<text xml:space="preserve" text-anchor="start" x="354" y="-182.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;34</text>
+<text xml:space="preserve" text-anchor="start" x="354" y="-172.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;35</text>
+<text xml:space="preserve" text-anchor="start" x="354" y="-162.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;37</text>
+<text xml:space="preserve" text-anchor="start" x="354" y="-152.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;38</text>
+<text xml:space="preserve" text-anchor="start" x="354" y="-142.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;47</text>
+<text xml:space="preserve" text-anchor="start" x="354" y="-132.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;48</text>
+<text xml:space="preserve" text-anchor="start" x="354" y="-122.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;49</text>
+<text xml:space="preserve" text-anchor="start" x="354" y="-112.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;71</text>
+<text xml:space="preserve" text-anchor="start" x="352.88" y="-104.65" font-family="Helvetica,sans-Serif" font-size="8.00">3 Low</text>
 <polygon fill="#e5cf6a" stroke="none" points="419.75,-29.25 419.75,-335.25 531.75,-335.25 531.75,-29.25 419.75,-29.25"/>
 <polygon fill="none" stroke="black" points="419.75,-29.25 419.75,-335.25 531.75,-335.25 531.75,-29.25 419.75,-29.25"/>
 <text xml:space="preserve" text-anchor="start" x="466" y="-262.75" font-family="Helvetica,sans-Serif" font-size="10.00">T&#45;03</text>

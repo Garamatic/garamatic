@@ -1366,3 +1366,48 @@ review has now recorded four times (a scorecard row that counted a pattern in th
 wrong body; a probe that called 403 "reachable"; a CSRF check that measured
 antiforgery; this one). The class is the same: a check whose failure mode is a
 plausible-looking pass, or here a plausible-looking mismatch.
+
+## 23. Forwarded-header trust: an empty list is not "trust nobody" (VULN-62)
+
+Chasing T-31's residual — does naming a proxy produce a `Secure` cookie — the
+control turned out not to be the one in force. The application ran the real build
+(`TicketMasala.Web.dll`) with a throwaway SQLite file, sent
+`X-Forwarded-For: 203.0.113.7`, and read the address the app logs for itself
+(`Rejected portal login token from …`, i.e. `Connection.RemoteIpAddress` after
+forwarded-header processing):
+
+| Trust list | `X-Forwarded-For: 203.0.113.7` → address the app saw |
+|---|---|
+| nothing named (shipped default) | `203.0.113.7` — header **honoured** |
+| `127.0.0.1` named | `203.0.113.7` — honoured (correct) |
+| `192.0.2.9` named | `127.0.0.1` — ignored (correct) |
+
+So clearing `KnownProxies` and `KnownIPNetworks` makes the middleware skip the
+peer check entirely. The comment claiming that made `X-Forwarded-For` inert
+described the opposite of what the code did.
+
+After the fix (no named proxy ⇒ `ForwardedHeaders.None`), the same three cells:
+
+```
+empty-list         -> Rejected portal login token from 127.0.0.1     (header ignored)
+loopback-trusted   -> Rejected portal login token from 203.0.113.7   (honoured)
+other-trusted      -> Rejected portal login token from 127.0.0.1     (ignored)
+```
+
+Reproduce: `./security-review/proofs/forwarded_header_trust.sh`.
+
+**Correction to §20.7.** That entry recorded "a forged `X-Forwarded-For` does not
+buy a new partition" from a measurement against the `write` limiter while signed
+in as staff. When the caller is authenticated that limiter partitions by **user
+id**, so the client address never enters the partition key — the test could not
+observe the property it was cited for. The conclusion was true of that limiter and
+silent about the address-partitioned ones (`login`, `external-submission`, and the
+unauthenticated `write` fallback), which were evadable.
+
+**Second correction, about this wave's own instrumentation.** Three earlier
+attempts at this measurement were invalid and said so only when read closely: the
+first probed the antiforgery cookie (whose `SecurePolicy` is not `SameAsRequest`,
+so it never carries `Secure`), the second started two app instances concurrently
+and reported the wrong one, and the third used a relative DLL path after changing
+directory so the app never started (`http=000`). Each failure looked like a
+verdict until the raw cookie line was printed.
