@@ -849,3 +849,18 @@ now fails the run instead of being reported as that page's verdict.
 Also found by needing it: my scripted logins were spending the app's own
 five-attempt budget every run, because the checker posted the form regardless of
 the saved session. It now probes a protected page first.
+
+### Addendum — the gate that was green because nothing ran it
+
+`just sec` printed "1 open / 55 closed" every wave while a full-history secret scan
+of the meta-repo reported four hits. The scan existed in proofs and in my shell
+history; the build only had the pre-commit hook. `bin/secret-scan.sh` now runs in
+`just sec` with two scopes: `range` (did this work introduce a secret) and
+`history` (is there anything in history other than the two literals VULN-01 is
+already open about). The second scope is the useful one — it fails on a secret it
+does not recognise, which is exactly the case an allowlist would have hidden.
+
+My first selftest canary was 48 copies of the letter `a`. The scan correctly
+ignored it, so the "selftest" reported failure and I nearly read it as the scan
+being broken. It was the canary being worthless: entropy rules exist to reject
+that key. A synthetic value is only a test once you have watched it fail on its own.
