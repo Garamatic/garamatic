@@ -40,7 +40,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/checkout-submodules
         with:
-          token: ${{ secrets.SUBMODULE_TOKEN }}
+          token: ${{ secrets.SUBMODULE_TOKEN || secrets.PAT_WITH_REPO_ACCESS }}
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
@@ -59,7 +59,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/checkout-submodules
         with:
-          token: ${{ secrets.SUBMODULE_TOKEN }}
+          token: ${{ secrets.SUBMODULE_TOKEN || secrets.PAT_WITH_REPO_ACCESS }}
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
@@ -84,7 +84,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/checkout-submodules
         with:
-          token: ${{ secrets.SUBMODULE_TOKEN }}
+          token: ${{ secrets.SUBMODULE_TOKEN || secrets.PAT_WITH_REPO_ACCESS }}
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
@@ -103,7 +103,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/checkout-submodules
         with:
-          token: ${{ secrets.SUBMODULE_TOKEN }}
+          token: ${{ secrets.SUBMODULE_TOKEN || secrets.PAT_WITH_REPO_ACCESS }}
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -138,7 +138,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/checkout-submodules
         with:
-          token: ${{ secrets.SUBMODULE_TOKEN }}
+          token: ${{ secrets.SUBMODULE_TOKEN || secrets.PAT_WITH_REPO_ACCESS }}
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -162,7 +162,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/checkout-submodules
         with:
-          token: ${{ secrets.SUBMODULE_TOKEN }}
+          token: ${{ secrets.SUBMODULE_TOKEN || secrets.PAT_WITH_REPO_ACCESS }}
       - name: Generate the credentials compose requires
         # Proves the documented fresh-clone path as well: `make secrets` is the
         # step that broke twice without any check noticing (VULN-30).

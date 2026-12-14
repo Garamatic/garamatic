@@ -49,7 +49,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/checkout-submodules
         with:
-          token: ${{ secrets.SUBMODULE_TOKEN }}
+          token: ${{ secrets.SUBMODULE_TOKEN || secrets.PAT_WITH_REPO_ACCESS }}
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
@@ -115,7 +115,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/checkout-submodules
         with:
-          token: ${{ secrets.SUBMODULE_TOKEN }}
+          token: ${{ secrets.SUBMODULE_TOKEN || secrets.PAT_WITH_REPO_ACCESS }}
       - uses: github/codeql-action/init@v3
         with:
           languages: ${{ matrix.language }}

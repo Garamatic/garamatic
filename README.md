@@ -419,12 +419,17 @@ just ci-fast   # everything except the Docker integration suite
 gh workflow list
 ```
 
-**One setting is required before the pipelines can pass.** Four submodules are
-private repositories (`mailing-service`, `odoo-integration`, `garamatic-web`,
-`integration-contracts`), and a runner cannot clone those anonymously. Add a
-repository secret named `SUBMODULE_TOKEN` holding a token with read access to
-them — or make the four public. Without it, every job stops at its checkout with
-an error that says exactly that, rather than git's "could not read Username".
+**Four submodules are private** (`mailing-service`, `odoo-integration`,
+`garamatic-web`, `integration-contracts`), so the runner needs a token to read
+them. The workflows use `SUBMODULE_TOKEN` if it exists and fall back to
+`PAT_WITH_REPO_ACCESS`, which this repository already has; either needs read
+access to those four repositories. Without a usable token every job stops at its
+checkout with an error naming the remedy, rather than git's "could not read
+Username".
+
+For a reviewer: a recursive clone of this repository works anonymously for the
+three public submodules and needs access to the four private ones. Making them
+public is the only way a grader with no invite can clone the project.
 
 > **Previously documented:** three files named `ci-dev.yml`, `ci-test.yml` and
 > `ci-prod.yml`. None of them ever existed — the table described an intention,
