@@ -1477,6 +1477,16 @@ else
   open VULN-77 Medium "an agent REST route still reaches the ticket API without the caller: $(python3 "$REPO/bin/check-integration-contract.py" --id VULN-77 2>&1 | head -1 | cut -c1-160)"
 fi
 
+# The functional fixtures share one in-memory database for the whole process, so a seed
+# that runs "only if the table is empty" can silently not happen. The check requires the
+# name-scoped condition, the guard test that observes the seeded row through the API, and
+# enough coverage to know it read both fixtures.
+if python3 "$REPO/bin/check-test-fixtures.py" --id VULN-80 >/dev/null 2>&1; then
+  closed VULN-80 Low "a functional fixture seeds the row its guard asserts on by name, and the guard fails when the shared in-memory store hides it (only test that notices: mutation-tested both ways)"
+else
+  open VULN-80 Low "a functional fixture can seed nothing and still pass: $(python3 "$REPO/bin/check-test-fixtures.py" --id VULN-80 2>&1 | head -1 | cut -c1-160)"
+fi
+
 printf '%s\n' "----------------------------------------------------------------------------"
 printf 'open=%d closed=%d skipped=%d\n' "$OPEN" "$CLOSED" "$SKIP"
 [ "$OPEN" -gt 0 ] && printf 'open ids: %s\n' "${OPEN_IDS[*]}"

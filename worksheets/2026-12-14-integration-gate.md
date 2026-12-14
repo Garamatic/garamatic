@@ -75,6 +75,21 @@ every raw `httpx.HTTPStatusError`**. `queue_invoice` uses the second path, so an
 invoice for a missing ticket was a gateway fault — which a retry policy retries
 forever. Both branches now share `_gateway_status_for`.
 
+### Later additions (same session)
+
+- **VULN-80** — the two functional fixtures share one in-memory database for the whole
+  process, and they seeded it only `if (!db.Projects.Any())`, so an earlier test writing
+  there silently suppressed the seed; every test still passed because an empty list is a
+  valid answer. The seed is now name-scoped, a guard test (`Seeded_Project_Is_Visible_Through_The_Api`)
+  observes the row through the API, and `bin/check-test-fixtures.py --id VULN-80` holds both
+  in place. Mutation-tested both directions; each mutation fails only the guard out of 523.
+- **VULN-33 record restored** — the explanation ("the `IAuthenticationService` stub makes
+  authorisation inert") had been retracted on one unreproducible run; a four-way probe
+  (stub × header) showed `200/200/401/401`, so the stub is the mechanism and the retraction
+  was wrong. The fixture's decorative `Authorization: Test` header is gone.
+- **`bin/secret-scan.sh` range mode** no longer prints "no secret in 0 commits" when the
+  range is empty; it says there is nothing to scan and points at `history`.
+
 ## Decisions
 
 - The harness **mints** the delegation token rather than asking for one, because
@@ -87,6 +102,16 @@ forever. Both branches now share `_gateway_status_for`.
   page and reports its 200.
 - `VULN-77`'s check asserts the **middleware**, not a list of handlers: an
   enumeration is what missed `api_create_invoice`.
+
+### The branch is being published by something outside this session (2026-12-14)
+
+`refs/remotes/origin/main` reads `31b3676` with reflog `update by push` two minutes after
+this session's commit, and `git ls-remote origin refs/heads/main` agrees the remote has it.
+No command in this repository pushes (`scripts/push.sh` exists but nothing calls it; the
+hooks are git-lfs only), and no push was issued here. The other such entry, `e75dadb`, is 14
+minutes after its commit. Cause unidentified; recorded because it is wrong to keep saying
+"nothing pushed", and because it changes VULN-01: the history rewrite now has to account for
+a published `main`, not just a local branch.
 
 ## Checks run
 

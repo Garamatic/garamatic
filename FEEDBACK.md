@@ -1237,3 +1237,30 @@ replaces. A negative result from one run is weaker evidence than a positive resu
 positive result has output you can inspect, and the negative one has only the absence you think you
 just observed. The right response to "my experiment says the documented explanation is wrong" is not
 to write a retraction; it is to run the experiment a second way first.
+
+## Wave: a guard test that found a defect nobody could see (2026-12-14)
+
+The smell I left uninvestigated last wave — a fixture calling `services.BuildServiceProvider()`
+mid-configuration — turned out to be the least interesting part. I expected the schema setup
+to be landing in a different store; measured, it was not, because EF caches its internal
+provider by options and both providers therefore share one in-memory root. That is the second
+time in two waves that measuring stopped me writing a false finding, which is worth noticing:
+the write-up was ready and the experiment took ten minutes.
+
+Writing the guard that pins that sharing then found something real. Asserting "the seeded row
+is visible through the API" failed in the full suite and passed in isolation — because the
+seed was conditional on the *whole table* being empty, and the fixtures share one in-memory
+database for the entire process. Any earlier test writing there made `Any()` true, the seed
+never ran, and every existing test still passed, since an empty list is a valid answer. Six
+sibling tests passed with the seed disabled and with the seed pointed at the wrong database;
+one guard failed in both cases. That ratio is the finding.
+
+Two smaller things fell out. The `secret-scan.sh` range mode printed "no secret in 0
+deliverable commits" — a pass over nothing — and while chasing it I found that `origin/main`
+already contains this session's commit, put there by a route nobody in this repository runs.
+I have stopped saying "nothing pushed" because it is not true, and I said so in the worksheet
+rather than quietly dropping the claim.
+
+What I want to keep: a test that asserts the *effect* of setup will find setup that does
+nothing, and setup that does nothing is invisible to every test that only asserts a status
+code. The guard is four lines. The defect it found had survived since the fixture was written.

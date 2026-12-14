@@ -15,10 +15,10 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-14): 79 findings, **1 open, 78 closed**. VULN-01 is the
+Current state (2026-12-14): 80 findings, **1 open, 79 closed**. VULN-01 is the
 last one: it needs the key revoked in the provider console and the git history
 rewritten, both of which are the repository owner's call. `scorecard.sh`
-reports the same `open=1 closed=78`: its counters count ids rather than rows, and
+reports the same `open=1 closed=79`: its counters count ids rather than rows, and
 the one grouped row (`VULN-02\,06`) is expanded before counting.
 `bin/check-findings-register.py` holds the two documents to each other, so a
 missing row, a missing detail section or a drifted total fails `just sec`.
@@ -108,6 +108,7 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-76 | Medium | 4.3 | The suite **spoke a retired auth model and tested cached images**: it authenticated with one shared key that *was* the identity (removed by AI-03), so it could not tell "the service refuses an unprivileged caller" from "the caller is underprivileged"; and `make test` built only the runner, so it exercised whatever image was cached — a 12:14 image while the fix was written at 21:01. Four configuration defects sat behind the two symptoms | 2, 5 | CLOSED |
 | VULN-78 | Medium | 5.3 | The structured API error handler was **registered but never invoked**: the pipeline calls `UseExceptionHandler("/Home/Error")`, which re-executes a page that knew three exception types and always answered **HTML**. So a refused state transition ("cannot transition from Pending to Completed") reached the caller as a **500** with an error-level log, which tells a retry policy to retry forever and pages somebody for a client's mistake | 4 | CLOSED |
 | VULN-79 | Low | 3.1 | The gateway mapper had **two branches and only one was corrected**: `UpstreamError` translated the upstream status, while a raw `httpx.HTTPStatusError` was answered **502 whatever the upstream said** — so an invoice request for a ticket that does not exist was reported as a gateway fault | 3, 4 | CLOSED |
+| VULN-80 | Low | 3.5 | The two functional fixtures **shared one in-memory database for the whole process**, and their setup seeded it only "if the database is empty" — so when any earlier test had written to that store the seed silently did nothing, and every test still passed, because an empty list is a valid answer. The seeding itself ran through a second `BuildServiceProvider()` built mid-configuration | 2, 5 | CLOSED |
 | VULN-77 | Medium | 6.5 | The agent's **REST ticket routes were dead for every staff caller**: `/tickets`, `/tickets/{id}`, `/tickets/{id}/resolve` and `/customers/{email}/context` reached ticket-masala as a bare `Service` principal, which is refused with 403 and reported as `502`. AI-03 bound the delegation token on the chat, thread and approval handlers only, and the unit suite stubs the client, so nothing caught it | 3, 4 | CLOSED |
 
 ---
@@ -3319,3 +3320,49 @@ A caller — and, in production, a retry policy — treats 502 as worth retrying
 "this ticket does not exist" would be retried indefinitely. Both branches now go
 through the same mapper. The lesson is the same one as VULN-78: a correction
 applied at one of two call sites is not a correction.
+
+## VULN-80 — A fixture that seeded nothing and said so to nobody
+
+`WorkContainersApiFunctionalTests` and `WorkItemsApiFunctionalTests` run as
+`WebApplicationFactory<Program>` in the `Testing` environment, which pins
+`UseInMemoryDatabase("MasalaInMemoryDb")` — one store for every one of them, for the life
+of the test process. Every other test in the project isolates itself with
+`Guid.NewGuid()`; only these two share.
+
+The fixture then seeded through a second container:
+
+```csharp
+services.ConfigureTestServices(services => {
+    var sp = services.BuildServiceProvider();     // a second provider, mid-configuration
+    ...
+    if (!db.Projects.Any())                       // seed only if the *whole table* is empty
+        db.Projects.Add(new Project { Name = "Seeded Project" });
+});
+```
+
+Two things followed, and neither was visible:
+
+- **The seed was conditional on being first.** Another test writing to that shared store
+  first made `Any()` true, so the row was never inserted. `Get_All_WorkContainers_Returns_Success_And_Json`
+  still passed, because it only asserts a `200` and a deserialisable body — its own comment
+  says "even empty list is Success". A fixture whose setup can silently not happen is a
+  fixture that proves less than it claims.
+- **The second provider is load-bearing for a reason nothing states.** It works — measured,
+  one project in the seeding provider and one in the request provider — because EF's
+  internal service provider is cached by its options, so both external providers resolve
+  the same `InMemoryDatabaseRoot`. That is a dependency on EF internals; if the name or the
+  provider changed on one side, the fixture would seed an empty database and every test
+  here would still pass.
+
+The seed is now name-scoped (`!db.Projects.Any(p => p.Name == "Seeded Project")`) and a
+guard test asserts the row is visible through the API. Mutation-tested both ways: restoring
+the old `Any()` condition fails **only** the guard, in a full 523-test run; pointing the
+seeding provider at a different in-memory database also fails **only** the guard. The six
+sibling tests pass in both cases, which is the measurement that this was invisible.
+`bin/check-test-fixtures.py --id VULN-80` keeps the condition, the guard and the coverage
+in place, and fails if it did not find the fixtures it claims to have read.
+
+Residual, recorded rather than fixed: those two fixtures still share one database
+process-wide, so data accumulates between them. Fixing that properly means a unique
+database per fixture — the shape every other test already uses — which is a refactor of
+two files and their assertions rather than a one-line change.

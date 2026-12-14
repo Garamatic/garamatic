@@ -52,7 +52,18 @@ PY
       echo "FAIL $count secret(s) in commits not yet on origin/main" >&2
       exit 1
     fi
-    echo "ok: no secret in $(git -C "$REPO" rev-list --count origin/main..HEAD) deliverable commits"
+    ahead="$(git -C "$REPO" rev-list --count origin/main..HEAD)"
+    if [ "$ahead" = "0" ]; then
+      # An empty range scans nothing, and "no secret in 0 commits" reads like a pass over
+      # work that was actually checked. The range is empty whenever the branch has already
+      # been published — which happens in this checkout, by a route nobody here identified
+      # (two pushes on 2026-12-14, 14 and 2 minutes after their commits, with no push in any
+      # command this repository runs). Say it plainly and send the reader to the scope that
+      # does cover the repository.
+      echo "ok: nothing to scan in range scope — HEAD is already on origin/main; run 'bin/secret-scan.sh history' for the committed tree"
+    else
+      echo "ok: no secret in $ahead deliverable commits"
+    fi
     rm -f "$out"
     ;;
 

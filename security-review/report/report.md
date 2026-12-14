@@ -902,6 +902,20 @@ became its own documented finding — **a negative result from a single run is w
 evidence than a positive one, because there is no output to inspect**. The register
 carries the full sequence.
 
+The same fixture family produced **VULN-80**, which is about setup rather than
+assertions. The two functional fixtures run in the `Testing` environment, where the
+database is one in-memory store named `MasalaInMemoryDb` for the whole process —
+every other test isolates itself with a new `Guid`. Their seeding ran through a
+second `BuildServiceProvider()` and inserted a row only `if (!db.Projects.Any())`,
+so when an earlier test had written to that shared store the seed silently did
+nothing and the suite still passed, because an empty list is a valid answer. Both
+facts are now pinned: the seed is name-scoped, a guard asserts the row is visible
+through the API, and `bin/check-test-fixtures.py` fails if either disappears.
+Mutation-tested in both directions — restoring the `Any()` condition, and pointing
+the seeding provider at a different database, each fail **only** the guard, out of
+523 tests. That the other six tests pass in both cases is the measurement that the
+defect was invisible, and the reason it is worth a finding at all.
+
 Transcript: `security-review/proofs/RUNTIME-2026-12-13-anonymous-crud.md`.
 
 
@@ -2079,17 +2093,15 @@ risk, especially where an AI model can trigger actions: we fixed the worst of
 those (agent self-approval, unauthenticated agent and MCP endpoints, fail-open
 configuration) and confirmed the fixes with automated tests and DAST.
 
-What remains is not a list of fixes. Of 76 findings, 74 are closed. Two are open:
-the leaked key needs an owner decision (revoke, then rewrite history), not code; and
-the integration harness (VULN-76) needs to be brought up to the behaviour the
-hardening introduced, which is test work rather than a defect in the product. Of
-85 threats, 78 are fixed, 4 partial and 2 open, and the partials are the ones code
-cannot finish alone: an operator's DPA assertion (T-22), prompt injection, which
-cannot be shown impossible (T-07), a malware scanner deployed rather than written
-(T-40), a broker credential boundary rather than a route guard (T-72), and a
-session-lifetime trade-off (T-31).
+What remains is not a list of fixes. Of 80 findings, 79 are closed. One is open:
+the leaked key needs an owner decision (revoke, then rewrite history), not code. Of
+88 threats, 82 are fixed, 4 partial, 1 open and 1 not applicable — and the partials
+are the ones code cannot finish alone: an operator's DPA assertion (T-22), prompt
+injection, which cannot be shown impossible (T-07), a malware scanner deployed
+rather than written (T-40), and a session-lifetime trade-off (T-31).
 
-Everything we changed compiles and 468 tests pass, the stack runs, and the
+Everything we changed compiles and 923 tests pass (523 in ticket-masala, 67 in
+odoo-integration, 333 in agentic-service), the stack runs, and the
 detection rules are exercised by a unit test that fails when a threshold moves.
 The outstanding work is delivery and deployment: where an alert page goes, which
 proxy may set a forwarding header, and a browser-driven regression suite — none of
@@ -2352,10 +2364,10 @@ Actual output on 2026-12-14, at the state this report describes:
 
 ```text
 $ just sec
-open=1 closed=78 skipped=0
-open ids: VULN-01 VULN-76
-ok: 76 findings, scorecard = register = detail sections
-ok: 85 threats, **78 fixed**, **4 partial**, **2 open**, **1 not applicable**
+open=1 closed=79 skipped=0
+open ids: VULN-01
+ok: 80 findings, scorecard = register = detail sections
+ok: 88 threats, **82 fixed**, **4 partial**, **1 open**, **1 not applicable**
 ok: STRIDE coverage S 18, T 26, R 10, I 22, D 20, E 21
 ok: register = risk matrix = report
 ok: every image reference is pinned to a digest
@@ -2364,9 +2376,10 @@ ok: /send requires a configured bearer token before it sends, in both stacks
 ok: a per-ticket gate serialises the deduplication check and the invoice creation
 ok: the invoice boundary refuses malformed money before Odoo sees it, and zero is distinct from negative
 ok: retryability is read from the exception's flag, not matched against the message
-ok: Passed!  - Failed:     0, Passed:    67, Skipped:     0, Total:    67, Duration: 365 ms - OdooIntegration.Worker.Tests.dll (net10.0)
+ok: a functional fixture seeds the row its guard asserts on by name, and the guard fails when the shared in-memory store hides it
+ok: Passed!  - Failed:     0, Passed:    67, Skipped:     0, Total:    67, Duration: 364 ms - OdooIntegration.Worker.Tests.dll (net10.0)
 ok: 7 alert rules parse and each is covered by a promtool unit test
-ok: no secret in 9 deliverable commits
+ok: nothing to scan in range scope — HEAD is already on origin/main; run 'bin/secret-scan.sh history' for the committed tree
 ok: 4 historical hit(s), all the two dead demo literals VULN-01 removes (history rewrite still outstanding)
 ok: canary planted in a throwaway repo is reported (1 finding(s))
 ```
