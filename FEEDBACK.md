@@ -1300,3 +1300,14 @@ The blocker outranks all of it: six of seven pinned submodule commits are not on
 their remotes, so the published repository cannot be cloned and every new job
 would fail at its first step. The pipelines are correct and cannot run yet. That
 needs a push, and pushing is not mine to decide.
+
+## 2026-12-15 — CI that runs finds what the checker could not
+
+The pipeline finally executed and found four defects, all invisible to the
+static checker: an expired repository token, the integration job calling compose
+without generating `.env`, compose loading `.env` from the compose file's
+directory rather than the repo root, and a security job missing PyYAML. The
+alert-rules check even passed locally under Colima while failing on Linux because
+`mktemp -d` is `0700` and the Prometheus image runs as `nobody` — the mount hid
+it on macOS. Each is now fixed and the fixes were validated as far as possible
+without a runner; the next pipeline run is the real confirmation.

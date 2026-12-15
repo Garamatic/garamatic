@@ -81,7 +81,7 @@ up:
 
 down:
 	@echo "🛑 Stopping Garamatic stack..."
-	docker compose -f $(COMPOSE_FILE) down -v
+	docker compose --env-file .env -f $(COMPOSE_FILE) down -v
 
 pull-model:
 	@echo "📥 Models are bundled locally in ./models/"
@@ -90,15 +90,15 @@ pull-model:
 
 dev:
 	@echo "🚀 Starting Garamatic stack (attached, tenant: $(TENANT))..."
-	TENANT=$(TENANT) TENANT_CONFIG=$(TENANT_CONFIG) docker compose -f $(COMPOSE_FILE) up --build
+	TENANT=$(TENANT) TENANT_CONFIG=$(TENANT_CONFIG) docker compose --env-file .env -f $(COMPOSE_FILE) up --build
 
 rebuild:
 	@echo "🔨 Rebuilding ticket-masala image (no cache)..."
-	TENANT=$(TENANT) TENANT_CONFIG=$(TENANT_CONFIG) docker compose -f $(COMPOSE_FILE) build --no-cache ticket-masala
+	TENANT=$(TENANT) TENANT_CONFIG=$(TENANT_CONFIG) docker compose --env-file .env -f $(COMPOSE_FILE) build --no-cache ticket-masala
 	@echo "✅ Rebuild complete. Run 'make up' to start."
 
 logs:
-	docker compose -f $(COMPOSE_FILE) logs -f
+	docker compose --env-file .env -f $(COMPOSE_FILE) logs -f
 
 # ─── Testing ───────────────────────────────────────────────────────────────
 test:
@@ -108,13 +108,13 @@ test:
 	@# only `test-runner` and then ran `up`, so the suite exercised whatever
 	@# images happened to be cached: a fix in a service could not be observed by
 	@# the tests meant to verify it, and nothing said so (VULN-76).
-	docker compose -f integration-tests/docker/docker-compose.test.yml build
+	docker compose --env-file .env -f integration-tests/docker/docker-compose.test.yml build
 	@# The runner is non-root; bind mounts arrive root-owned (virtiofs/colima,
 	# and fresh dirs on Linux), so hand the two writable paths to its uid first.
-	@docker compose -f integration-tests/docker/docker-compose.test.yml run --rm \
+	@docker compose --env-file .env -f integration-tests/docker/docker-compose.test.yml run --rm \
 		--no-deps --user 0:0 --entrypoint sh test-runner \
 		-c 'chown -R 1000:1000 /test-results /test-logs'
-	docker compose -f integration-tests/docker/docker-compose.test.yml up \
+	docker compose --env-file .env -f integration-tests/docker/docker-compose.test.yml up \
 		--abort-on-container-exit
 
 test-local:
@@ -167,7 +167,7 @@ lint:
 # ─── Monitoring ────────────────────────────────────────────────────────────
 monitor-up:
 	@echo "📊 Starting observability stack (Prometheus + Loki + Tempo + Grafana)..."
-	docker compose -f $(COMPOSE_FILE) up -d $(MONITOR_SERVICES)
+	docker compose --env-file .env -f $(COMPOSE_FILE) up -d $(MONITOR_SERVICES)
 	@echo ""
 	@echo "   Observability Services:"
 	@echo "   • Grafana Dashboard    → http://localhost:3000  (127.0.0.1 only)"
@@ -182,11 +182,11 @@ monitor-up:
 
 monitor-down:
 	@echo "🛑 Stopping monitoring stack..."
-	docker compose -f $(COMPOSE_FILE) stop $(MONITOR_SERVICES)
-	docker compose -f $(COMPOSE_FILE) rm -f $(MONITOR_SERVICES)
+	docker compose --env-file .env -f $(COMPOSE_FILE) stop $(MONITOR_SERVICES)
+	docker compose --env-file .env -f $(COMPOSE_FILE) rm -f $(MONITOR_SERVICES)
 
 monitor-logs:
-	docker compose -f $(COMPOSE_FILE) logs -f $(MONITOR_SERVICES)
+	docker compose --env-file .env -f $(COMPOSE_FILE) logs -f $(MONITOR_SERVICES)
 
 # ─── Cloudflare Tunnel ───────────────────────────────────────────────────
 # Exposes the demo stack via a locally managed Cloudflare Tunnel.

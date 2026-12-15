@@ -30,12 +30,12 @@ if [ "$MODE" = "docker" ]; then
 
     if [ -n "$SUITE" ]; then
         echo "   Suite: $SUITE"
-        docker compose -f "$COMPOSE_FILE" run --rm \
+        docker compose --env-file .env -f "$COMPOSE_FILE" run --rm \
             -e TEST_SUITE="$SUITE" \
             test-runner \
             node "tests/${SUITE}.test.js"
     else
-        docker compose -f "$COMPOSE_FILE" up --build --abort-on-container-exit
+        docker compose --env-file .env -f "$COMPOSE_FILE" up --build --abort-on-container-exit
     fi
 
     EXIT_CODE=$?

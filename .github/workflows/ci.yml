@@ -142,6 +142,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
+      - name: Generate the credentials compose requires
+        # The integration compose refuses to interpolate without the generated
+        # .env, on a fresh runner exactly as on a fresh clone.
+        run: make secrets
       # `make test` builds every service under test before running the runner.
       # It used to build only the runner and then test whatever images were
       # cached, which is how a fix went unverified for weeks (VULN-76).
@@ -168,8 +172,10 @@ jobs:
         # step that broke twice without any check noticing (VULN-30).
         run: make secrets
       - name: Validate both compose files against the generated environment
+        # Compose reads .env from the compose file's directory (demo/), not the
+        # repository root; without --env-file the required variables look unset.
         run: |
-          docker compose -f demo/docker-compose.yml config -q
-          docker compose -f docker-compose.tunnel.yml config -q
+          docker compose --env-file .env -f demo/docker-compose.yml config -q
+          docker compose --env-file .env -f docker-compose.tunnel.yml config -q
       - name: Build the stack
-        run: docker compose -f demo/docker-compose.yml build
+        run: docker compose --env-file .env -f demo/docker-compose.yml build

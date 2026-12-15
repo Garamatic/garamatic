@@ -29,12 +29,20 @@ mkdir -p "$HOME/.cache"
 work=$(mktemp -d "$HOME/.cache/garamatic-alerts.XXXXXX") || exit 1
 trap 'rm -rf "$work"' EXIT
 cp "$RULES_DIR/alerts.yml" "$RULES_DIR/alerts.test.yml" "$work/"
+# mktemp -d creates a 0700 directory owned by the runner. The Prometheus image
+# runs as `nobody`, so on a native Linux runner (unlike Colima's mount) promtool
+# cannot traverse /p and the run fails as "rules do not parse" when the real
+# problem is permission denied. Make the mount readable for the container user.
+chmod 755 "$work"
+chmod 644 "$work/alerts.yml" "$work/alerts.test.yml"
 
 status=0
 if ! docker run --rm -v "$work:/p:ro" --entrypoint promtool "$image" \
      check rules /p/alerts.yml >"$work/check.log" 2>&1; then
   if grep -q 'does not exist' "$work/check.log"; then
     echo "FAIL: the rules file was not visible inside the container (mount, not syntax)"
+  elif grep -qi 'permission denied' "$work/check.log"; then
+    echo "FAIL: the rules file was not readable inside the container (permissions, not syntax)"
   else
     echo "FAIL: rules do not parse"
   fi
