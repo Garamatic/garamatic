@@ -544,8 +544,8 @@ fi
 TF="$REPO/ticket-masala/src/TicketMasala.Tests/Functional/WorkContainersApiFunctionalTests.cs"
 if [ -f "$TF" ]; then
   anon_class=$(awk '/class WorkContainersApiAnonymousAccessTests/,0' "$TF")
-  if printf '%s' "$anon_class" | grep -q 'Anonymous_Read_Is_Refused' \
-     && ! printf '%s' "$anon_class" | grep -q 'IAuthenticationService'; then
+  if grep -q 'Anonymous_Read_Is_Refused' <<< "$anon_class" \
+     && ! grep -q 'IAuthenticationService' <<< "$anon_class"; then
     closed VULN-33 Low "anonymous-access test exists and uses the real authentication pipeline"
   else
     open VULN-33 Low "anonymous test missing, or it re-registers IAuthenticationService (authz becomes inert)"
@@ -673,7 +673,7 @@ v38_out=$(env \
   make -k -e -C "$TMP" -f v38-probe.mk $v38_targets 2>&1 || true)
 if [ "$v38_ran" -lt 20 ]; then
   open VULN-38 Low "only ${v38_ran} echo recipe line(s) exercised — the check inspected almost nothing"
-elif printf '%s' "$v38_out" | grep -qF "$v38_canary"; then
+elif grep -qF "$v38_canary" <<< "$v38_out"; then
   open VULN-38 Low "a make echo prints a credential value (canary printed)"
 else
   closed VULN-38 Low "${v38_ran} echo recipe lines executed with a canary in every credential: never printed"
@@ -1010,11 +1010,12 @@ fi
 # which is what it was (written against (call, config), called with three args).
 v53_bad=""
 [ -f "$AG/agent.py" ] || v53_bad="$v53_bad no-agent"
-awk '/class SafeToolNode/,/^def create_agent/' "$AG/agent.py" 2>/dev/null | grep -q 'async def _arun_one' \
+safe_tool_node=$(awk '/class SafeToolNode/,/^def create_agent/' "$AG/agent.py" 2>/dev/null)
+grep -q 'async def _arun_one' <<< "$safe_tool_node" \
   || v53_bad="$v53_bad async-path-not-overridden"
-awk '/class SafeToolNode/,/^def create_agent/' "$AG/agent.py" 2>/dev/null | grep -q '"agent.tool_call"' \
+grep -q '"agent.tool_call"' <<< "$safe_tool_node" \
   || v53_bad="$v53_bad no-audit-record"
-awk '/class SafeToolNode/,/^def create_agent/' "$AG/agent.py" 2>/dev/null | grep -q 'current_subject' \
+grep -q 'current_subject' <<< "$safe_tool_node" \
   || v53_bad="$v53_bad record-does-not-name-a-person"
 grep -q 'arg_keys' "$AG/agent.py" 2>/dev/null || v53_bad="$v53_bad no-argument-shape"
 [ -f "$REPO/agentic-service/tests/test_tool_audit.py" ] || v53_bad="$v53_bad no-tests"
@@ -1071,17 +1072,14 @@ grep -q 'SenderAuthentication.Evaluate(' "$ingest" 2>/dev/null \
 # The refusal must be inside Classify and it must return "no content", checked by
 # slicing the function: a file that calls the evaluator and ignores the answer
 # looks identical to a grep.
-awk '
+classify_slice=$(awk '
   /public static \(EmailContent\? Content, SenderVerdict Verdict\) Classify/ { inb = 1 }
   inb && /^    }/ { inb = 0 }
   inb { print }
-' "$ingest" 2>/dev/null | grep -q 'if (!verdict.Accepted)' \
+' "$ingest" 2>/dev/null)
+grep -q 'if (!verdict.Accepted)' <<< "$classify_slice" \
   || v55_bad="$v55_bad classify-does-not-refuse"
-awk '
-  /public static \(EmailContent\? Content, SenderVerdict Verdict\) Classify/ { inb = 1 }
-  inb && /^    }/ { inb = 0 }
-  inb { print }
-' "$ingest" 2>/dev/null | grep -q 'return (null, verdict);' \
+grep -q 'return (null, verdict);' <<< "$classify_slice" \
   || v55_bad="$v55_bad refused-message-still-has-content"
 grep -q 'email.rejected' "$ingest" 2>/dev/null \
   || v55_bad="$v55_bad refused-mail-not-logged"
@@ -1125,9 +1123,15 @@ grep -qE '^    allow_third_party_llm: bool = False' "$config" 2>/dev/null \
 # `validate_llm_config` calls it two functions away. A guard that one of two
 # call sites satisfies is a guard with a hole.
 v56_fn() { awk -v fn="$2" '$0 ~ "^def " fn "\\(" {inside=1; print; next} inside && /^def / {inside=0} inside {print}' "$1"; }
-v56_fn "$adapter" build_llm | grep -q 'assert_egress_allowed(config)' \
+# Written into variables, not piped into `grep -q`: under `pipefail` grep exits
+# on its first match and kills awk with SIGPIPE on the remaining output (the
+# create_agent slice is ~10 KB), which reported the gate missing on one runner
+# and present on another for the same tree.
+v56_build=$(v56_fn "$adapter" build_llm)
+v56_create=$(v56_fn "$agent" create_agent)
+grep -q 'assert_egress_allowed(config)' <<< "$v56_build" \
   || v56_bad="$v56_bad gate-missing-in-build_llm"
-v56_fn "$agent" create_agent | grep -q 'assert_egress_allowed(config)' \
+grep -q 'assert_egress_allowed(config)' <<< "$v56_create" \
   || v56_bad="$v56_bad gate-missing-in-create_agent"
 grep -q 'redact_messages(messages)' "$agent" 2>/dev/null \
   || v56_bad="$v56_bad model-call-not-minimised"
@@ -1154,11 +1158,13 @@ grep -q 'NonceItemKey' "$mws" 2>/dev/null || v57_bad="$v57_bad no-nonce-issued"
 grep -q "'nonce-" "$mws" 2>/dev/null || v57_bad="$v57_bad nonce-not-in-script-src"
 # Comment lines mention the tokens while explaining their removal, so the check
 # reads the code that emits the header, not every line of the file.
-grep -vE '^[[:space:]]*//' "$mws" 2>/dev/null | grep -q 'unsafe-eval' && v57_bad="$v57_bad unsafe-eval-allowed"
+mws_code=$(grep -vE '^[[:space:]]*//' "$mws" 2>/dev/null)
+grep -q 'unsafe-eval' <<< "$mws_code" && v57_bad="$v57_bad unsafe-eval-allowed"
 # script-src specifically: style-src keeps unsafe-inline on purpose (style
 # attributes cannot be nonced and cannot execute script), so the check reads the
 # script directive rather than the whole header.
-if ! awk '/"script-src |script-src \$?"/ || /\$"script-src/' "$mws" 2>/dev/null | grep -q 'nonce-'; then
+script_src=$(awk '/"script-src |script-src \$?"/ || /\$"script-src/' "$mws" 2>/dev/null)
+if ! grep -q 'nonce-' <<< "$script_src"; then
   v57_bad="$v57_bad script-src-without-nonce"
 fi
 # The nonce is stamped into an HTML attribute, which Razor escapes. Standard
