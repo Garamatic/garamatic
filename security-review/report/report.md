@@ -2427,7 +2427,7 @@ stack, so it is not part of the offline gate above.
 
 | Artefact | Path |
 |---|---|
-| Findings register (VULN-01…80) | `security-review/findings-register.md` |
+| Findings register (VULN-01…84) | `security-review/findings-register.md` |
 | AI / agent findings (AI-01…09) | `security-review/ai-agentic-findings.md` |
 | Threat model, DFDs, 92-threat register | `security-review/threat-model/` |
 | DAST plans, scripts, results | `security-review/dast/` |
