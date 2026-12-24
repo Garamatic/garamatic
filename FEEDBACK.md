@@ -1319,3 +1319,23 @@ themselves were left open for every signed-in customer. The existing API tests u
 employee, so they could not see it. Asserting on the stored row mattered: the workflow
 actions answer with the same redirect whether or not the write happened. The probe also
 showed that VULN-16's row checks an option, not the behaviour it is named after.
+
+## 2026-12-24 — The control was there; the argument went around it
+
+Three reviews in one day found the same shape: a check applied to the wrong thing.
+VULN-81 trusted "signed in" for ownership; VULN-16 checked an option the code did not
+read; VULN-83 gated tools by name while the model chose the URL a name builds; VULN-84
+let external intake publish the event the Odoo bridge bills. In each case a test that
+asked the question the way a user would (two customers, the register form, a crafted
+invoice id, the real gatekeeper handler) turned a suspicion into a failing assertion in
+minutes.
+
+What worked: asserting on the stored row rather than the status code; validating
+identifiers before the approval step so a malformed argument cannot earn a grant; running
+CI by `workflow_dispatch` on stacked PRs, which caught `main`'s own integration failure
+(an unset bridge key in the test stack) before it reached a merge.
+
+What did not: a first test fixture that failed 72 of 72 because the tool modules were not
+imported — caught only by including a control that should pass. And the first fix script
+aborted half-way on a comment it expected verbatim, leaving records and gates out of step
+until the checkers said so. Doc anchors are code too.
