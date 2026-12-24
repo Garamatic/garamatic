@@ -148,7 +148,9 @@ deterministic check.
 | `bin/image-assembly-check.py` | Reads the PE header of a shipped entry assembly and fails unless it is IL-only — the property VULN-19 fixed | all four .NET images `0x014c`; a DLL patched to `0x8664` fails |
 
 Run: `just sec` (report), `just sec-strict` (exit 1 while anything is open),
-`just sec-proofs` (pytest only). Report snapshot (2026-12-14): **1 open, 79 closed**
+`just sec-proofs` (pytest only). **Added 2026-12-24:** VULN-81 (any customer
+could act on any ticket), found and closed, so the count is now 1 open, 80 closed
+across 81. Report snapshot (2026-12-14): **1 open, 79 closed**
 across 80 findings — VULN-01 needs an owner-authorised key revocation and history
 rewrite. A live re-run on 2026-12-23 flagged two newly published advisories (VULN-09
 `parse5` in `masala-web`, VULN-10 `YamlDotNet` 16.3.0); both were fixed the same day
@@ -193,7 +195,7 @@ rather than silently patched away.
 
 | Artifact | Purpose |
 |---|---|
-| `threat-model/README.md` | DFD Level 0 / 1a / 1b, trust boundaries, element and flow catalogue, STRIDE per element, 88-threat register with status |
+| `threat-model/README.md` | DFD Level 0 / 1a / 1b, trust boundaries, element and flow catalogue, STRIDE per element, 89-threat register with status |
 | `dast/README.md` | OWASP ZAP + targeted HTTP checks against a local agentic-service; findings DAST-01..06 |
 
 ## 7. Tooling used
