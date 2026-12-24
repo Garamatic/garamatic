@@ -15,10 +15,10 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-14): 80 findings, **1 open, 79 closed**. VULN-01 is the
+Current state (2026-12-24): 84 findings, **1 open, 83 closed**. VULN-01 is the
 last one: it needs the key revoked in the provider console and the git history
 rewritten, both of which are the repository owner's call. `scorecard.sh`
-reports the same `open=1 closed=79`: its counters count ids rather than rows, and
+reports the same `open=1 closed=83`: its counters count ids rather than rows, and
 the one grouped row (`VULN-02\,06`) is expanded before counting.
 `bin/check-findings-register.py` holds the two documents to each other, so a
 missing row, a missing detail section or a drifted total fails `just sec`.
@@ -109,6 +109,10 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-78 | Medium | 5.3 | The structured API error handler was **registered but never invoked**: the pipeline calls `UseExceptionHandler("/Home/Error")`, which re-executes a page that knew three exception types and always answered **HTML**. So a refused state transition ("cannot transition from Pending to Completed") reached the caller as a **500** with an error-level log, which tells a retry policy to retry forever and pages somebody for a client's mistake | 4 | CLOSED |
 | VULN-79 | Low | 3.1 | The gateway mapper had **two branches and only one was corrected**: `UpstreamError` translated the upstream status, while a raw `httpx.HTTPStatusError` was answered **502 whatever the upstream said** — so an invoice request for a ticket that does not exist was reported as a gateway fault | 3, 4 | CLOSED |
 | VULN-80 | Low | 3.5 | The two functional fixtures **shared one in-memory database for the whole process**, and their setup seeded it only "if the database is empty" — so when any earlier test had written to that store the seed silently did nothing, and every test still passed, because an empty list is a valid answer. The seeding itself ran through a second `BuildServiceProvider()` built mid-configuration | 2, 5 | CLOSED |
+| VULN-81 | High | 8.1 | **Any customer account could act on any ticket**: the ticket API and the workflow controllers carried a bare `[Authorize]`, so a customer could read every ticket, resolve another customer's with a billable amount, approve reviews, reassign and comment; internal staff notes were also shown to customers | 4 | CLOSED |
+| VULN-82 | Medium | 5.4 | **The server trusted ticket fields the customer's page hides**: owner, status, assignee and project were taken from the request, so a customer could complete a ticket, hand it to someone else or file it in another customer's project; an ordinary edit blanked the owner. Also: all project and staff names on the create page, formulas in the CSV export, and a job queue open to any login | 4 | CLOSED |
+| VULN-83 | High | 7.1 | **The agent's human-approval gate could be sidestepped through its arguments**: an invoice id of `55/post?` made a €1 payment call the *post invoice* route, which always needs approval; an email grant covered the recipient but not the text; `nan` amounts skipped the threshold | 3, 4 | CLOSED |
+| VULN-84 | Medium | 6.5 | **The ingestion endpoint accepted `ticket.resolved` by default**: the Odoo bridge posts an invoice for that event, so any holder of the gatekeeper key could mark a ticket resolved with a chosen amount and bypass human approval | 1, 3 | CLOSED |
 | VULN-77 | Medium | 6.5 | The agent's **REST ticket routes were dead for every staff caller**: `/tickets`, `/tickets/{id}`, `/tickets/{id}/resolve` and `/customers/{email}/context` reached ticket-masala as a bare `Service` principal, which is refused with 403 and reported as `502`. AI-03 bound the delegation token on the chat, thread and approval handlers only, and the unit suite stubs the client, so nothing caught it | 3, 4 | CLOSED |
 
 ---
@@ -587,7 +591,17 @@ and `Permissions-Policy: geolocation=(), camera=(), microphone=()`.
 
 ## VULN-16 — Email confirmation not required
 
-**Status — closed.** `options.SignIn.RequireConfirmedEmail = true`. Applied without a compile — see `report/report.md` §5.3. The seeder must therefore mark seeded accounts confirmed, which the follow-up list records.
+**Status — closed on 2026-12-24, after being recorded closed too early.** The first fix set
+`RequireConfirmedEmail`, but `Register.cshtml.cs` tests `RequireConfirmedAccount` before it
+signs a new account in, so a stranger still got a session without confirming anything
+(measured: register `302` with a session cookie, then `GET /api/tickets` `200`). The
+confirmation page also printed the confirmation link itself, for any address. Now
+`RequireConfirmedAccount` is set, the page no longer prints the link or reveals which
+addresses exist, and self-registration is **off** unless `Registration:Enabled` is true,
+because no `IEmailSender` is registered to deliver a confirmation. Switch both on together.
+Proof: `SelfRegistrationTests`; the scorecard row now checks each of these.
+
+*Original note:* `options.SignIn.RequireConfirmedEmail = true`. Applied without a compile — see `report/report.md` §5.3. The seeder must therefore mark seeded accounts confirmed, which the follow-up list records.
 
 **CVSS** `CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N` → **3.1**
 
@@ -3366,3 +3380,158 @@ Residual, recorded rather than fixed: those two fixtures still share one databas
 process-wide, so data accumulates between them. Fixing that properly means a unique
 database per fixture — the shape every other test already uses — which is a refactor of
 two files and their assertions rather than a one-line change.
+
+## VULN-81 — Signed in was treated as authorised on tickets (T-89)
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:N` → **8.1**
+
+**Found** on 2026-12-24 while looking for gaps in this review. VULN-46 fixed the same
+class on attachments and projects; the ticket endpoints themselves were never tested with
+two customers. `TicketsApiController`, `TicketWorkflowController` and
+`TicketCommentsController` relied on a bare `[Authorize]`, and `TicketLifecycle` checks no
+caller by design.
+
+**Reproduced** over HTTP before the fix, as customer A against customer B's ticket
+(12 of 15 cases failed; the other three are staff controls):
+
+| Request | Result before |
+|---|---|
+| `GET /api/tickets`, `/api/tickets/{id}` (and the `v1/tickets`, `v1/workitems` aliases) | B's ticket returned |
+| `POST /api/tickets/{id}/resolve` with `BillableAmount: 9999` | stored; this is the amount the invoice flow reads |
+| `POST /api/tickets/create` with B's `CustomerId` | ticket created in B's name |
+| `TicketWorkflow/SubmitReview`, `AssignToRecommended` | review approved; ticket reassigned |
+| `AddComment`, `RequestReview` on both MVC controllers | accepted |
+| `Ticket/Detail` as the ticket's own customer | internal staff notes shown |
+
+No invoice was created in Odoo during the test; the proof stops at the stored amount.
+
+**Fixed** in `ticket-masala`: the authenticated API actions, `SubmitReview` and
+`AssignToRecommended` are staff-only, matching `/api/v1/work-items`. `AddComment` and
+`RequestReview` stay open to customers but require `Ticket.CanBeViewedBy`, through
+`Security/TicketAccess.cs`. A customer's `isInternal` flag is ignored, and internal notes
+are removed in `TicketDetailService`, which also feeds the AI summary. The same service now
+keeps internal attachment names and the recommended-agent card (staff workload) from
+customers. `Notification/Read` and `TicketSearch/LoadFilter` took an id without an owner
+check and now require the owner. The forms on the ticket page posted to `/Ticket/...`
+actions that do not exist; they now reach the guarded controllers.
+
+**Verify** `TicketObjectAuthorizationTests` (19 cases, asserting on the stored row) and
+`bin/check-ticket-access.py`.
+
+**Residual**
+- Before this fix the hole needed no existing account, because registration signed strangers
+  in. That is VULN-16, reopened and closed the same day.
+- Staff access through the API is by role only, while the pages also limit an employee to
+  their own and unassigned tickets.
+
+## VULN-82 — The server trusted fields the customer's page hides (T-90)
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:L/A:N` → **5.4**
+
+**Found** on 2026-12-24 by listing every route with the access it really has and reading each
+one a customer or an anonymous visitor can reach.
+
+**Reproduced** over HTTP before the fix:
+- `POST /Ticket/Edit` by the ticket's customer accepted a status, an owner and a project. With
+  only the fields the page sends, it set the owner to an empty string. The test database is
+  in-memory and has no foreign keys; on SQLite the same save may be refused instead.
+- `POST /Ticket/Create` and `/Portal/CreateTicket` filed a ticket in another customer's
+  project; the first also let the customer choose the assignee.
+- `GET /Ticket/Create` listed every customer's project names, and staff names.
+
+**Found by reading, fixed without a prior exploit:**
+- The CSV export wrote ticket text unescaped. Anonymous intake can write that text and staff
+  open the export in a spreadsheet, so a leading `=` would run as a formula.
+- `POST /api/Ingestion` queued work for any signed-in account. Nothing calls it.
+- `/runtime-metrics` answered anonymous callers with uptime and memory. Nothing calls it.
+- `Projects/NewProject` loaded the full customer list when it re-displayed a customer's form
+  after an error.
+
+**Fixed** in `ticket-masala`: a customer's edit changes the description and custom fields only;
+create actions offer and accept only the customer's own projects and ignore an assignee;
+`CsvCell` quotes values and neutralises formulas; the two unused endpoints are admin-only.
+`ConfirmEmail`, `LoginWithRecoveryCode` and `AccessDenied` required a login and could not
+work; they are now reachable signed out.
+
+**Kept from coming back** `access-matrix.tsv` declares who may call each of 164 actions.
+`AccessMatrixTests` compares it with the running application's endpoints and policies, and
+requires a written reason wherever a customer or an anonymous visitor is let in. The reasons
+are reviewed, not proven. Swagger and tenant plug-ins are not covered.
+
+**Residual** A customer creating a project may still choose its manager and stakeholders from
+the staff list. That looks intended, so it was left for the owner to decide.
+
+## VULN-83 — Tool arguments could sidestep the approval gate (T-91)
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:H/A:N` → **7.1**
+
+**Found** on 2026-12-24 by reading what the agent's tools do with the arguments a language
+model gives them. The model reads customer text, so those arguments are untrusted. AI-02
+gated the right tools; it did not check that a tool could only do what its name says.
+
+**Reproduced** with the real tools, service, approval store and HTTP clients, replacing only
+the network and the broker:
+
+| Call | Result before |
+|---|---|
+| `post_invoice("55")` | refused, needs approval (control) |
+| `register_payment("55/post?", 1)` | sent `POST /api/invoices/55/post?/payment`, no approval. An ASP.NET app with the bridge's two route templates answers it as *post invoice 55* |
+| `get_ticket_status("../projects/{id}")` | requested the projects API instead |
+| approve an email "Receipt", then send "Pay now" with other text on the same grant | sent |
+| `create_invoice(amount="nan")` | queued without approval; every comparison with NaN is false |
+
+It was not run against a live Odoo or with a live model choosing the arguments.
+
+**Also:** the approver could only see `send_email:<recipient>`, not the message, and had no
+route to read a request. `GET /invoices/by-ticket/{id}` answered the shared service key with
+no staff identity, because the bridge cannot tell who is asking.
+
+**Fixed** in `agentic-service`: identifiers must match `[A-Za-z0-9_-]{1,64}` and amounts must
+be finite, both checked before the approval step; an email grant is bound to a hash of
+recipient, subject, body and sender name; the full text is stored and readable at
+`GET /approvals/{id}`; a description written by the model is labelled as unverified; the
+invoice lookup requires a staff identity.
+
+**Verify** `tests/test_tool_boundaries.py` (72 cases, 69 failing before the fix).
+
+**Residual, for the owner to decide**
+- **Splitting:** the threshold is per call. Three payments of €500 on one invoice pass where
+  one of €1,500 needs approval. Measured. Requiring approval for every payment closes it.
+- **Four eyes:** any employee may approve, including the one who asked. The requester is not
+  recorded.
+- **No approval screen:** approving is an API call. No page in ticket-masala offers it.
+- **MCP:** its callers present the shared key and no person, so `get_invoice_pdf` returns any
+  invoice to a key holder. Write tools there are off by default.
+- Approved email text is now kept in the approvals database, with no expiry.
+
+## VULN-84 — External intake could declare a ticket resolved, and the bridge billed it (T-92)
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:H/A:N` → **6.5**
+
+**Found** on 2026-12-24 while auditing the remaining services. Gatekeeper's default event
+contract was `ticket.created, ticket.resolved`. `ValidateEventPayload` requires only
+`ticket_id` for `ticket.resolved`, the payload is republished unchanged, and the Odoo bridge
+consumes it, reads `amount` from the message, and creates **and posts** the invoice
+(`AutoPostInvoices` is true). The approval threshold lives only in agentic-service, so this
+path has none.
+
+**Reproduced** against the real handler with the broker replaced: by default
+`POST /api/ingest` with `ticket.resolved` answered 202 and published `event.ticket.resolved`;
+`invoice.created`, `email.send` and `payment.received` were already refused. The bridge's
+handling of the event is read from source, not run against Odoo.
+
+**Who could:** anyone holding `GATEKEEPER_API_KEY`, the machine key for external ticket
+intake (partner sites, webhooks). Resolution events are published by ticket-masala itself and
+never needed to come through intake.
+
+**Fixed** in `ticket-masala`: the default contract is `ticket.created` only. A deployment that
+wants more says so explicitly. `GatekeeperApi.Tests` drives the handler; the boundary and
+broker-grant checks now expect the narrower default.
+
+**Residual, recorded**
+- The demo and integration stacks explicitly allow a much wider list (`email.send`,
+  `invoice.created`, `payment.received`, …) for seeding and tests. On a publicly reachable
+  demo, a key holder could forge those. Keep those configurations off any host the public
+  can reach, or give the seeder its own credential.
+- With `ticket.resolved` still plausible for an intake partner that resolves tickets, the
+  bridge has no per-event approval or amount cap of its own. An owner decision, not a patch.

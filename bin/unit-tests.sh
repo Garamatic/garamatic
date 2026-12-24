@@ -69,6 +69,7 @@ run_dotnet() {
 }
 
 run_dotnet "ticket-masala Web"        ticket-masala/src/TicketMasala.Tests/TicketMasala.Tests.csproj
+run_dotnet "ticket-masala Gatekeeper"   ticket-masala/src/GatekeeperApi.Tests/GatekeeperApi.Tests.csproj
 run_dotnet "ticket-masala Domain"     ticket-masala/src/TicketMasala.Domain.Tests/TicketMasala.Domain.Tests.csproj
 run_dotnet "odoo-integration Worker"  odoo-integration/tests/OdooIntegration.Worker.Tests/OdooIntegration.Worker.Tests.csproj
 run_dotnet "mailing-service"          mailing-service/tests/MailingService.Tests/MailingService.Tests.csproj

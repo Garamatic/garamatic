@@ -353,10 +353,27 @@ else
 fi
 
 # ── VULN-16: email confirmation not required ───────────────────────────────
-if g 'RequireConfirmedEmail\s*=\s*false' "$REPO/ticket-masala/src"; then
-  open VULN-16 Low "options.SignIn.RequireConfirmedEmail = false"
+# This row used to test RequireConfirmedEmail alone and reported CLOSED while the
+# register page signed unconfirmed accounts in: the page tests RequireConfirmedAccount.
+v16_bad=""
+v16_web="$REPO/ticket-masala/src/TicketMasala.Web"
+v16_pages="$v16_web/Areas/Identity/Pages/Account"
+for v16_opt in RequireConfirmedEmail RequireConfirmedAccount; do
+  grep -Eq "^[[:space:]]*options\.SignIn\.$v16_opt = true;" "$v16_web/Extensions/WebApplicationBuilderExtensions.cs" 2>/dev/null \
+    || v16_bad="$v16_bad $v16_opt-not-set"
+done
+for v16_page in Register RegisterConfirmation; do
+  grep -Eq '^\[TicketMasala\.Web\.Security\.RequiresSelfRegistration\]' "$v16_pages/$v16_page.cshtml.cs" 2>/dev/null \
+    || v16_bad="$v16_bad $v16_page-not-behind-the-switch"
+done
+grep -q 'GenerateEmailConfirmationToken' "$v16_pages/RegisterConfirmation.cshtml.cs" 2>/dev/null \
+  && v16_bad="$v16_bad confirmation-page-prints-its-own-link"
+[ -f "$REPO/ticket-masala/src/TicketMasala.Tests/Security/SelfRegistrationTests.cs" ] \
+  || v16_bad="$v16_bad tests-missing"
+if [ -z "$v16_bad" ]; then
+  closed VULN-16 Low "self-registration is off by default; when on, an unconfirmed account gets no session and no on-page link (SelfRegistrationTests)"
 else
-  closed VULN-16 Low "email confirmation required"
+  open VULN-16 Low "an unconfirmed address can become an account:$v16_bad"
 fi
 
 # ── VULN-17: mutable image references ─────────────────────────────────────
@@ -1498,6 +1515,65 @@ if python3 "$REPO/bin/check-test-fixtures.py" --id VULN-80 >/dev/null 2>&1; then
   closed VULN-80 Low "a functional fixture seeds the row its guard asserts on by name, and the guard fails when the shared in-memory store hides it (only test that notices: mutation-tested both ways)"
 else
   open VULN-80 Low "a functional fixture can seed nothing and still pass: $(python3 "$REPO/bin/check-test-fixtures.py" --id VULN-80 2>&1 | head -1 | cut -c1-160)"
+fi
+
+# Signed in is not authorised: the ticket API and the workflow controllers accepted any
+# customer account for any ticket. The check reads every action in the three controllers,
+# so a new one with a bare [Authorize] reopens the row.
+if python3 "$REPO/bin/check-ticket-access.py" >/dev/null 2>&1; then
+  closed VULN-81 High "every ticket action checks a staff role or the ticket's owner; internal notes stay with staff (TicketObjectAuthorizationTests, two customers over HTTP)"
+else
+  open VULN-81 High "a customer can act on another customer's ticket: $(python3 "$REPO/bin/check-ticket-access.py" 2>&1 | head -1 | cut -c1-160)"
+fi
+
+# VULN-82: values a customer's form does not offer must not be taken from the request.
+# Behaviour is proven by the .NET suite; this keeps the pieces from being removed quietly.
+v82_bad=""
+v82_web="$REPO/ticket-masala/src/TicketMasala.Web"
+v82_tests="$REPO/ticket-masala/src/TicketMasala.Tests/Security"
+v82_need() {
+  grep -qF "$2" "$1" 2>/dev/null || v82_bad="$v82_bad $3"
+}
+v82_need "$v82_web/Modules/Tickets/Internal/TicketLifecycleService.cs" 'if (!isStaff)' customer-edit-trusts-all-fields
+v82_need "$v82_web/Engine/GERDA/Tickets/TicketCreateService.cs" 'GetCustomerProjectSelectListAsync(preselectedCustomerId' all-projects-listed
+v82_need "$v82_web/Controllers/TicketController.cs" '"Unknown project"' foreign-project-accepted
+v82_need "$v82_web/Controllers/PortalController.cs" '"Unknown project"' portal-foreign-project-accepted
+v82_need "$v82_web/Controllers/TicketBatchController.cs" 'CsvCell.Escape(ticket.Description)' csv-formula
+v82_need "$v82_web/Engine/Ingestion/IngestionController.cs" '[Authorize(Roles = Constants.RoleAdmin)]' ingestion-any-login
+v82_need "$v82_tests/AccessMatrixTests.cs" 'Every_route_is_declared_with_the_access_it_really_has' matrix-test-missing
+[ -s "$v82_tests/access-matrix.tsv" ] || v82_bad="$v82_bad matrix-missing"
+if [ -z "$v82_bad" ]; then
+  closed VULN-82 Medium "customer requests cannot set owner, status, assignee or a foreign project; exports carry no formulas; every route's access is declared in access-matrix.tsv and compared with the running app"
+else
+  open VULN-82 Medium "the server trusts fields or callers it should not:$v82_bad"
+fi
+
+# VULN-83: the approval gate is chosen by tool name, so an argument that changes which
+# URL is called changes which gate applies. Behaviour: tests/test_tool_boundaries.py.
+v83_bad=""
+v83_src="$REPO/agentic-service/src/agentic_service"
+v83_need() {
+  grep -qF "$2" "$1" 2>/dev/null || v83_bad="$v83_bad $3"
+}
+v83_need "$v83_src/services/base.py" '[A-Za-z0-9_-]{1,64}' identifier-rule-missing
+v83_need "$v83_src/services/base.py" 'not math.isfinite(value)' nan-accepted
+v83_need "$v83_src/tools/interceptors.py" 'validate_identifier(kwargs[field], label)' gate-before-validation
+v83_need "$v83_src/services/facade.py" 'action=email_action(to_email, subject, body, from_name)' email-grant-not-bound-to-text
+v83_need "$v83_src/api.py" '@app.get("/approvals/{approval_id}")' approver-cannot-read-request
+[ -f "$REPO/agentic-service/tests/test_tool_boundaries.py" ] || v83_bad="$v83_bad tests-missing"
+if [ -z "$v83_bad" ]; then
+  closed VULN-83 High "tool arguments cannot redirect a request, amounts must be finite, and an email grant covers one exact message the approver can read"
+else
+  open VULN-83 High "the agent's approval gate can be sidestepped:$v83_bad"
+fi
+
+# VULN-84: ticket.resolved is not external intake — the bridge posts an invoice for it.
+if python3 "$REPO/bin/check-ingestion-boundary.py" >/dev/null 2>&1 \
+   && grep -qF 'new HashSet<string>(["ticket.created"], StringComparer.OrdinalIgnoreCase)' "$REPO/ticket-masala/src/GatekeeperApi/Program.cs" \
+   && [ -f "$REPO/ticket-masala/src/GatekeeperApi.Tests/IngestionContractTests.cs" ]; then
+  closed VULN-84 Medium "the default ingestion contract is ticket.created only; ticket.resolved needs an explicit opt-in (IngestionContractTests against the real handler)"
+else
+  open VULN-84 Medium "the ingestion endpoint accepts events that bill or mail: $(python3 "$REPO/bin/check-ingestion-boundary.py" 2>&1 | head -1 | cut -c1-160)"
 fi
 
 printf '%s\n' "----------------------------------------------------------------------------"

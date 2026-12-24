@@ -19,7 +19,7 @@ Medium / High / Critical. Bands: **1-3 Low**, **4-6 Medium**, **8-9 High**,
 Three ratings per threat: **inherent** (no controls), **current** (the
 controls verified in the code today), **target** (after the recommendations).
 
-Current distribution: Low 65, Medium 20, High 2.
+Current distribution: Low 66, Medium 23, High 2.
 
 | ID | STRIDE | Threat | Finding | Status | Inherent | Current | Target |
 |---|---|---|---|---|---|---|---|
@@ -45,6 +45,9 @@ Current distribution: Low 65, Medium 20, High 2.
 | T-54 | S,E | Anonymous full CRUD on /api/v1/work-containers | VULN-31 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
 | T-72 | S,E | Unauthenticated /send relayed mail; one shared broker credential | VULN-63, VULN-72 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
 | T-74 | T,I | Concurrent redelivery produced duplicate posted invoices | VULN-65 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
+| T-89 | I,E | Any customer could read, bill, review and reassign another customer's ticket | VULN-81 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
+| T-91 | T,E | Model-chosen tool arguments sidestep the human-approval gate | VULN-83 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
+| T-92 | E,T | Ingestion default accepted ticket.resolved, which posts an invoice | VULN-84 | Fixed | 3x4=12 | 1x4=4 Medium | 1x4=4 |
 | T-01 | S | Citizen identity is any typed email | VULN-04 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
 | T-02 | S | Static gatekeeper key in public nginx image | VULN-05 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
 | T-06 | S | Approver identity from client-supplied header | DAST D-15, VULN-52 | Fixed | 2x3=6 | 1x3=3 Low | 1x3=3 |
@@ -67,6 +70,7 @@ Current distribution: Low 65, Medium 20, High 2.
 | T-83 | D,R | The integration harness could not start (wget healthcheck, no broker credentials) | VULN-75 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-85 | D | odoo-bridge grant omitted the dead-letter exchange, so cold starts failed | VULN-72 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-86 | E | Agent REST routes forwarded no caller identity: dead for every staff user | VULN-77 | Fixed | 2x3=6 | 1x3=3 Low | 1x3=3 |
+| T-90 | T,I | Customer requests set ticket fields the page hides; formulas in staff exports | VULN-82 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-05 | S,R | Forged email From: creates a ticket as someone else | new, VULN-55 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-15 | R,T | X-Request-ID echoed into logs unvalidated | DAST-05 | Fixed | 2x2=4 | 1x2=2 Low | 1x2=2 |
 | T-19 | I | Wildcard CORS; public /metrics and /docs; no headers | VULN-08, VULN-15, VULN-29, DAST-01..06 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |

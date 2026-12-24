@@ -17,18 +17,18 @@ date: "January 2027"
 | 1. Introduction | 4 |
 | 2. Data flow diagram | 6 |
 | 3. Threat modeling | 10 |
-| 4. Risk assessment | 24 |
-| 5. Secure coding | 29 |
-| 6. Security testing | 34 |
-| 7. Dependency management (SCA) | 56 |
-| 8. Secrets management | 58 |
-| 9. Logging and monitoring | 60 |
-| 10. What we did not apply, and why | 62 |
-| 11. Conclusion | 64 |
-| Team contributions | 65 |
-| References | 69 |
-| Appendix A — Reproducing the evidence | 70 |
-| Appendix B — Verification of the first-draft mitigation claims | 72 |
+| 4. Risk assessment | 27 |
+| 5. Secure coding | 32 |
+| 6. Security testing | 37 |
+| 7. Dependency management (SCA) | 63 |
+| 8. Secrets management | 66 |
+| 9. Logging and monitoring | 68 |
+| 10. What we did not apply, and why | 70 |
+| 11. Conclusion | 72 |
+| Team contributions | 73 |
+| References | 75 |
+| Appendix A — Reproducing the evidence | 76 |
+| Appendix B — Verification of the first-draft mitigation claims | 78 |
 
 </div>
 
@@ -44,14 +44,14 @@ the rest with a concrete recommendation.
 
 | Practice | What we did | Main result |
 |---|---|---|
-| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 85 threats (16 core, 69 integration): 78 fixed, 4 partial, 2 open, 1 N/A |
+| DFD + STRIDE | 3 data flow diagrams traced from code and configuration; STRIDE per element | 92 threats (14 core, 78 integration/platform): 86 fixed, 4 partial, 1 open, 1 N/A |
 | Risk management | Likelihood × impact (1–4 each), four bands | Inherent, current and target rating per threat |
 | Secure coding | 8 fixes implemented and tested in `agentic-service`; claims in our own draft checked against code | AI agent can no longer approve its own payments; auth fails closed |
 | SAST / DAST | semgrep, ruff, ShellCheck; OWASP ZAP 2.17.1 + 15 targeted HTTP checks; nuclei 3.11.1 over the live stack | DAST confirmed the fixes at runtime and found 6 new issues; nuclei found the Odoo database-manager takeover (T-51) |
 | Runtime verification | Full stack started with Docker; the citizen flow driven over HTTP | 3 defects that every static pass missed, all fixed and re-tested |
 | SCA | `npm audit`, OSV for 59 NuGet packages, `pip-audit` from `uv.lock`, `trivy image`, `trivy config` | All four scans clean: JS, NuGet, Python (was 97 advisories) and images (was 218); 6 root Dockerfiles and one floating tag fixed |
 | Secrets management | gitleaks over full history; compose defaults removed | Leaked API key in git history; shared keys baked into images |
-| Logging & monitoring | Reviewed what is logged and what is watched | Good telemetry stack; alerting was **advice until this review made it code** (§6.18), and gaps remain in security events |
+| Logging & monitoring | Reviewed what is logged and what is watched | Good telemetry stack; alerting was **advice until this review made it code** (§6.17), and gaps remain in security events |
 
 The most important lesson: our own first draft described mitigations in the
 present tense that the code did not have (account lockout, a CSP that blocks
@@ -169,15 +169,15 @@ Key flows for the threat analysis:
 We went through each diagram element by element and asked which STRIDE
 categories applied (spoofing, tampering, repudiation, information disclosure,
 denial of service, elevation of privilege), following the STRIDE-per-element
-approach. That produced **77 threats**: 61 from the integrations, the platform
-and the build (T-01 – T-29, plus T-44 – T-72 added by the live scans, the runtime
-waves and the build-input analysis) and 14 from the core application (T-30 – T-43).
+approach. That produced **92 threats**: 78 from the integrations, the platform,
+the live scans, runtime verification and the build (T-01 – T-29 and T-44 – T-92)
+and 14 from the core application (T-30 – T-43).
 
 | Status | Count | Meaning |
 |---|---|---|
-| Fixed | 57 | Control verified in the code, or the vulnerability no longer exists |
-| Partial | 7 | Some control in place; the threat is reachable through what is missing |
-| Open | 4 | No control, or the control does not do what it appears to do |
+| Fixed | 82 | Control verified in the code, or the vulnerability no longer exists |
+| Partial | 4 | Some control in place; the threat is reachable through what is missing |
+| Open | 1 | No control, or the control does not do what it appears to do |
 | N/A | 1 | The threat does not apply to this system (T-43, SQLite) |
 
 These are the counts at the end of this review. The statuses moved as fixes
@@ -217,7 +217,41 @@ Numbered to match the claim check: T-30 is the draft's T1, T-43 its T14.
 | T-42 | E | P3 | Missing role checks | Fallback policy unconditional (VULN-31); `SeedController` carries `[Authorize(Roles = "Admin")]` with the destructive actions removed (VULN-11, scorecard-asserted) | — | **Fixed** |
 | T-43 | E | D1 | Over-privileged database account | **N/A**: production runs SQLite, which has no database users | Equivalent control: non-root container user, restrictive permissions on `/app/data` | **N/A** |
 
-## 3.3 Findings that only the live scan produced (T-44 – T-48)
+## 3.2 Integrations and platform (T-01 – T-29)
+
+| ID | STRIDE | Element / flow | Threat | Finding | Status |
+|:-----|:---------|:---------------|:---------------------------------------------|:----------------|:---------|
+| T-01 | S | E1, F1, F3 | A citizen "logs in" by typing any email; the portal fetches that address's tickets | VULN-04 | **Fixed** |
+| T-02 | S | F2, P2 | `demo-api-key` baked into the public nginx image | VULN-05 | **Fixed** |
+| T-03 | S, E | F13, F17b | Every agent and MCP call reaches ticket-masala with one shared key; no end-user identity reaches the tools | AI-03, VULN-50 | **Fixed** — every tool call carries a signed subject |
+| T-04 | S, E | F24, P10 | Default admin credentials on Grafana, RabbitMQ and Odoo | VULN-07 | **Fixed** |
+| T-05 | S, R | F8, E3 | Forged `From:` creates a ticket in someone else's name (no SPF/DKIM/DMARC check) | new, VULN-55 | **Fixed** — `Authentication-Results` is evaluated (aligned `dmarc=pass`, or `spf=pass` + `dkim=pass`), sender domains are allow-listed, the headerless forged case fails closed, and the ticket is owned by the sender's own account |
+| T-06 | S | P4 `/approvals/{id}/approve` | Approver identity comes from a client-supplied `X-Approver-Id` header | DAST D-15, VULN-52 | **Fixed** — approve and reject take the approver from the delegated subject; the header is deleted, a key-only caller gets 403, and a rejection records `rejected_by` |
+| T-07 | T | F8 → F9 → F10 | Prompt injection steers the AI summary; output rendered through `marked` into `innerHTML` | AI-01, AI-05 | **Partial** — output sanitised (DOMPurify allowlist) and captured text framed as data; steering remains |
+| T-08 | T, E | P4 tools | Agent could approve its own payments and reuse a grant for any amount | AI-02 | **Fixed** |
+| T-09 | T | P4, D2 | Client-chosen threads are replayed into later prompts | AI-04 | **Fixed** |
+| T-10 | T | P3 triage | Keywords in ticket prose raise priority and trigger auto-dispatch | AI-08, VULN-43 | **Fixed** — prose-derived priority capped at Medium; dispatch driven by enrichment type |
+| T-11 | S, T, E | D3, all AMQP flows | RabbitMQ `guest:guest` on a published port: forged invoice or email events | VULN-07, VULN-14 | **Fixed** |
+| T-12 | T | P3 | `domainId` concatenated into a file path | VULN-12 | **Fixed** |
+| T-13 | T | Build | Image tags and submodule refs can move between builds | VULN-17 | **Fixed** — 33 compose images and Dockerfile bases pinned to index digests, gated offline by `bin/pin-images.py --check`; no submodule declares `branch`. Residual: refreshes are a deliberate act, not an automatic one |
+| T-14 | R | P4, D2, D5 | Successful agent tool calls leave no structured audit record | AI-09, VULN-53 | **Fixed** — every tool call writes `agent.tool_call` with subject, thread, tool, argument names and outcome; recorded on the async path LangGraph actually uses |
+| T-15 | R, T | D5 | `X-Request-ID` echoed into logs unvalidated | DAST-05 | **Fixed** |
+| T-16 | I | Repository | OpenAI API key in git history | VULN-01 | Open |
+| T-17 | I | P1 bundle | `VITE_PORTAL_SECRET` compiled into the browser bundle | VULN-03 | **Fixed** |
+| T-18 | I | P4 tools, P3 roadmap | Cross-tenant read: tools take the customer email from the model; the roadmap has no ownership check | AI-03, VULN-46, VULN-50 | **Fixed** — roadmap ownership enforced; the agent is staff-only and every call is attributable |
+| T-19 | I | P3, P4, P10, F25 | Wildcard CORS; public `/metrics` and `/docs`; missing security headers | VULN-08, VULN-15, VULN-29, DAST-01..06 | **Fixed** — CORS restricted, headers added and measured live, `/docs` key-gated, `/metrics` token-gated; peer reachability accepted |
+| T-20 | I | P4 errors | Raw exception text in streaming error events | AI-09 | **Fixed** |
+| T-21 | I | Repository | Committed `.vs/` artefacts including session keys | VULN-13 | **Fixed** |
+| T-22 | I | F12' | Ticket and customer data sent to a third-party LLM provider | VULN-56 | **Partial** — the provider defaults to the local server; a hosted one is refused unless `ALLOW_THIRD_PARTY_LLM` acknowledges it, and what it receives has emails, phone numbers and IBANs replaced. Residual: the acknowledgement is an operator assertion, and ticket prose is still operational content |
+| T-23 | D | P3, P4, P11 | Unbounded LLM use: no recursion limit, caller-chosen model, no rate limits | AI-07, VULN-44 | **Fixed** — recursion limit, model allowlist and cache cap; the AI endpoints carry a budget that fires |
+| T-24 | D | P3 | `HtmlSanitizer` 9.0.892 CSS-removal DoS | VULN-10 | **Fixed** |
+| T-25 | D, E | P3 | Anonymous `SeedController` deletes users and resets the database | VULN-11 | **Fixed** |
+| T-26 | E | P4 | `/agent/*` exempt from authentication; an empty key disabled auth entirely | VULN-02, VULN-06 | **Fixed** |
+| T-27 | E | P5, F17 | MCP server with a default key, failing open, every write tool exposed | AI-06 | **Fixed** |
+| T-28 | E | TB2 | One flat network: any container reaches every store and admin plane | VULN-14 | **Fixed** |
+| T-29 | S | P3 | Email confirmation not required for accounts | VULN-16 | **Fixed** |
+
+## 3.3 Live-scan, runtime, and build findings (T-44 – T-92)
 
 These five were not visible to any static pass. They came from running the stack,
 scanning it with ZAP, and trying to log in.
@@ -270,40 +304,10 @@ scanning it with ZAP, and trying to log in.
 | T-86 | E | P6 agentic, P1 ticket API | The agent's REST routes forwarded no caller identity, so the ticket API answered them as a bare `Service` and refused with 403 — dead for the staff member they serve | VULN-77 | **Fixed** |
 | T-87 | R | P1 ticket API | A refused state transition was answered 500 and logged at Error: `DomainException` had no arm, the mapping was never invoked, and the lifecycle result discarded the exception type | VULN-78 | **Fixed** |
 | T-88 | R | P6 agentic | The gateway mapper had two branches and only one translated the upstream status, so an unknown ticket looked like a gateway fault | VULN-79 | **Fixed** |
-
-## 3.2 Integrations and platform (T-01 – T-29)
-
-| ID | STRIDE | Element / flow | Threat | Finding | Status |
-|:-----|:---------|:---------------|:---------------------------------------------|:----------------|:---------|
-| T-01 | S | E1, F1, F3 | A citizen "logs in" by typing any email; the portal fetches that address's tickets | VULN-04 | **Fixed** |
-| T-02 | S | F2, P2 | `demo-api-key` baked into the public nginx image | VULN-05 | **Fixed** |
-| T-03 | S, E | F13, F17b | Every agent and MCP call reaches ticket-masala with one shared key; no end-user identity reaches the tools | AI-03, VULN-50 | **Fixed** — every tool call carries a signed subject |
-| T-04 | S, E | F24, P10 | Default admin credentials on Grafana, RabbitMQ and Odoo | VULN-07 | **Fixed** |
-| T-05 | S, R | F8, E3 | Forged `From:` creates a ticket in someone else's name (no SPF/DKIM/DMARC check) | new, VULN-55 | **Fixed** — `Authentication-Results` is evaluated (aligned `dmarc=pass`, or `spf=pass` + `dkim=pass`), sender domains are allow-listed, the headerless forged case fails closed, and the ticket is owned by the sender's own account |
-| T-06 | S | P4 `/approvals/{id}/approve` | Approver identity comes from a client-supplied `X-Approver-Id` header | DAST D-15, VULN-52 | **Fixed** — approve and reject take the approver from the delegated subject; the header is deleted, a key-only caller gets 403, and a rejection records `rejected_by` |
-| T-07 | T | F8 → F9 → F10 | Prompt injection steers the AI summary; output rendered through `marked` into `innerHTML` | AI-01, AI-05 | **Partial** — output sanitised (DOMPurify allowlist) and captured text framed as data; steering remains |
-| T-08 | T, E | P4 tools | Agent could approve its own payments and reuse a grant for any amount | AI-02 | **Fixed** |
-| T-09 | T | P4, D2 | Client-chosen threads are replayed into later prompts | AI-04 | **Fixed** |
-| T-10 | T | P3 triage | Keywords in ticket prose raise priority and trigger auto-dispatch | AI-08, VULN-43 | **Fixed** — prose-derived priority capped at Medium; dispatch driven by enrichment type |
-| T-11 | S, T, E | D3, all AMQP flows | RabbitMQ `guest:guest` on a published port: forged invoice or email events | VULN-07, VULN-14 | **Fixed** |
-| T-12 | T | P3 | `domainId` concatenated into a file path | VULN-12 | **Fixed** |
-| T-13 | T | Build | Image tags and submodule refs can move between builds | VULN-17 | **Fixed** — 33 compose images and Dockerfile bases pinned to index digests, gated offline by `bin/pin-images.py --check`; no submodule declares `branch`. Residual: refreshes are a deliberate act, not an automatic one |
-| T-14 | R | P4, D2, D5 | Successful agent tool calls leave no structured audit record | AI-09, VULN-53 | **Fixed** — every tool call writes `agent.tool_call` with subject, thread, tool, argument names and outcome; recorded on the async path LangGraph actually uses |
-| T-15 | R, T | D5 | `X-Request-ID` echoed into logs unvalidated | DAST-05 | **Fixed** |
-| T-16 | I | Repository | OpenAI API key in git history | VULN-01 | Open |
-| T-17 | I | P1 bundle | `VITE_PORTAL_SECRET` compiled into the browser bundle | VULN-03 | **Fixed** |
-| T-18 | I | P4 tools, P3 roadmap | Cross-tenant read: tools take the customer email from the model; the roadmap has no ownership check | AI-03, VULN-46, VULN-50 | **Fixed** — roadmap ownership enforced; the agent is staff-only and every call is attributable |
-| T-19 | I | P3, P4, P10, F25 | Wildcard CORS; public `/metrics` and `/docs`; missing security headers | VULN-08, VULN-15, VULN-29, DAST-01..06 | **Fixed** — CORS restricted, headers added and measured live, `/docs` key-gated, `/metrics` token-gated; peer reachability accepted |
-| T-20 | I | P4 errors | Raw exception text in streaming error events | AI-09 | **Fixed** |
-| T-21 | I | Repository | Committed `.vs/` artefacts including session keys | VULN-13 | **Fixed** |
-| T-22 | I | F12' | Ticket and customer data sent to a third-party LLM provider | VULN-56 | **Partial** — the provider defaults to the local server; a hosted one is refused unless `ALLOW_THIRD_PARTY_LLM` acknowledges it, and what it receives has emails, phone numbers and IBANs replaced. Residual: the acknowledgement is an operator assertion, and ticket prose is still operational content |
-| T-23 | D | P3, P4, P11 | Unbounded LLM use: no recursion limit, caller-chosen model, no rate limits | AI-07, VULN-44 | **Fixed** — recursion limit, model allowlist and cache cap; the AI endpoints carry a budget that fires |
-| T-24 | D | P3 | `HtmlSanitizer` 9.0.892 CSS-removal DoS | VULN-10 | **Fixed** |
-| T-25 | D, E | P3 | Anonymous `SeedController` deletes users and resets the database | VULN-11 | **Fixed** |
-| T-26 | E | P4 | `/agent/*` exempt from authentication; an empty key disabled auth entirely | VULN-02, VULN-06 | **Fixed** |
-| T-27 | E | P5, F17 | MCP server with a default key, failing open, every write tool exposed | AI-06 | **Fixed** |
-| T-28 | E | TB2 | One flat network: any container reaches every store and admin plane | VULN-14 | **Fixed** |
-| T-29 | S | P3 | Email confirmation not required for accounts | VULN-16 | **Fixed** |
+| T-89 | I, E | P1 ticket API, P3 workflow | Any signed-in customer could read, resolve with a billable amount, review and reassign another customer's ticket: the controllers required a login, not a role or ownership | VULN-81 | **Fixed** — found and fixed on 2026-12-24 |
+| T-90 | T, I | P3 ticket pages | A customer's request could set the owner, status, assignee and project the page hides; the create page listed every customer's projects; ticket text reached staff exports as formulas | VULN-82 | **Fixed** — found and fixed on 2026-12-24 |
+| T-91 | T, E | P6 agentic tools | Arguments chosen by the model could sidestep human approval: a crafted invoice id turned a payment into *post invoice*, an email grant covered any text, and `nan` passed the threshold | VULN-83 | **Fixed** — found and fixed on 2026-12-24 |
+| T-92 | E, T | P5 gatekeeper → P2 bridge | Gatekeeper's default contract accepted `ticket.resolved`, which the bridge turns into a posted invoice from a caller-chosen amount, with no approval step | VULN-84 | **Fixed** — found and fixed on 2026-12-24 |
 
 # 4. Risk assessment
 
@@ -325,7 +329,7 @@ Bands: **1–3 Low**, **4–6 Medium**, **8–9 High**, **12–16 Critical**.
 Every threat is rated three times: **inherent** (no controls), **current** (the
 controls verified in the code today) and **target** (after our
 recommendations). Earlier drafts gave only "after mitigation" and assumed
-controls that were not there; the *current* column is what changed. All 88
+controls that were not there; the *current* column is what changed. All 92
 ratings are in `security-review/risk-matrix.md`, generated by
 `bin/risk-matrix.py` from the same table as Figure 4, and that script fails if
 the IDs or statuses disagree with the register.
@@ -373,10 +377,14 @@ Current distribution: **0 Critical, 2 High, 20 Medium, 65 Low, 1 not applicable.
 | T-86 | Agent REST routes shed the caller | Repair (bind at the edge) | 2×3=6 | 1×3=3 | Low | 1×3=3 | Low |
 | T-87 | Domain refusal answered 500 | Repair (one mapping table) | 2×3=6 | 1×2=2 | Low | 1×2=2 | Low |
 | T-88 | One mapper branch discarded the status | Repair (share the mapper) | 2×2=4 | 1×2=2 | Low | 1×2=2 | Low |
+| T-89 | Customer acts on another customer's ticket | Reduce (role or ownership on every action) | 4×4=16 | 1×4=4 | Medium | 1×4=4 | Medium |
+| T-90 | Customer sets hidden ticket fields | Reduce (ignore them server-side; declare every route's access) | 3×3=9 | 1×3=3 | Low | 1×3=3 | Low |
+| T-91 | Tool arguments sidestep approval | Reduce (validate before the gate; bind grants to content) | 3×4=12 | 1×4=4 | Medium | 1×4=4 | Medium |
+| T-92 | Intake declares a ticket resolved | Reduce (intake contract is ticket.created only) | 3×4=12 | 1×4=4 | Medium | 1×4=4 | Medium |
 <div class="landscape">
 <figure>
 <img src="risk-matrix.png" alt="Risk matrix, current ratings">
-<figcaption>Figure 4 — Likelihood × impact matrix for the 77 threats, current ratings. Each cell lists the threats rated there and the cell's score.</figcaption>
+<figcaption>Figure 4 — Likelihood × impact matrix for the 92 threats, current ratings. Each cell lists the threats rated there and the cell's score.</figcaption>
 </figure>
 </div>
 
@@ -429,7 +437,8 @@ patch. We accept these and rely on monitoring (§9).
 ## 5.2 Implemented and tested (agentic-service)
 
 We implemented fixes in the service where we could also run the tests: the
-Python `agentic-service` (264 tests pass; 12 regression proofs pass).
+Python `agentic-service` (264 tests passed at this stage; the suite grew to 333
+by §11; 12 regression proofs pass).
 
 **1. Approval bound to action and amount, single use (T-08 / AI-02).**
 Before, a human-approval grant was checked by status and expiry only, and the
@@ -507,7 +516,7 @@ the fix).
 ## 5.3 ticket-masala: what we applied, what we only recommend
 
 We installed the .NET 10 SDK and built the solution. It compiles with **0 errors**
-and **452 tests pass** (73 domain, 379 web). That is worth stating plainly because
+and **452 tests pass** (73 domain, 379 web; 523 by the final snapshot, §11). That is worth stating plainly because
 the earlier draft of this report could not say it: the C# was applied but never
 compiled, which is how a security change quietly fails to work.
 
@@ -608,7 +617,8 @@ wiring mistake:
 - `just sec` — the scorecard reads the controller *and* the service, so a
   front-end-only edit cannot turn it green.
 
-The whole solution builds with 0 errors and 449 tests pass.
+The whole solution builds with 0 errors and 449 tests pass (523 by the final
+snapshot, §11).
 
 # 6. Security testing
 
@@ -836,7 +846,7 @@ segfaults inside the .NET SDK (`dotnet restore`, exit 139), which is an emulator
 limit rather than a repository one. What was verified instead is the property
 VULN-19 was about — every .NET entry assembly in the shipped images is IL-only
 (`machine 0x014c`, not `0x8664`), so the runtime resolves the right pack on either
-architecture (`bin/image-assembly-check.py`, §6.8). The stack in this run was assembled from explicit service
+architecture (`bin/image-assembly-check.py`, §6.7). The stack in this run was assembled from explicit service
 lists rather than one `make up`; the documented single-command path was executed
 separately (section 6.5) and failed in three places, which is why it is now the gate
 rather than the convenience.
@@ -991,14 +1001,14 @@ store. The copy now claims only the expiry, and single use is recorded as an ope
 gap rather than a half-built control.
 
 **One mistake worth recording.** The first browser probe reported “submission
-error” — caused by the instrumentation I had injected to watch network calls,
+error” — caused by the instrumentation we had injected to watch network calls,
 which called `.slice()` on a `FormData` body. The application was fine. A probe
 that changes the behaviour it measures produces evidence about the probe.
 
 Transcript: section 16 of `security-review/proofs/RUNTIME.md`.
 
 
-## 6.8 Architecture: what was proved, and what was blocked
+## 6.7 Architecture: what was proved, and what was blocked
 
 The VULN-19 defect was four Dockerfiles publishing with `-r linux-x64` against
 multi-arch base images, so every .NET container died at startup on arm64. The
@@ -1033,7 +1043,7 @@ SDK is the one component that does not survive it here. So x86-64 execution is
 recorded as *not attempted to completion*, and no claim is made that the stack was
 run on it.
 
-## 6.9 The AI surfaces: output, input, and one request field
+## 6.8 The AI surfaces: output, input, and one request field
 
 The AI chapter (`../ai-agentic-findings.md`) had nine findings open at baseline. Six
 are now fixed and measured by positive checks rather than by a baseline that had
@@ -1086,10 +1096,10 @@ through `SetPriorityScore`, and the controller files portal submissions at a nam
 constant. Auto-dispatch turned out to be triggered by the enrichment type rather
 than by the score, which is why AI-08 drops to Low.
 
-**What is still open.** Nothing in this chapter. AI-07 is closed by §6.10, which is
+**What is still open.** Nothing in this chapter. AI-07 is closed by §6.9, which is
 a story in itself: the budget could not be added until the rate limiter was wired
-somewhere it could see an endpoint. AI-03, the last Critical, is closed by §6.11,
-and AI-04 — the last Medium — by §6.13, once AI-03 had given a conversation a
+somewhere it could see an endpoint. AI-03, the last Critical, is closed by §6.10,
+and AI-04 — the last Medium — by §6.12, once AI-03 had given a conversation a
 subject to belong to.
 
 **Evidence.** `../proofs/ai_scorecard.sh` reports 9 closed / 0 open / 0 skipped, and
@@ -1100,7 +1110,7 @@ MCP port and the dropped approver column each flip their row to OPEN
 `renderAiMarkdown` calls, zero `marked.parse`, zero `{sanitize: true}`, and the
 sanitizer served from the app at 31,296 bytes.
 
-## 6.10 A control that was configured, documented and inert
+## 6.9 A control that was configured, documented and inert
 
 Writing the budget for the AI endpoints produced twelve `404`s where the twelfth
 should have been a `429`. `RateLimitingMiddleware` resolves a policy from the
@@ -1158,7 +1168,7 @@ the tunnel every caller shares the proxy's partition. The list is configurable
 (`ForwardedHeaders:KnownProxies`, default empty) so a deployment can name its
 proxy; until it does, the header stays ignored rather than trusted.
 
-## 6.11 Who a tool call is made for
+## 6.10 Who a tool call is made for
 
 The last Critical in the review was not a scanner finding. It came from reading
 one authentication handler:
@@ -1217,7 +1227,7 @@ as the member who asked.
   can create and resolve tickets through its tools, had no token. It has one now,
   and the invariant's exclusion is gone.
 
-## 6.12 A lockout wearing a control's clothes
+## 6.11 A lockout wearing a control's clothes
 
 Running the proof three times in a row produced:
 
@@ -1237,7 +1247,7 @@ form is not and cannot spend it. The rule is a pure function
 check is two consecutive runs of the delegation proof — twelve page loads and two
 logins — both passing, where before the second was refused.
 
-## 6.13 Whose conversation is this?
+## 6.12 Whose conversation is this?
 
 AI-04 was the last open finding in the AI chapter, and it had been blocked on
 AI-03 for a reason that turned out to be the whole design: a conversation cannot
@@ -1289,7 +1299,7 @@ thread key — each flip it to OPEN.
 mint a token for any subject. That is the trust anchor by definition; the point is
 that a caller cannot supply it.
 
-## 6.14 Three controls that were consulting the caller
+## 6.13 Three controls that were consulting the caller
 
 The last wave of findings had a single theme: each control asked the request who
 it was instead of asking the issuer.
@@ -1341,7 +1351,7 @@ section, the severity must agree, and the stated count must match the table. It
 runs as part of `just sec`, and four mutations (delete a row, change a severity,
 rename a section heading, edit the count) each make it exit 1.
 
-## 6.15 An inbox nobody was checking
+## 6.14 An inbox nobody was checking
 
 T-05 read "no SPF/DKIM/DMARC check", which is accurate and was also the least of
 it. Reading the inbound path found three defects stacked on one another.
@@ -1389,7 +1399,7 @@ customers: ['habitant@desgoffe.be']
 cannot authenticate anything; the setting is explicit because the alternative —
 guessing — is what this finding was.
 
-## 6.16 Where the data stops
+## 6.15 Where the data stops
 
 The last open threat in the model was not a missing control but a missing
 distinction: `Settings.llm_provider` defaulted to `openai`, so an unset variable
@@ -1428,7 +1438,7 @@ removes direct identifiers, not the prose that makes a ticket recognisable. So
 T-22 is Partial: the code half is finished and measured, the contractual half is a
 decision that belongs to the data controller.
 
-## 6.17 A policy that allowed the thing it forbids
+## 6.16 A policy that allowed the thing it forbids
 
 The Content Security Policy had been counted as a control since the first pass.
 Read as a header it looks strict: `default-src 'self'`, named CDN origins, no
@@ -1484,7 +1494,7 @@ that cannot execute script. `img-src` allows `https:`, so a payload that reaches
 the DOM can still beacon out through an image URL. Neither is script execution;
 both are recorded.
 
-## 6.18 Nobody was being told
+## 6.17 Nobody was being told
 
 The review carried a table of recommended alerts from the first pass, and the
 "known weaknesses" table said plainly: *no alert rules — nobody is told when
@@ -1543,7 +1553,7 @@ exporter carries no client-address label, so the 401 and 403 rules aggregate per
 service: enough to notice credential guessing, not enough to attribute it. Both are
 in T-70's status.
 
-## 6.19 An idle timeout wearing a lifetime's name
+## 6.18 An idle timeout wearing a lifetime's name
 
 The record for T-31 said "8 h sliding lifetime" for six waves, which reads like a
 bound and is not one. Sliding expiration restarts the clock on every request, so
@@ -1590,7 +1600,7 @@ T-31 stays **Partial**: `SameSite=Lax` remains (a `Strict` cookie is not sent on
 the first navigation from a mail client, which breaks the magic link), and behind
 the tunnel `SameAsRequest` emits no `Secure` until the proxy is named.
 
-## 6.20 A cookie set `Lax` for another cookie's reason
+## 6.19 A cookie set `Lax` for another cookie's reason
 
 The record had said for several waves that `SameSite=Strict` was impossible on the
 staff cookie because *"a `Strict` cookie is not sent on the first navigation from a
@@ -1634,7 +1644,7 @@ That half rests on the two facts above and on the assertion in
 `SameSiteWiringTests`, which reads the options the application registered rather
 than the source text.
 
-## 6.21 An empty allow-list that allowed everything
+## 6.20 An empty allow-list that allowed everything
 
 Chasing T-31's last residual — whether naming a proxy really produces a `Secure`
 cookie — produced a different answer than the question. The app cleared both
@@ -1677,7 +1687,7 @@ by *user* when the caller is signed in, so the address never entered the key. Th
 claim was measured on a limiter that could not observe the property. Section 23 of
 `security-review/proofs/RUNTIME.md` records the correction.
 
-## 6.22 A service nobody had read, and the mail it sends
+## 6.21 A service nobody had read, and the mail it sends
 
 Ten waves of review produced `VULN-01`–`VULN-62` without once opening
 `mailing-service/src`. It was scanned as a container (`trivy`), as a dependency
@@ -1750,7 +1760,7 @@ found a defect in the tests it was validating: they pushed the payload through o
 some parameters, so deleting the encoding of `priority` left every test green. Each
 template is now exercised once per string parameter.
 
-## 6.23 The money path: three defects behind one broken test build
+## 6.22 The money path: three defects behind one broken test build
 
 `odoo-integration` turns a resolved ticket into an Odoo invoice. Its orchestration —
 `InvoiceStateMachine` — is the one class in this repository that moves money, and nothing
@@ -1820,13 +1830,178 @@ a deterministic rejection whose text mentioned a connection was retried three ti
 while a genuine timeout described in other words was dead-lettered as permanent. The
 thrower now sets `OdooException.Retryable`; the one site that knows is the circuit breaker.
 
-### Two of my own mistakes, caught by the new tests
+### Two of our own mistakes, caught by the new tests
 
 The first `NothingToInvoice` version tested `ticket.Amount <= 0`, which swallowed a
 negative amount as "nothing to bill" — the exact confusion the change was meant to remove.
 And the negative-amount test was written against a permissive fake, so it asserted on the
 wrong layer: it now runs the real state machine over the real invoice service, and asserts
 that no RPC happens at all.
+
+## 6.23 The two services nobody had opened
+
+`masala-web` and `garamatic-web` are nginx images serving built HTML: no request handler,
+so no injection surface for a scanner to find, and both had been through the supply-chain
+and image scans. What had never been read is the server config — which is where the
+controls live on a service like this.
+
+Three findings, all measured on the running containers rather than argued:
+
+```
+GET :8091/                     -> X-Frame-Options, X-Content-Type-Options, X-XSS-Protection
+GET :8091/assets/main-*.js     -> (no security header at all)
+GET :8090/  (garamatic-web)    -> (no security header at all), Server: nginx/1.27.5
+```
+
+The first is nginx's `add_header` inheritance: the cache location declared its own
+`Cache-Control` and thereby dropped everything the server block set, for exactly the
+responses carrying the site's JavaScript. The portal hit the same trap earlier; nothing had
+looked at this service. The third finding is simply an empty config.
+
+`masala-web/config-viewer.html` ships on the published site and loaded `cdn.tailwindcss.com` — an
+unpinned compiler that runs in the visitor's browser — plus four cdnjs resources with no
+`integrity`, on a site with no CSP. Twelve inline handlers across the pages and partials
+would have forced `script-src 'unsafe-inline'` in any policy that tried to constrain them.
+
+All three are fixed and the policy is real: `script-src 'self'
+https://cdnjs.cloudflare.com` with no `'unsafe-inline'`, Tailwind compiled at build time,
+every cdnjs resource SRI-pinned after proving the files are byte-identical regardless of
+User-Agent (a resource that varies by UA would fail closed and break the page).
+
+Verified by running the pages under the delivered policy in headless Chromium, because a
+header and a policy are not the same claim: the viewer's module executed and Prism
+highlighted the output (`token comment` markup in the rendered DOM), and garamatic-web's
+script filled `#uptime` — with no CSP violation logged on either. `bin/check-web-headers.py`
+is the gate, and it fails if it parsed fewer `location` blocks than the file declares,
+because a checker that reads a subset reports CLOSED for code it never saw. That is not
+theoretical: the first version of this checker reported `VULN-69` closed while inspecting
+one block out of three.
+
+## 6.24 Every service held the same broker credential
+
+The stack had per-service HTTP credentials and one AMQP account: `ticket-masala`,
+`gatekeeper-api`, `mailing-service`, `odoo-integration`, the three agentic containers, the
+seeder and both heartbeat containers all connected as `garamatic`. The broker could answer
+"is this caller authenticated?" and never "is this caller allowed?".
+
+That is not a cosmetic gap. `mailing.queue` is bound to the `email.send` routing key, so any
+holder of the credential could send arbitrary mail under the transactional-mail identity —
+the harm §6.21 closed at the HTTP route, one layer down. And `odoo-bridge` is bound to
+`event.invoice.create_requested` with auto-posting on, so one forged event becomes a posted
+invoice.
+
+Each service now holds its own account, and the publish authority is pinned by topic
+permission rather than by the exchange alone. Two details took measurement to find, and both
+are invisible in the RabbitMQ documentation's examples: binding a queue is a **write** to that
+queue, and binding also needs **read** on the exchange. Without the first, every `QueueBind`
+answered `ACCESS_REFUSED - write access to queue 'mailing.deadletter'`; without the second,
+`ACCESS_REFUSED - read access to exchange 'event_exchange.dlx'`.
+
+The claim is the denial, so it was measured as one (`security-review/proofs/broker_grants_live.sh`):
+
+```text
+ok   ticket-masala publishes email.send -> denied
+ok   heartbeat publishes event.ticket.created -> denied
+ok   ticket-masala reads mailing.queue -> denied
+ok   seeder publishes event.ticket.created -> denied
+```
+
+`basic_publish` is fire-and-forget, so the first version of that probe printed **ALLOWED for
+all four**, including the seeder whose grants are deny-all — the refusal arrives after the
+call returns. The publisher-confirm channel is what makes the assertion mean anything, and
+the live flows were then re-run to show the grants did not break delivery: an ingestion POST
+through the gatekeeper produced mail in Mailhog and was consumed by four services.
+
+One residual is stated rather than hidden: the gatekeeper is an ingestion relay, mapping an
+arbitrary `eventType` onto `event.{type}`, so it can still forge any of the three namespaces
+it validates. That is a property of the ingestion contract, not of the credential — and it
+can no longer reach mail.
+
+## 6.25 The front door of the event bus
+
+The last two services nobody had opened were the static sites; this wave opened the one
+*nobody had thought of as a service*: `gatekeeper-api` lives inside the ticket-masala
+repository, and it is the only unauthenticated-ish way into the event bus.
+
+Two defects, one behind the other. `portal/nginx.conf` carried a catch-all `location /api/`
+that proxied to the gatekeeper **and injected the machine key**, so the citizen-facing web
+server authenticated itself for whoever asked. Measured:
+
+```text
+POST http://localhost:8093/api/ingest   (anonymous)  -> 202
+POST http://localhost:8086/api/ingest   (anonymous)  -> 401
+```
+
+Four seconds later Mailhog held `Payment Received - Invoice #INV-PROBE-1` for the address in
+the payload. That is §6.21's open relay reached through a second door, needing no credential.
+The SPA never used the route — it calls `/api/portal/*` — so the proxy is gone, the portal
+holds no gatekeeper key, and `location ^~ /api/` answers 404 rather than letting the SPA
+fallback return a page.
+
+Underneath it, the ingestion endpoint republished **any** `event_type` it was handed,
+deliberately, "for forward-compatibility". With the key, a caller could assert
+`payment.received` — a fact only the payment provider knows — with any recipient and amount.
+`Gatekeeper:AllowedEventTypes` now declares the set; absent configuration means the intake
+contract, present-but-empty refuses everything, and the legacy template path is bound too.
+The broker's topic permission for that account is the exact alternation of the same list, and
+`bin/check-broker-grants.py` fails if the two drift.
+
+### What running the integration suite cost
+
+Chasing regression cover for the contract change meant running `make test` — which had been
+printing a *dependency* failure, so nobody read it as a broken gate:
+
+```text
+Container garamatic_integration_runner not started: condition "service_healthy" of service "odoo" not met
+```
+
+The `odoo` healthcheck called `wget`, and `odoo:17` has no `wget`. Behind that: two services
+were given a broker host and no credentials, so ingestion could never publish even once the
+probe was fixed. With both repaired the suite ran for the first time in this review —
+**112 passed, 13 failed, 6 of 10 suites green**. Every failure is a premise a security fix
+changed (the shared API key no longer reads tickets after VULN-50, updates need an antiforgery
+token, agentic needs a delegated subject), and every ingestion assertion — including
+`payment.received` — passes. That was recorded as an open finding: the harness had to learn to
+mint a delegated identity, not have its assertions relaxed.
+
+That work is done, and closing it found three defects that the suite had been hiding.
+
+**The suite was speaking a retired auth model and testing cached images** (VULN-76). It
+authenticated with one shared key that *was* the identity — exactly what AI-03 removed — so it
+could not distinguish "the service refuses an unprivileged caller" from "the caller is
+underprivileged". And `make test` built only the runner before `up`, so the services under test
+came from whatever image was cached: one run exercised a 12:14 build of `agentic-service` while
+the fix it was meant to verify was written at 21:01. Four configuration defects sat behind those
+two symptoms — the agentic service had no API key at all (every protected route answered 503, which
+the suite reported as an unreachable API), no broker credentials (so `/emails` answered 200 while
+the broker logged `PLAIN login refused`), and two probes followed the login redirect and then
+judged the login page's 200 as the API answering. `make test` now builds the stack it tests.
+
+**The agent's REST routes forwarded no caller identity** (VULN-77). AI-03 bound the delegation
+token on the chat, thread and approval handlers and nowhere else, so `/tickets`,
+`/tickets/{id}`, `/tickets/{id}/resolve` and `/customers/{email}/context` reached the ticket API
+as a bare `Service` principal and were refused with 403 — dead for the staff member they serve.
+The unit suite could not see it because it stubs the client. The first fix bound them handler by
+handler and missed `api_create_invoice`; the binding moved to a request-scoped middleware, which a
+new route inherits.
+
+**A refused state transition was reported as a server fault** (VULN-78). Resolving a ticket in
+`Pending` returned 500 `INTERNAL_ERROR`. Three layers: `DomainException` had no arm in the error
+mapping; the mapping itself was never invoked, because the pipeline calls
+`UseExceptionHandler("/Home/Error")` and that page always answered HTML; and
+`TicketResult.Fail(Exception)` discarded the exception type, so the controller could only guess
+500. One mapping table now decides the status for the registered handler, the page and the
+controller, and the page answers JSON to an API caller. Measured on the real pipeline, the same
+request now returns **409** `application/problem+json`.
+
+The suite is green for the first time in this review: `make test` exits 0 with **10 of 10 suites
+passing and no failing assertions** (it previously managed 6 of 10 with 13 failures).
+
+The cold start then caught a defect in our own broker grants: declaring a queue whose
+dead-letter exchange is `event_exchange.dlx` needs **write on that exchange**, and
+`odoo-bridge` was not granted it — so a fresh `make up` left the worker dead and failed on a
+health condition, while the warm-broker proof from §6.24 showed every grant working. An
+authorisation proof run against warm state tests the authorisation, not the bootstrap.
 
 # 7. Dependency management (SCA)
 
@@ -1865,7 +2040,7 @@ anonymous ticket input, so its DoS was reachable in use.
 masala-web, which was the only remaining high and needed a major bump (the
 handlebars plugin already declares `vite ^8` as a peer). Both trees now report
 zero advisories, and both still build: `npm run build` and `npm test` pass in
-masala-web (4 tests), `npm run build` and `npm run lint` pass in portal. On the
+masala-web (29 tests), `npm run build` and `npm run lint` pass in portal. On the
 .NET side `HtmlSanitizer` went to 9.0.967 and
 `Microsoft.AspNetCore.Identity.EntityFrameworkCore` to 10.0.16, taking the OSV
 result for 59 packages to zero.
@@ -1908,7 +2083,8 @@ including `starlette`, `mcp`, `pyjwt` and `cryptography` — all with fixes. The
 upgrade closed them, with one instructive failure: the newest `mcp` is a major
 bump that removed the `completion()` API the server calls, so the tests failed at
 collection. We took the newest **1.x** that carries the fixes rather than pinning
-a broken major, and the 263-test suite passes on it. The gate runs from the
+a broken major, and the 263-test suite passed at that stage (333 at the final
+snapshot, §11). The gate runs from the
 lockfile, not a live venv, so CI does not need the environment resolved first.
 
 **Build input, not just build output.** Every scan above inspects an artefact.
@@ -1928,6 +2104,20 @@ Scope note: this trivy build does not detect compose files (measured: only
 Dockerfile targets appear in its JSON), so compose-level properties — published
 management ports, default credentials, network tiers — are asserted by
 `security-review/proofs/scorecard.sh` (VULN-07, VULN-14) instead. The script header says so.
+
+**Re-scan and remediation (2026-12-23).** A live `just sec` run after the report
+freeze flagged two newly published advisories in the same registry-backed rows:
+`parse5` (High, denial of service, GHSA-wp8c-jm64-5g84) inside `masala-web`'s
+`jsdom` dev dependency chain, and `YamlDotNet` 16.3.0 (Medium, recursive node
+hashing stack exhaustion, GHSA-r5w3-c3gf-w53h, fixed in 18.1.2). Neither was a
+regression from this review — only the advisory feed had moved, which is the
+continuous-scanning argument above demonstrated on this repository. Both were
+fixed the same day: `npm audit fix` moved `parse5` to 8.1.1 (0 vulnerabilities,
+29 tests pass, build green), and `YamlDotNet` went to 18.1.2 in
+`TicketMasala.Domain` and `TicketMasala.Web` (OSV: 0 advisories, solution builds
+with 0 errors, 596 tests pass). VULN-09 and VULN-10 report CLOSED again; the
+updated `masala-web` lockfile and `.csproj` changes are part of the submission
+diff.
 
 **Recommendations.** Add `npm audit --audit-level=high`, `bin/osv-dotnet.py`,
 `bin/python-audit.sh` and `bin/iac-scan.sh` to CI so this cannot regress; commit
@@ -2066,15 +2256,13 @@ the threats and findings above).
 |:-------------|:---------------------|:--------------------------------------|:----------------------|
 | DFD / STRIDE | Quantitative attack-tree or Monte-Carlo modelling; LINDDUN privacy analysis | STRIDE per element already exceeds what a four-level likelihood × impact matrix can use; privacy is covered only where personal data leaves the system (T-01, T-22) | An attack tree per Critical entry point; a LINDDUN pass once the portal handles real citizen data |
 | Risk management | Monetary loss (ALE) and per-risk owner sign-off | We have no cost data for the organisation (a course project, not a running service); inventing euro figures would be worse than a relative scale | Add incident cost estimates and a named owner per Critical row when the system has a paying owner |
-| Secure coding | Compiling and testing the `ticket-masala` changes | Closed during this pass: the .NET 10 SDK was installed, the solution builds with 0 errors and 449 tests pass. What remains unexercised is **runtime** behaviour — the stack was still not started end to end | `make up` on a machine with Docker, then a scripted walk through the magic-link flow |
-| SAST | Taint/dataflow rules tuned to this codebase; SAST in a CI gate | `semgrep` ran with community rulesets only, and CI is local (`just ci`) with `pre-commit` not installed on the analysis host | Write rules for the sink patterns found here (`innerHTML`, `FromSqlRaw`, `Path.Combine`); add `semgrep --error` to the pre-commit hook |
-| DAST | `ticket-masala`, `portal` and the MCP transport | The SDK is now installed but the stack was never started, so no ZAP run against `ticket-masala` or the portal; ZAP cannot speak MCP (§6.2) | Run the same ZAP plans once `make up` works; drive MCP with a scripted client and assert on tool results |
+| SAST | Taint/dataflow rules tuned to this codebase; SAST in a CI gate | `semgrep` ran with community rulesets only; local `pre-commit` hooks are opt-in per clone | Write rules for the sink patterns found here (`innerHTML`, `FromSqlRaw`, `Path.Combine`); add `semgrep --error` to `.github/workflows/` |
+| DAST | The MCP transport (HTTP/SSE tool protocol) | OWASP ZAP scanned `agentic-service`, `ticket-masala`, `portal` and the authenticated staff surface (§6.2), and the full stack was exercised end to end (§6.3–§6.25), but ZAP cannot speak MCP | Drive MCP with a scripted client against the live container and assert on tool results |
 | DAST | A live prompt-injection run against a model | No LLM credential and no local model served at review time; the sink is proven, the model compliance is not | One recorded session per deployment model; treat model compliance as unverified until then (AI-01) |
-| SCA | SBOM, container image scanning, Python audit, IaC scan | **All four applied** (2026-12-13): `syft`/`trivy` via `nixpkgs` — `just sca-images` (7 images + CycloneDX SBOM each), `just sca-python` (97 advisories → 0), `just sca-iac` (6 root Dockerfiles + 1 `:latest` → 0). `nuclei` was then run over the live stack (§6.2) and found T-51; remaining gap: `trivy config` does not detect compose files — those properties sit in `security-review/proofs/scorecard.sh` | `nuclei` over the live stack; a compose-aware linter |
-| SCA | Automated dependency updates | No Dependabot/Renovate configuration; the repo has no GitHub CI at all, so the usual integrations do not apply | Renovate with a lockfile-only policy, since `npm audit` counts moved within three weeks (§7) |
+| SCA | Compose-level IaC linting and automated dependency updates | Image scanning (`just sca-images`), Python audit (`just sca-python`), Dockerfile IaC (`just sca-iac`) and live `nuclei` (§6.2) were all applied; `trivy config` does not cover compose files (covered instead by `security-review/proofs/scorecard.sh`), and no Renovate/Dependabot bot is configured | Add a compose-aware linter and Renovate with a lockfile-only policy, since advisories move quickly (§7) |
 | Secrets | A secret manager (Vault, cloud KMS), rotation automation | Single-host Docker Compose on home servers; introducing a secret manager is an infrastructure change we were not authorised to make | Docker secrets or `sops`-encrypted env files, plus a rotation runbook for the shared service keys (gatekeeper, agent, MCP, portal) |
-| Secrets | `gitleaks` as a gate | Written: `scripts/pre-commit-secret-scan.sh` is in `.pre-commit-config.yaml`, with `.gitleaks.toml` narrowing the rules to real credentials (18 false positives on this tree before the allowlist, 0 after). Re-verified with probes gitleaks actually matches — `ghp_…` (36 chars), `glpat-…`, `sk_live_…` each exit 1; clean tree exits 0. Not yet universal: `pre-commit` itself is not installed on the analysis host, and the hook only guards repositories that run it. My earlier probe was a 33-character `ghp_`, one rule-length short, so it proved nothing | `pre-commit install` in every clone; the same script as a CI step so a skipped local hook is not the only line of defence |
-| Logging / monitoring | Alert rules, retention limits, SIEM forwarding | Seven rules now load and are unit-tested (§6.18); Loki retention and a delivery receiver are still unset | Set Loki retention; add an Alertmanager receiver; forward security events to a SIEM |
+| Secrets | Universal local `gitleaks` pre-commit enforcement | `scripts/pre-commit-secret-scan.sh` is wired in `.pre-commit-config.yaml` and runs in `just sec` / CI, with `.gitleaks.toml` narrowing rules to real credentials (verified with `ghp_…`, `glpat-…`, `sk_live_…` canaries). Local pre-commit hooks still rely on each developer running `pre-commit install` (an earlier 33-character `ghp_` probe was one character short of the rule length and proved nothing) | Run `pre-commit install` in every clone so catches happen before commit as well as in CI |
+| Logging / monitoring | Alert rules, retention limits, SIEM forwarding | Seven rules now load and are unit-tested (§6.17); Loki retention and a delivery receiver are still unset | Set Loki retention; add an Alertmanager receiver; forward security events to a SIEM |
 | All practices | Third-party penetration test, formal risk acceptance | Not available to a course project, and acceptance is the system owner's decision, not ours | Commission a test before any public deployment; record acceptance decisions with dates |
 
 One practice does not apply as the assignment phrases it: **least-privilege
@@ -2093,15 +2281,15 @@ risk, especially where an AI model can trigger actions: we fixed the worst of
 those (agent self-approval, unauthenticated agent and MCP endpoints, fail-open
 configuration) and confirmed the fixes with automated tests and DAST.
 
-What remains is not a list of fixes. Of 80 findings, 79 are closed. One is open:
+What remains is not a list of fixes. Of 84 findings, 83 are closed. One is open:
 the leaked key needs an owner decision (revoke, then rewrite history), not code. Of
-88 threats, 82 are fixed, 4 partial, 1 open and 1 not applicable — and the partials
+92 threats, 86 are fixed, 4 partial, 1 open and 1 not applicable — and the partials
 are the ones code cannot finish alone: an operator's DPA assertion (T-22), prompt
 injection, which cannot be shown impossible (T-07), a malware scanner deployed
 rather than written (T-40), and a session-lifetime trade-off (T-31).
 
-Everything we changed compiles and 923 tests pass (523 in ticket-masala, 67 in
-odoo-integration, 333 in agentic-service), the stack runs, and the
+Everything we changed compiles and 996 tests pass (596 in ticket-masala — 523
+web + 73 domain — 67 in odoo-integration, 333 in agentic-service), the stack runs, and the
 detection rules are exercised by a unit test that fails when a threshold moves.
 The outstanding work is delivery and deployment: where an alert page goes, which
 proxy may set a forwarding header, and a browser-driven regression suite — none of
@@ -2116,6 +2304,15 @@ that proved nothing because the container could not see the file. A control we
 cannot demonstrate with a command is one we have not verified; a check that has
 never failed is not yet a check.
 
+**Post-review hardening (2026-12-23).** A follow-up review after the snapshot
+closed four residual gaps: the odoo-bridge invoice HTTP API now requires the
+shared `X-Api-Key` credential and its host port is loopback-only; the MCP
+server's `/metrics` endpoint now enforces `METRICS_TOKEN` like the other
+services; the direct `/emails` API route now requires the same out-of-band
+approval as the agent tool; and Gatekeeper's API-key comparison is constant-time.
+The environment generator adds `ODOO_BRIDGE_API_KEY`; tests cover the bridge key
+and the MCP metrics gate; agentic-service tests rose to 338.
+
 # Team contributions
 
 We are a two-person group: Juan Benjumea Moreno and Charlotte Schröer. The
@@ -2124,183 +2321,19 @@ assignment on its own rather than a continuation of the group that built the
 system. The distinction matters for the tables below: contribution to the
 *codebase* and contribution to the *audit* are not the same thing.
 
-## 6.24 The two services nobody had opened
-
-`masala-web` and `garamatic-web` are nginx images serving built HTML: no request handler,
-so no injection surface for a scanner to find, and both had been through the supply-chain
-and image scans. What had never been read is the server config — which is where the
-controls live on a service like this.
-
-Three findings, all measured on the running containers rather than argued:
-
-```
-GET :8091/                     -> X-Frame-Options, X-Content-Type-Options, X-XSS-Protection
-GET :8091/assets/main-*.js     -> (no security header at all)
-GET :8090/  (garamatic-web)    -> (no security header at all), Server: nginx/1.27.5
-```
-
-The first is nginx's `add_header` inheritance: the cache location declared its own
-`Cache-Control` and thereby dropped everything the server block set, for exactly the
-responses carrying the site's JavaScript. The portal hit the same trap earlier; nothing had
-looked at this service. The third finding is simply an empty config.
-
-`masala-web/config-viewer.html` ships on the published site and loaded `cdn.tailwindcss.com` — an
-unpinned compiler that runs in the visitor's browser — plus four cdnjs resources with no
-`integrity`, on a site with no CSP. Twelve inline handlers across the pages and partials
-would have forced `script-src 'unsafe-inline'` in any policy that tried to constrain them.
-
-All three are fixed and the policy is real: `script-src 'self'
-https://cdnjs.cloudflare.com` with no `'unsafe-inline'`, Tailwind compiled at build time,
-every cdnjs resource SRI-pinned after proving the files are byte-identical regardless of
-User-Agent (a resource that varies by UA would fail closed and break the page).
-
-Verified by running the pages under the delivered policy in headless Chromium, because a
-header and a policy are not the same claim: the viewer's module executed and Prism
-highlighted the output (`token comment` markup in the rendered DOM), and garamatic-web's
-script filled `#uptime` — with no CSP violation logged on either. `bin/check-web-headers.py`
-is the gate, and it fails if it parsed fewer `location` blocks than the file declares,
-because a checker that reads a subset reports CLOSED for code it never saw. That is not
-theoretical: the first version of this checker reported `VULN-69` closed while inspecting
-one block out of three.
-
-## 6.25 Every service held the same broker credential
-
-The stack had per-service HTTP credentials and one AMQP account: `ticket-masala`,
-`gatekeeper-api`, `mailing-service`, `odoo-integration`, the three agentic containers, the
-seeder and both heartbeat containers all connected as `garamatic`. The broker could answer
-"is this caller authenticated?" and never "is this caller allowed?".
-
-That is not a cosmetic gap. `mailing.queue` is bound to the `email.send` routing key, so any
-holder of the credential could send arbitrary mail under the transactional-mail identity —
-the harm §6.22 closed at the HTTP route, one layer down. And `odoo-bridge` is bound to
-`event.invoice.create_requested` with auto-posting on, so one forged event becomes a posted
-invoice.
-
-Each service now holds its own account, and the publish authority is pinned by topic
-permission rather than by the exchange alone. Two details took measurement to find, and both
-are invisible in the RabbitMQ documentation's examples: binding a queue is a **write** to that
-queue, and binding also needs **read** on the exchange. Without the first, every `QueueBind`
-answered `ACCESS_REFUSED - write access to queue 'mailing.deadletter'`; without the second,
-`ACCESS_REFUSED - read access to exchange 'event_exchange.dlx'`.
-
-The claim is the denial, so it was measured as one (`security-review/proofs/broker_grants_live.sh`):
-
-```text
-ok   ticket-masala publishes email.send -> denied
-ok   heartbeat publishes event.ticket.created -> denied
-ok   ticket-masala reads mailing.queue -> denied
-ok   seeder publishes event.ticket.created -> denied
-```
-
-`basic_publish` is fire-and-forget, so the first version of that probe printed **ALLOWED for
-all four**, including the seeder whose grants are deny-all — the refusal arrives after the
-call returns. The publisher-confirm channel is what makes the assertion mean anything, and
-the live flows were then re-run to show the grants did not break delivery: an ingestion POST
-through the gatekeeper produced mail in Mailhog and was consumed by four services.
-
-One residual is stated rather than hidden: the gatekeeper is an ingestion relay, mapping an
-arbitrary `eventType` onto `event.{type}`, so it can still forge any of the three namespaces
-it validates. That is a property of the ingestion contract, not of the credential — and it
-can no longer reach mail.
-
-## 6.26 The front door of the event bus
-
-The last two services nobody had opened were the static sites; this wave opened the one
-*nobody had thought of as a service*: `gatekeeper-api` lives inside the ticket-masala
-repository, and it is the only unauthenticated-ish way into the event bus.
-
-Two defects, one behind the other. `portal/nginx.conf` carried a catch-all `location /api/`
-that proxied to the gatekeeper **and injected the machine key**, so the citizen-facing web
-server authenticated itself for whoever asked. Measured:
-
-```text
-POST http://localhost:8093/api/ingest   (anonymous)  -> 202
-POST http://localhost:8086/api/ingest   (anonymous)  -> 401
-```
-
-Four seconds later Mailhog held `Payment Received - Invoice #INV-PROBE-1` for the address in
-the payload. That is §6.22's open relay reached through a second door, needing no credential.
-The SPA never used the route — it calls `/api/portal/*` — so the proxy is gone, the portal
-holds no gatekeeper key, and `location ^~ /api/` answers 404 rather than letting the SPA
-fallback return a page.
-
-Underneath it, the ingestion endpoint republished **any** `event_type` it was handed,
-deliberately, "for forward-compatibility". With the key, a caller could assert
-`payment.received` — a fact only the payment provider knows — with any recipient and amount.
-`Gatekeeper:AllowedEventTypes` now declares the set; absent configuration means the intake
-contract, present-but-empty refuses everything, and the legacy template path is bound too.
-The broker's topic permission for that account is the exact alternation of the same list, and
-`bin/check-broker-grants.py` fails if the two drift.
-
-### What running the integration suite cost
-
-Chasing regression cover for the contract change meant running `make test` — which had been
-printing a *dependency* failure, so nobody read it as a broken gate:
-
-```text
-Container garamatic_integration_runner not started: condition "service_healthy" of service "odoo" not met
-```
-
-The `odoo` healthcheck called `wget`, and `odoo:17` has no `wget`. Behind that: two services
-were given a broker host and no credentials, so ingestion could never publish even once the
-probe was fixed. With both repaired the suite ran for the first time in this review —
-**112 passed, 13 failed, 6 of 10 suites green**. Every failure is a premise a security fix
-changed (the shared API key no longer reads tickets after VULN-50, updates need an antiforgery
-token, agentic needs a delegated subject), and every ingestion assertion — including
-`payment.received` — passes. That was recorded as an open finding: the harness had to learn to
-mint a delegated identity, not have its assertions relaxed.
-
-That work is done, and closing it found three defects that the suite had been hiding.
-
-**The suite was speaking a retired auth model and testing cached images** (VULN-76). It
-authenticated with one shared key that *was* the identity — exactly what AI-03 removed — so it
-could not distinguish "the service refuses an unprivileged caller" from "the caller is
-underprivileged". And `make test` built only the runner before `up`, so the services under test
-came from whatever image was cached: one run exercised a 12:14 build of `agentic-service` while
-the fix it was meant to verify was written at 21:01. Four configuration defects sat behind those
-two symptoms — the agentic service had no API key at all (every protected route answered 503, which
-the suite reported as an unreachable API), no broker credentials (so `/emails` answered 200 while
-the broker logged `PLAIN login refused`), and two probes followed the login redirect and then
-judged the login page's 200 as the API answering. `make test` now builds the stack it tests.
-
-**The agent's REST routes forwarded no caller identity** (VULN-77). AI-03 bound the delegation
-token on the chat, thread and approval handlers and nowhere else, so `/tickets`,
-`/tickets/{id}`, `/tickets/{id}/resolve` and `/customers/{email}/context` reached the ticket API
-as a bare `Service` principal and were refused with 403 — dead for the staff member they serve.
-The unit suite could not see it because it stubs the client. The first fix bound them handler by
-handler and missed `api_create_invoice`; the binding moved to a request-scoped middleware, which a
-new route inherits.
-
-**A refused state transition was reported as a server fault** (VULN-78). Resolving a ticket in
-`Pending` returned 500 `INTERNAL_ERROR`. Three layers: `DomainException` had no arm in the error
-mapping; the mapping itself was never invoked, because the pipeline calls
-`UseExceptionHandler("/Home/Error")` and that page always answered HTML; and
-`TicketResult.Fail(Exception)` discarded the exception type, so the controller could only guess
-500. One mapping table now decides the status for the registered handler, the page and the
-controller, and the page answers JSON to an API caller. Measured on the real pipeline, the same
-request now returns **409** `application/problem+json`.
-
-The suite is green for the first time in this review: `make test` exits 0 with **10 of 10 suites
-passing and no failing assertions** (it previously managed 6 of 10 with 13 failures).
-
-The cold start then caught a defect in our own broker grants: declaring a queue whose
-dead-letter exchange is `event_exchange.dlx` needs **write on that exchange**, and
-`odoo-bridge` was not granted it — so a fresh `make up` left the worker dead and failed on a
-health condition, while the warm-broker proof from §6.25 showed every grant working. An
-authorisation proof run against warm state tests the authorisation, not the bootstrap.
-
 ## Work items
 
 | Work item | Where it appears | Member |
 |:--------------------------------|:------------------------------|:--------------------|
 | First draft: architecture, threat table, mitigation claims | draft, sections 1–4 | Juan and Charlotte jointly (document properties list both as authors; Charlotte made the final edit) |
 | Data flow diagrams, element and flow catalogue | §2, `threat-model/` | Juan |
-| STRIDE analysis and the 43-threat register | §3, `security-review/risk-matrix.md` | Juan |
+| STRIDE analysis and the 92-threat register | §3, `security-review/risk-matrix.md` | Juan |
 | Likelihood × impact scoring and treatment decisions | §4 | Juan |
 | Claim-by-claim verification of the draft against the code | Appendix B | Juan |
 | Secure-coding fixes, tests and proofs in `agentic-service` | §5, `agentic-service/tests/` | Juan |
 | SAST, SCA and secret scanning runs | §6.1, §7, §8 | Juan |
 | DAST: ZAP plans, targeted checks, run and results | §6.2, `dast/` | Juan |
+| Runtime verification, authorisation, AI, mail, Odoo, broker and edge testing | §6.3–§6.25, `proofs/` | Juan |
 | Logging and monitoring analysis | §9 | Juan |
 | Report assembly, layout and consistency checks | this document, `bin/` | Juan |
 
@@ -2337,9 +2370,9 @@ this report.
 # Appendix A — Reproducing the evidence
 
 ```bash
-make secrets          # generates the credentials the stack now requires
+make secrets          # 18 required variables -> gitignored .env
 just sec              # findings scorecard
-dotnet build ticket-masala && dotnet test ticket-masala   # 522 tests, needs the .NET 10 SDK
+dotnet build ticket-masala && dotnet test ticket-masala   # 596 tests (523 web + 73 domain), needs the .NET 10 SDK
 make test             # the integration gate; builds the stack it tests
 just sec-e2e           # 14 HTTP checks against a running ticket-masala
 just sec-rewrite-plan  # rehearses the VULN-01 history rewrite in a temp clone
@@ -2351,13 +2384,12 @@ just dast-active-staff   # authenticated staff scan via the cookie proxy (~10 mi
 just sca-images       # 7 images: fixable CVEs (0) + CycloneDX SBOM each
 just sca-python       # pip-audit from uv.lock (0 advisories)
 just sca-iac          # Dockerfile misconfiguration (0 unaccepted)
-make secrets          # 18 required variables -> gitignored .env
 just setup-check       # proves a clean and a partial .env both succeed
 just sec-alerts        # 7 Prometheus rules: parse, fire, and stay quiet
 docker compose -f demo/docker-compose.yml --env-file .env up -d --build \
   rabbitmq mailhog ticket-masala gatekeeper-api portal   # runtime run, §6.3
 just report           # rebuilds the risk matrix, checks consistency, builds this PDF
-cd agentic-service && OTEL_SDK_DISABLED=true uv run --extra dev pytest   # 264 tests
+cd agentic-service && OTEL_SDK_DISABLED=true uv run --extra dev pytest   # 333 tests
 ```
 
 Actual output on 2026-12-14, at the state this report describes:
@@ -2395,9 +2427,9 @@ stack, so it is not part of the offline gate above.
 
 | Artefact | Path |
 |---|---|
-| Findings register (VULN-01…51) | `security-review/findings-register.md` |
+| Findings register (VULN-01…84) | `security-review/findings-register.md` |
 | AI / agent findings (AI-01…09) | `security-review/ai-agentic-findings.md` |
-| Threat model, DFDs, 29-threat register | `security-review/threat-model/` |
+| Threat model, DFDs, 92-threat register | `security-review/threat-model/` |
 | DAST plans, scripts, results | `security-review/dast/` |
 | Claim check of our first draft | `security-review/report/draft-claim-check.md` |
 
