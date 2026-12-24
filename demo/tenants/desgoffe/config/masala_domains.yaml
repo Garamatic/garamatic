@@ -82,8 +82,8 @@ domains:
 
     ai_strategies:
       ranking:
-        strategy_name: "CitizenPriority"
-        base_formula: "priorite_citoyenne * urgency"
+        strategy_name: "WSJF"
+        base_formula: "cost_of_delay / job_size"
         multipliers:
           - conditions:
               - field: "work_item_type"
