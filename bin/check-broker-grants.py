@@ -139,7 +139,7 @@ def main() -> int:
     gatekeeper_block = services.get("gatekeeper-api", "")
     m = re.search(r"^\s*-\s*Gatekeeper__AllowedEventTypes=(\S+)\s*$", gatekeeper_block, re.M)
     accepted = sorted(
-        t.strip() for t in (m.group(1).split(",") if m else ["ticket.created", "ticket.resolved"]) if t.strip()
+        t.strip() for t in (m.group(1).split(",") if m else ["ticket.created"]) if t.strip()
     )
     expected = "^event\\.(" + "|".join(re.escape(t) for t in accepted) + ")$"
     actual = next((t[2] for t in topics if t[0] == "gatekeeper" and t[1] == "event_exchange"), None)
