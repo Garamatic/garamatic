@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """VULN-81: ticket actions must check a role or the ticket's owner, not just a login.
 
-Structural and offline. For the three controllers that act on a ticket by id, every
-public action must carry one of:
+Structural and offline. For the five controllers that act on a ticket by id, every
+public action, with or without attributes, must carry one of:
 
   * [AllowAnonymous]            (public intake, declared on purpose)
   * [Authorize(Roles = ...)]    (staff only)
@@ -23,33 +23,61 @@ from pathlib import Path
 WEB = Path(__file__).resolve().parent.parent / "ticket-masala/src/TicketMasala.Web"
 TESTS = WEB.parent / "TicketMasala.Tests/Security/TicketObjectAuthorizationTests.cs"
 CONTROLLERS = {
-    "Controllers/Api/TicketsApiController.cs": 6,
-    "Controllers/TicketWorkflowController.cs": 4,
-    "Controllers/TicketCommentsController.cs": 3,
+    # controller: (expected public actions, call that must be present when the
+    # action is not staff-only or anonymous)
+    "Controllers/Api/TicketsApiController.cs": (6, ("User.CanViewTicket(",)),
+    "Controllers/TicketWorkflowController.cs": (4, ("User.CanViewTicket(",)),
+    "Controllers/TicketCommentsController.cs": (3, ("User.CanViewTicket(",)),
+    # These authorise inside the ticket module / attachment helper rather than inline.
+    "Controllers/TicketController.cs": (7, (
+        "_ticketModule.GetDetailPageAsync(",
+        "_ticketModule.GetEditContextAsync(",
+        "_ticketModule.UpdateAsync(",
+        "_ticketModule.GenerateAiSummaryAsync(",
+        "_ticketModule.GetCreateContextAsync(",
+        "_ticketModule.SearchForUiAsync(",
+        "CreateInternal(",
+    )),
+    "Controllers/TicketAttachmentsController.cs": (3, ("CanAccessTicket(", "CanAccessDocumentAsync(")),
 }
-ACTION = re.compile(
-    r"((?:^    \[.*\]\n)+)^    public async Task<[^\n]*?> (\w+)\(", re.M
-)
 
+# Every public action, whether or not it carries an attribute. The previous
+# expression required one attribute before the signature, so an action with none
+# (still class-level [Authorize]) was invisible to this check.
+METHOD = re.compile(r"^    public (?:async )?Task<[^\n]*?> (\w+)\(", re.M)
 
 def main() -> int:
     problems: list[str] = []
     seen = 0
-    for name, expected in CONTROLLERS.items():
+    for name, (expected, safe_calls) in CONTROLLERS.items():
         text = re.sub(r"^\s*//.*\n", "", (WEB / name).read_text(), flags=re.M)
-        actions = list(ACTION.finditer(text))
-        seen += len(actions)
-        if len(actions) < expected:
-            problems.append(f"{name}: read {len(actions)} actions, expected at least {expected}")
-        for match in actions:
-            attributes, action = match.groups()
+        lines = text.split("\n")
+        methods = list(METHOD.finditer(text))
+        seen += len(methods)
+        if len(methods) < expected:
+            problems.append(f"{name}: read {len(methods)} actions, expected at least {expected}")
+        for match in methods:
+            action = match.group(1)
+            line = text.count("\n", 0, match.start())
+            attrs: list[str] = []
+            k = line - 1
+            while k >= 0 and lines[k].strip():
+                if lines[k].lstrip().startswith("["):
+                    attrs.append(lines[k])
+                    k -= 1
+                else:
+                    break
+            attributes = "\n".join(attrs)
             if "[AllowAnonymous]" in attributes or "[Authorize(Roles" in attributes:
                 continue
             body = text[match.end():].split("\n    }\n", 1)[0]
-            guard = body.find("User.CanViewTicket(")
-            call = body.find("_ticketLifecycle.ExecuteAsync(")
-            if guard < 0 or (0 <= call < guard):
+            if not any(call in body for call in safe_calls):
                 problems.append(f"{name}: {action} acts on a ticket with only a login")
+            if "User.CanViewTicket(" in safe_calls:
+                guard = body.find("User.CanViewTicket(")
+                call = body.find("_ticketLifecycle.ExecuteAsync(")
+                if guard < 0 or (0 <= call < guard):
+                    problems.append(f"{name}: {action} acts on a ticket with only a login")
         if "new AddCommentCommand(" in text and "isInternal && User.IsStaff()" not in text:
             problems.append(f"{name}: a customer can write an internal note")
 

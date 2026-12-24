@@ -122,8 +122,12 @@ def check_vuln_74() -> list[str]:
                         "the intake contract, not an empty or open set")
     else:
         types = {t.strip().strip('"') for t in default.group(1).split(",") if t.strip()}
-        if types != {"ticket.created", "ticket.resolved"}:
-            problems.append(f"the default accepted set is {sorted(types)}, expected the intake contract")
+        # VULN-84: ticket.resolved is not part of intake. The bridge posts an invoice for
+        # it, so accepting it by default let a key holder bill any ticket at any amount.
+        if types != {"ticket.created"}:
+            problems.append(
+                f"the default accepted set is {sorted(types)}, expected ticket.created only"
+            )
 
     # 3. present-but-empty must refuse everything rather than fall back to the default.
     #    The first version of this asserted that the literal `configuredEventTypes is
@@ -148,7 +152,7 @@ def check_vuln_74() -> list[str]:
     block = service_block(COMPOSE.read_text(), "gatekeeper-api")
     m = re.search(r"^\s*-\s*Gatekeeper__AllowedEventTypes=(\S+)\s*$", block, re.M)
     accepted = sorted(
-        t.strip() for t in (m.group(1).split(",") if m else ["ticket.created", "ticket.resolved"]) if t.strip()
+        t.strip() for t in (m.group(1).split(",") if m else ["ticket.created"]) if t.strip()
     )
     expected = "^event\\.(" + "|".join(re.escape(t) for t in accepted) + ")$"
     topics = [row.split(";") for row in re.findall(r'^  "([^"]+)"$', INIT.read_text(), re.M) if row.count(";") == 2]
