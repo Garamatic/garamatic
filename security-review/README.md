@@ -149,9 +149,9 @@ deterministic check.
 
 Run: `just sec` (report), `just sec-strict` (exit 1 while anything is open),
 `just sec-proofs` (pytest only). **Added 2026-12-24:** VULN-81 (any customer
-could act on any ticket), and VULN-82 (hidden ticket
-fields trusted from customers), found and closed, so the count is now 1 open, 81 closed
-across 82. Report snapshot (2026-12-14): **1 open, 79 closed**
+could act on any ticket), VULN-82 (hidden ticket fields
+trusted from customers) and VULN-83 (agent approval gate sidestepped), found and closed, so
+the count is now 1 open, 82 closed across 83. Report snapshot (2026-12-14): **1 open, 79 closed**
 across 80 findings — VULN-01 needs an owner-authorised key revocation and history
 rewrite. A live re-run on 2026-12-23 flagged two newly published advisories (VULN-09
 `parse5` in `masala-web`, VULN-10 `YamlDotNet` 16.3.0); both were fixed the same day
@@ -196,7 +196,7 @@ rather than silently patched away.
 
 | Artifact | Purpose |
 |---|---|
-| `threat-model/README.md` | DFD Level 0 / 1a / 1b, trust boundaries, element and flow catalogue, STRIDE per element, 90-threat register with status |
+| `threat-model/README.md` | DFD Level 0 / 1a / 1b, trust boundaries, element and flow catalogue, STRIDE per element, 91-threat register with status |
 | `dast/README.md` | OWASP ZAP + targeted HTTP checks against a local agentic-service; findings DAST-01..06 |
 
 ## 7. Tooling used

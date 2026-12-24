@@ -15,10 +15,10 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-24): 82 findings, **1 open, 81 closed**. VULN-01 is the
+Current state (2026-12-24): 83 findings, **1 open, 82 closed**. VULN-01 is the
 last one: it needs the key revoked in the provider console and the git history
 rewritten, both of which are the repository owner's call. `scorecard.sh`
-reports the same `open=1 closed=81`: its counters count ids rather than rows, and
+reports the same `open=1 closed=82`: its counters count ids rather than rows, and
 the one grouped row (`VULN-02\,06`) is expanded before counting.
 `bin/check-findings-register.py` holds the two documents to each other, so a
 missing row, a missing detail section or a drifted total fails `just sec`.
@@ -111,6 +111,7 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-80 | Low | 3.5 | The two functional fixtures **shared one in-memory database for the whole process**, and their setup seeded it only "if the database is empty" — so when any earlier test had written to that store the seed silently did nothing, and every test still passed, because an empty list is a valid answer. The seeding itself ran through a second `BuildServiceProvider()` built mid-configuration | 2, 5 | CLOSED |
 | VULN-81 | High | 8.1 | **Any customer account could act on any ticket**: the ticket API and the workflow controllers carried a bare `[Authorize]`, so a customer could read every ticket, resolve another customer's with a billable amount, approve reviews, reassign and comment; internal staff notes were also shown to customers | 4 | CLOSED |
 | VULN-82 | Medium | 5.4 | **The server trusted ticket fields the customer's page hides**: owner, status, assignee and project were taken from the request, so a customer could complete a ticket, hand it to someone else or file it in another customer's project; an ordinary edit blanked the owner. Also: all project and staff names on the create page, formulas in the CSV export, and a job queue open to any login | 4 | CLOSED |
+| VULN-83 | High | 7.1 | **The agent's human-approval gate could be sidestepped through its arguments**: an invoice id of `55/post?` made a €1 payment call the *post invoice* route, which always needs approval; an email grant covered the recipient but not the text; `nan` amounts skipped the threshold | 3, 4 | CLOSED |
 | VULN-77 | Medium | 6.5 | The agent's **REST ticket routes were dead for every staff caller**: `/tickets`, `/tickets/{id}`, `/tickets/{id}/resolve` and `/customers/{email}/context` reached ticket-masala as a bare `Service` principal, which is refused with 403 and reported as `502`. AI-03 bound the delegation token on the chat, thread and approval handlers only, and the unit suite stubs the client, so nothing caught it | 3, 4 | CLOSED |
 
 ---
@@ -3458,3 +3459,46 @@ are reviewed, not proven. Swagger and tenant plug-ins are not covered.
 
 **Residual** A customer creating a project may still choose its manager and stakeholders from
 the staff list. That looks intended, so it was left for the owner to decide.
+
+## VULN-83 — Tool arguments could sidestep the approval gate (T-91)
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:H/A:N` → **7.1**
+
+**Found** on 2026-12-24 by reading what the agent's tools do with the arguments a language
+model gives them. The model reads customer text, so those arguments are untrusted. AI-02
+gated the right tools; it did not check that a tool could only do what its name says.
+
+**Reproduced** with the real tools, service, approval store and HTTP clients, replacing only
+the network and the broker:
+
+| Call | Result before |
+|---|---|
+| `post_invoice("55")` | refused, needs approval (control) |
+| `register_payment("55/post?", 1)` | sent `POST /api/invoices/55/post?/payment`, no approval. An ASP.NET app with the bridge's two route templates answers it as *post invoice 55* |
+| `get_ticket_status("../projects/{id}")` | requested the projects API instead |
+| approve an email "Receipt", then send "Pay now" with other text on the same grant | sent |
+| `create_invoice(amount="nan")` | queued without approval; every comparison with NaN is false |
+
+It was not run against a live Odoo or with a live model choosing the arguments.
+
+**Also:** the approver could only see `send_email:<recipient>`, not the message, and had no
+route to read a request. `GET /invoices/by-ticket/{id}` answered the shared service key with
+no staff identity, because the bridge cannot tell who is asking.
+
+**Fixed** in `agentic-service`: identifiers must match `[A-Za-z0-9_-]{1,64}` and amounts must
+be finite, both checked before the approval step; an email grant is bound to a hash of
+recipient, subject, body and sender name; the full text is stored and readable at
+`GET /approvals/{id}`; a description written by the model is labelled as unverified; the
+invoice lookup requires a staff identity.
+
+**Verify** `tests/test_tool_boundaries.py` (72 cases, 69 failing before the fix).
+
+**Residual, for the owner to decide**
+- **Splitting:** the threshold is per call. Three payments of €500 on one invoice pass where
+  one of €1,500 needs approval. Measured. Requiring approval for every payment closes it.
+- **Four eyes:** any employee may approve, including the one who asked. The requester is not
+  recorded.
+- **No approval screen:** approving is an API call. No page in ticket-masala offers it.
+- **MCP:** its callers present the shared key and no person, so `get_invoice_pdf` returns any
+  invoice to a key holder. Write tools there are off by default.
+- Approved email text is now kept in the approvals database, with no expiry.

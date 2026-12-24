@@ -1548,6 +1548,25 @@ else
   open VULN-82 Medium "the server trusts fields or callers it should not:$v82_bad"
 fi
 
+# VULN-83: the approval gate is chosen by tool name, so an argument that changes which
+# URL is called changes which gate applies. Behaviour: tests/test_tool_boundaries.py.
+v83_bad=""
+v83_src="$REPO/agentic-service/src/agentic_service"
+v83_need() {
+  grep -qF "$2" "$1" 2>/dev/null || v83_bad="$v83_bad $3"
+}
+v83_need "$v83_src/services/base.py" '[A-Za-z0-9_-]{1,64}' identifier-rule-missing
+v83_need "$v83_src/services/base.py" 'not math.isfinite(value)' nan-accepted
+v83_need "$v83_src/tools/interceptors.py" 'validate_identifier(kwargs[field], label)' gate-before-validation
+v83_need "$v83_src/services/facade.py" 'action=email_action(to_email, subject, body, from_name)' email-grant-not-bound-to-text
+v83_need "$v83_src/api.py" '@app.get("/approvals/{approval_id}")' approver-cannot-read-request
+[ -f "$REPO/agentic-service/tests/test_tool_boundaries.py" ] || v83_bad="$v83_bad tests-missing"
+if [ -z "$v83_bad" ]; then
+  closed VULN-83 High "tool arguments cannot redirect a request, amounts must be finite, and an email grant covers one exact message the approver can read"
+else
+  open VULN-83 High "the agent's approval gate can be sidestepped:$v83_bad"
+fi
+
 printf '%s\n' "----------------------------------------------------------------------------"
 printf 'open=%d closed=%d skipped=%d\n' "$OPEN" "$CLOSED" "$SKIP"
 [ "$OPEN" -gt 0 ] && printf 'open ids: %s\n' "${OPEN_IDS[*]}"

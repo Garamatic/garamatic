@@ -215,8 +215,9 @@ are the core-application threats, checked claim by claim against the code in
 | T-88 | R | P6 agentic | The gateway mapper had two branches and only one translated the upstream status: a raw `httpx.HTTPStatusError` was answered **502 whatever it said**, so "this ticket does not exist" looked like a gateway fault and a retry policy would retry it forever | VULN-79 | **Fixed** — both branches share one mapper; an invoice for an unknown ticket answers 404 |
 | T-89 | I, E | P1 ticket API, P3 workflow | Any signed-in customer could read, resolve with a billable amount, review, reassign and comment on another customer's ticket: the controllers required a login, not a role or ownership | VULN-81 | **Fixed** — staff role or `Ticket.CanBeViewedBy` on every ticket action; proven with two customers over HTTP. |
 | T-90 | T, I | P3 ticket pages | A customer's request could set the owner, status, assignee and project the page hides, and the create page listed every customer's projects; ticket text reached staff spreadsheets as formulas | VULN-82 | **Fixed** — management fields are ignored from customers, projects are limited to their own, exports are escaped, and every route's access is declared and compared with the running app |
-Totals (script-checked): 90 threats — **84 fixed**, **4 partial**, **1 open**, **1 not applicable**.
-All six STRIDE categories are represented (S 18, T 27, R 10, I 24, D 20, E 22;
+| T-91 | T, E | P6 agentic tools | Arguments chosen by the model could sidestep human approval: a crafted invoice id turned a payment into *post invoice*, an email grant covered any text to the recipient, and `nan` passed the threshold | VULN-83 | **Fixed** — identifiers and amounts are validated before the gate and email grants are bound to the exact message. Residual: the threshold is per call, and the requester may approve |
+Totals (script-checked): 91 threats — **85 fixed**, **4 partial**, **1 open**, **1 not applicable**.
+All six STRIDE categories are represented (S 18, T 28, R 10, I 24, D 20, E 23;
 a threat can carry more than one letter).
 
 ## 6. A functional regression the fix introduced, now repaired
