@@ -15,10 +15,10 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-24): 81 findings, **1 open, 80 closed**. VULN-01 is the
+Current state (2026-12-24): 82 findings, **1 open, 81 closed**. VULN-01 is the
 last one: it needs the key revoked in the provider console and the git history
 rewritten, both of which are the repository owner's call. `scorecard.sh`
-reports the same `open=1 closed=80`: its counters count ids rather than rows, and
+reports the same `open=1 closed=81`: its counters count ids rather than rows, and
 the one grouped row (`VULN-02\,06`) is expanded before counting.
 `bin/check-findings-register.py` holds the two documents to each other, so a
 missing row, a missing detail section or a drifted total fails `just sec`.
@@ -110,6 +110,7 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-79 | Low | 3.1 | The gateway mapper had **two branches and only one was corrected**: `UpstreamError` translated the upstream status, while a raw `httpx.HTTPStatusError` was answered **502 whatever the upstream said** — so an invoice request for a ticket that does not exist was reported as a gateway fault | 3, 4 | CLOSED |
 | VULN-80 | Low | 3.5 | The two functional fixtures **shared one in-memory database for the whole process**, and their setup seeded it only "if the database is empty" — so when any earlier test had written to that store the seed silently did nothing, and every test still passed, because an empty list is a valid answer. The seeding itself ran through a second `BuildServiceProvider()` built mid-configuration | 2, 5 | CLOSED |
 | VULN-81 | High | 8.1 | **Any customer account could act on any ticket**: the ticket API and the workflow controllers carried a bare `[Authorize]`, so a customer could read every ticket, resolve another customer's with a billable amount, approve reviews, reassign and comment; internal staff notes were also shown to customers | 4 | CLOSED |
+| VULN-82 | Medium | 5.4 | **The server trusted ticket fields the customer's page hides**: owner, status, assignee and project were taken from the request, so a customer could complete a ticket, hand it to someone else or file it in another customer's project; an ordinary edit blanked the owner. Also: all project and staff names on the create page, formulas in the CSV export, and a job queue open to any login | 4 | CLOSED |
 | VULN-77 | Medium | 6.5 | The agent's **REST ticket routes were dead for every staff caller**: `/tickets`, `/tickets/{id}`, `/tickets/{id}/resolve` and `/customers/{email}/context` reached ticket-masala as a bare `Service` principal, which is refused with 403 and reported as `502`. AI-03 bound the delegation token on the chat, thread and approval handlers only, and the unit suite stubs the client, so nothing caught it | 3, 4 | CLOSED |
 
 ---
@@ -3420,3 +3421,40 @@ actions that do not exist; they now reach the guarded controllers.
   in. That is VULN-16, reopened and closed the same day.
 - Staff access through the API is by role only, while the pages also limit an employee to
   their own and unassigned tickets.
+
+## VULN-82 — The server trusted fields the customer's page hides (T-90)
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:L/A:N` → **5.4**
+
+**Found** on 2026-12-24 by listing every route with the access it really has and reading each
+one a customer or an anonymous visitor can reach.
+
+**Reproduced** over HTTP before the fix:
+- `POST /Ticket/Edit` by the ticket's customer accepted a status, an owner and a project. With
+  only the fields the page sends, it set the owner to an empty string. The test database is
+  in-memory and has no foreign keys; on SQLite the same save may be refused instead.
+- `POST /Ticket/Create` and `/Portal/CreateTicket` filed a ticket in another customer's
+  project; the first also let the customer choose the assignee.
+- `GET /Ticket/Create` listed every customer's project names, and staff names.
+
+**Found by reading, fixed without a prior exploit:**
+- The CSV export wrote ticket text unescaped. Anonymous intake can write that text and staff
+  open the export in a spreadsheet, so a leading `=` would run as a formula.
+- `POST /api/Ingestion` queued work for any signed-in account. Nothing calls it.
+- `/runtime-metrics` answered anonymous callers with uptime and memory. Nothing calls it.
+- `Projects/NewProject` loaded the full customer list when it re-displayed a customer's form
+  after an error.
+
+**Fixed** in `ticket-masala`: a customer's edit changes the description and custom fields only;
+create actions offer and accept only the customer's own projects and ignore an assignee;
+`CsvCell` quotes values and neutralises formulas; the two unused endpoints are admin-only.
+`ConfirmEmail`, `LoginWithRecoveryCode` and `AccessDenied` required a login and could not
+work; they are now reachable signed out.
+
+**Kept from coming back** `access-matrix.tsv` declares who may call each of 164 actions.
+`AccessMatrixTests` compares it with the running application's endpoints and policies, and
+requires a written reason wherever a customer or an anonymous visitor is let in. The reasons
+are reviewed, not proven. Swagger and tenant plug-ins are not covered.
+
+**Residual** A customer creating a project may still choose its manager and stakeholders from
+the staff list. That looks intended, so it was left for the owner to decide.

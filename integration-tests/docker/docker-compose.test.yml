@@ -133,6 +133,7 @@ services:
       - rabbitmq_user=${RABBITMQ_USER:?RABBITMQ_USER must be set (run 'make secrets')}
       - rabbitmq_pass=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set (run 'make secrets')}
       - odoo_bridge_url=http://odoo-integration:8080
+      - odoo_bridge_api_key=${ODOO_BRIDGE_API_KEY:?ODOO_BRIDGE_API_KEY must be set (run 'make secrets')}
     networks:
       - garamatic_test_net
     command: ["python", "-m", "agentic_service.api"]
@@ -201,6 +202,8 @@ services:
       - Odoo__Database=odoo
       - Odoo__Username=${ODOO_ADMIN_USER:-admin}
       - Odoo__Password=${ODOO_ADMIN_PASSWORD:?ODOO_ADMIN_PASSWORD must be set (run 'make secrets')}
+      # The invoice API answers 503 without it, and the agent must send the same one.
+      - ODOO_BRIDGE_API_KEY=${ODOO_BRIDGE_API_KEY:?ODOO_BRIDGE_API_KEY must be set (run 'make secrets')}
     networks:
       - garamatic_test_net
     depends_on:

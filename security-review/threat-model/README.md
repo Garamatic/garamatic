@@ -214,8 +214,9 @@ are the core-application threats, checked claim by claim against the code in
 | T-87 | R | P1 ticket API | A refused state transition was reported as **500 INTERNAL_ERROR** and logged at Error. Three layers: `DomainException` had no arm in the mapping, the mapping itself was **dead** (the pipeline re-executes `/Home/Error`, a page that always answered HTML), and `TicketResult.Fail(Exception)` discarded the exception type so the controller could only guess 500 | VULN-78 | **Fixed** — one `ApiErrorMapping` table behind the handler, the page and the controller; `TicketResult` carries the exception; measured live 409 |
 | T-88 | R | P6 agentic | The gateway mapper had two branches and only one translated the upstream status: a raw `httpx.HTTPStatusError` was answered **502 whatever it said**, so "this ticket does not exist" looked like a gateway fault and a retry policy would retry it forever | VULN-79 | **Fixed** — both branches share one mapper; an invoice for an unknown ticket answers 404 |
 | T-89 | I, E | P1 ticket API, P3 workflow | Any signed-in customer could read, resolve with a billable amount, review, reassign and comment on another customer's ticket: the controllers required a login, not a role or ownership | VULN-81 | **Fixed** — staff role or `Ticket.CanBeViewedBy` on every ticket action; proven with two customers over HTTP. |
-Totals (script-checked): 89 threats — **83 fixed**, **4 partial**, **1 open**, **1 not applicable**.
-All six STRIDE categories are represented (S 18, T 26, R 10, I 23, D 20, E 22;
+| T-90 | T, I | P3 ticket pages | A customer's request could set the owner, status, assignee and project the page hides, and the create page listed every customer's projects; ticket text reached staff spreadsheets as formulas | VULN-82 | **Fixed** — management fields are ignored from customers, projects are limited to their own, exports are escaped, and every route's access is declared and compared with the running app |
+Totals (script-checked): 90 threats — **84 fixed**, **4 partial**, **1 open**, **1 not applicable**.
+All six STRIDE categories are represented (S 18, T 27, R 10, I 24, D 20, E 22;
 a threat can carry more than one letter).
 
 ## 6. A functional regression the fix introduced, now repaired

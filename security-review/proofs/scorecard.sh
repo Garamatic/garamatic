@@ -1526,6 +1526,28 @@ else
   open VULN-81 High "a customer can act on another customer's ticket: $(python3 "$REPO/bin/check-ticket-access.py" 2>&1 | head -1 | cut -c1-160)"
 fi
 
+# VULN-82: values a customer's form does not offer must not be taken from the request.
+# Behaviour is proven by the .NET suite; this keeps the pieces from being removed quietly.
+v82_bad=""
+v82_web="$REPO/ticket-masala/src/TicketMasala.Web"
+v82_tests="$REPO/ticket-masala/src/TicketMasala.Tests/Security"
+v82_need() {
+  grep -qF "$2" "$1" 2>/dev/null || v82_bad="$v82_bad $3"
+}
+v82_need "$v82_web/Modules/Tickets/Internal/TicketLifecycleService.cs" 'if (!isStaff)' customer-edit-trusts-all-fields
+v82_need "$v82_web/Engine/GERDA/Tickets/TicketCreateService.cs" 'GetCustomerProjectSelectListAsync(preselectedCustomerId' all-projects-listed
+v82_need "$v82_web/Controllers/TicketController.cs" '"Unknown project"' foreign-project-accepted
+v82_need "$v82_web/Controllers/PortalController.cs" '"Unknown project"' portal-foreign-project-accepted
+v82_need "$v82_web/Controllers/TicketBatchController.cs" 'CsvCell.Escape(ticket.Description)' csv-formula
+v82_need "$v82_web/Engine/Ingestion/IngestionController.cs" '[Authorize(Roles = Constants.RoleAdmin)]' ingestion-any-login
+v82_need "$v82_tests/AccessMatrixTests.cs" 'Every_route_is_declared_with_the_access_it_really_has' matrix-test-missing
+[ -s "$v82_tests/access-matrix.tsv" ] || v82_bad="$v82_bad matrix-missing"
+if [ -z "$v82_bad" ]; then
+  closed VULN-82 Medium "customer requests cannot set owner, status, assignee or a foreign project; exports carry no formulas; every route's access is declared in access-matrix.tsv and compared with the running app"
+else
+  open VULN-82 Medium "the server trusts fields or callers it should not:$v82_bad"
+fi
+
 printf '%s\n' "----------------------------------------------------------------------------"
 printf 'open=%d closed=%d skipped=%d\n' "$OPEN" "$CLOSED" "$SKIP"
 [ "$OPEN" -gt 0 ] && printf 'open ids: %s\n' "${OPEN_IDS[*]}"

@@ -19,7 +19,7 @@ Medium / High / Critical. Bands: **1-3 Low**, **4-6 Medium**, **8-9 High**,
 Three ratings per threat: **inherent** (no controls), **current** (the
 controls verified in the code today), **target** (after the recommendations).
 
-Current distribution: Low 65, Medium 21, High 2.
+Current distribution: Low 66, Medium 21, High 2.
 
 | ID | STRIDE | Threat | Finding | Status | Inherent | Current | Target |
 |---|---|---|---|---|---|---|---|
@@ -68,6 +68,7 @@ Current distribution: Low 65, Medium 21, High 2.
 | T-83 | D,R | The integration harness could not start (wget healthcheck, no broker credentials) | VULN-75 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-85 | D | odoo-bridge grant omitted the dead-letter exchange, so cold starts failed | VULN-72 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-86 | E | Agent REST routes forwarded no caller identity: dead for every staff user | VULN-77 | Fixed | 2x3=6 | 1x3=3 Low | 1x3=3 |
+| T-90 | T,I | Customer requests set ticket fields the page hides; formulas in staff exports | VULN-82 | Fixed | 3x3=9 | 1x3=3 Low | 1x3=3 |
 | T-05 | S,R | Forged email From: creates a ticket as someone else | new, VULN-55 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |
 | T-15 | R,T | X-Request-ID echoed into logs unvalidated | DAST-05 | Fixed | 2x2=4 | 1x2=2 Low | 1x2=2 |
 | T-19 | I | Wildcard CORS; public /metrics and /docs; no headers | VULN-08, VULN-15, VULN-29, DAST-01..06 | Fixed | 3x2=6 | 1x2=2 Low | 1x2=2 |

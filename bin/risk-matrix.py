@@ -120,6 +120,7 @@ THREATS = [
     ("T-87", "R", "A refused state transition reported as 500 and logged at Error", "VULN-78", "Fixed", (2, 3), (1, 2), (1, 2)),
     ("T-88", "R", "Gateway mapper: one of two branches discarded the upstream status", "VULN-79", "Fixed", (2, 2), (1, 2), (1, 2)),
     ("T-89", "I,E", "Any customer could read, bill, review and reassign another customer's ticket", "VULN-81", "Fixed", (4, 4), (1, 4), (1, 4)),
+    ("T-90", "T,I", "Customer requests set ticket fields the page hides; formulas in staff exports", "VULN-82", "Fixed", (3, 3), (1, 3), (1, 3)),
 ]
 
 
