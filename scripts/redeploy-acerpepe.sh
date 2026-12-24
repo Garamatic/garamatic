@@ -63,7 +63,8 @@ log "validating compose configuration"
 "${COMPOSE[@]}" config -q
 
 log "building and starting: ${SERVICES[*]}"
-"${COMPOSE[@]}" up -d --build "${SERVICES[@]}"
+# Force recreation so pulled bind-mounted config changes are loaded too.
+"${COMPOSE[@]}" up -d --build --force-recreate "${SERVICES[@]}"
 
 wait_running() {
   local name="$1" tries="${2:-60}" status i
