@@ -10,6 +10,8 @@ services: ticket-masala, meta-repo review documents
   it with the running app. A new or changed route fails until it is declared.
 - Read all 80 actions open to customers or anonymous visitors. Fixed what that found; see
   VULN-82 in the register.
+- The integration suite failed on `main` since 69a1113: the test stack lacked
+  `ODOO_BRIDGE_API_KEY`, so the bridge answered 503. Added to both services.
 
 ## Decisions
 - Matrix access is computed from endpoint metadata and the real policies, not by calling
