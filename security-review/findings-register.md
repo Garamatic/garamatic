@@ -15,10 +15,10 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-14): 80 findings, **1 open, 79 closed**. VULN-01 is the
+Current state (2026-12-24): 81 findings, **1 open, 80 closed**. VULN-01 is the
 last one: it needs the key revoked in the provider console and the git history
 rewritten, both of which are the repository owner's call. `scorecard.sh`
-reports the same `open=1 closed=79`: its counters count ids rather than rows, and
+reports the same `open=1 closed=80`: its counters count ids rather than rows, and
 the one grouped row (`VULN-02\,06`) is expanded before counting.
 `bin/check-findings-register.py` holds the two documents to each other, so a
 missing row, a missing detail section or a drifted total fails `just sec`.
@@ -109,6 +109,7 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-78 | Medium | 5.3 | The structured API error handler was **registered but never invoked**: the pipeline calls `UseExceptionHandler("/Home/Error")`, which re-executes a page that knew three exception types and always answered **HTML**. So a refused state transition ("cannot transition from Pending to Completed") reached the caller as a **500** with an error-level log, which tells a retry policy to retry forever and pages somebody for a client's mistake | 4 | CLOSED |
 | VULN-79 | Low | 3.1 | The gateway mapper had **two branches and only one was corrected**: `UpstreamError` translated the upstream status, while a raw `httpx.HTTPStatusError` was answered **502 whatever the upstream said** — so an invoice request for a ticket that does not exist was reported as a gateway fault | 3, 4 | CLOSED |
 | VULN-80 | Low | 3.5 | The two functional fixtures **shared one in-memory database for the whole process**, and their setup seeded it only "if the database is empty" — so when any earlier test had written to that store the seed silently did nothing, and every test still passed, because an empty list is a valid answer. The seeding itself ran through a second `BuildServiceProvider()` built mid-configuration | 2, 5 | CLOSED |
+| VULN-81 | High | 8.1 | **Any customer account could act on any ticket**: the ticket API and the workflow controllers carried a bare `[Authorize]`, so a customer could read every ticket, resolve another customer's with a billable amount, approve reviews, reassign and comment; internal staff notes were also shown to customers | 4 | CLOSED |
 | VULN-77 | Medium | 6.5 | The agent's **REST ticket routes were dead for every staff caller**: `/tickets`, `/tickets/{id}`, `/tickets/{id}/resolve` and `/customers/{email}/context` reached ticket-masala as a bare `Service` principal, which is refused with 403 and reported as `502`. AI-03 bound the delegation token on the chat, thread and approval handlers only, and the unit suite stubs the client, so nothing caught it | 3, 4 | CLOSED |
 
 ---
@@ -587,7 +588,17 @@ and `Permissions-Policy: geolocation=(), camera=(), microphone=()`.
 
 ## VULN-16 — Email confirmation not required
 
-**Status — closed.** `options.SignIn.RequireConfirmedEmail = true`. Applied without a compile — see `report/report.md` §5.3. The seeder must therefore mark seeded accounts confirmed, which the follow-up list records.
+**Status — closed on 2026-12-24, after being recorded closed too early.** The first fix set
+`RequireConfirmedEmail`, but `Register.cshtml.cs` tests `RequireConfirmedAccount` before it
+signs a new account in, so a stranger still got a session without confirming anything
+(measured: register `302` with a session cookie, then `GET /api/tickets` `200`). The
+confirmation page also printed the confirmation link itself, for any address. Now
+`RequireConfirmedAccount` is set, the page no longer prints the link or reveals which
+addresses exist, and self-registration is **off** unless `Registration:Enabled` is true,
+because no `IEmailSender` is registered to deliver a confirmation. Switch both on together.
+Proof: `SelfRegistrationTests`; the scorecard row now checks each of these.
+
+*Original note:* `options.SignIn.RequireConfirmedEmail = true`. Applied without a compile — see `report/report.md` §5.3. The seeder must therefore mark seeded accounts confirmed, which the follow-up list records.
 
 **CVSS** `CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N` → **3.1**
 
@@ -3366,3 +3377,46 @@ Residual, recorded rather than fixed: those two fixtures still share one databas
 process-wide, so data accumulates between them. Fixing that properly means a unique
 database per fixture — the shape every other test already uses — which is a refactor of
 two files and their assertions rather than a one-line change.
+
+## VULN-81 — Signed in was treated as authorised on tickets (T-89)
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:N` → **8.1**
+
+**Found** on 2026-12-24 while looking for gaps in this review. VULN-46 fixed the same
+class on attachments and projects; the ticket endpoints themselves were never tested with
+two customers. `TicketsApiController`, `TicketWorkflowController` and
+`TicketCommentsController` relied on a bare `[Authorize]`, and `TicketLifecycle` checks no
+caller by design.
+
+**Reproduced** over HTTP before the fix, as customer A against customer B's ticket
+(12 of 15 cases failed; the other three are staff controls):
+
+| Request | Result before |
+|---|---|
+| `GET /api/tickets`, `/api/tickets/{id}` (and the `v1/tickets`, `v1/workitems` aliases) | B's ticket returned |
+| `POST /api/tickets/{id}/resolve` with `BillableAmount: 9999` | stored; this is the amount the invoice flow reads |
+| `POST /api/tickets/create` with B's `CustomerId` | ticket created in B's name |
+| `TicketWorkflow/SubmitReview`, `AssignToRecommended` | review approved; ticket reassigned |
+| `AddComment`, `RequestReview` on both MVC controllers | accepted |
+| `Ticket/Detail` as the ticket's own customer | internal staff notes shown |
+
+No invoice was created in Odoo during the test; the proof stops at the stored amount.
+
+**Fixed** in `ticket-masala`: the authenticated API actions, `SubmitReview` and
+`AssignToRecommended` are staff-only, matching `/api/v1/work-items`. `AddComment` and
+`RequestReview` stay open to customers but require `Ticket.CanBeViewedBy`, through
+`Security/TicketAccess.cs`. A customer's `isInternal` flag is ignored, and internal notes
+are removed in `TicketDetailService`, which also feeds the AI summary. The same service now
+keeps internal attachment names and the recommended-agent card (staff workload) from
+customers. `Notification/Read` and `TicketSearch/LoadFilter` took an id without an owner
+check and now require the owner. The forms on the ticket page posted to `/Ticket/...`
+actions that do not exist; they now reach the guarded controllers.
+
+**Verify** `TicketObjectAuthorizationTests` (19 cases, asserting on the stored row) and
+`bin/check-ticket-access.py`.
+
+**Residual**
+- Before this fix the hole needed no existing account, because registration signed strangers
+  in. That is VULN-16, reopened and closed the same day.
+- Staff access through the API is by role only, while the pages also limit an employee to
+  their own and unassigned tickets.

@@ -1311,3 +1311,11 @@ alert-rules check even passed locally under Colima while failing on Linux becaus
 `mktemp -d` is `0700` and the Prometheus image runs as `nobody` — the mount hid
 it on macOS. Each is now fixed and the fixes were validated as far as possible
 without a runner; the next pipeline run is the real confirmation.
+
+## 2026-12-24 — The endpoints nobody tested as two customers
+
+VULN-46 fixed cross-customer access on attachments and projects, and the tickets
+themselves were left open for every signed-in customer. The existing API tests used one
+employee, so they could not see it. Asserting on the stored row mattered: the workflow
+actions answer with the same redirect whether or not the write happened. The probe also
+showed that VULN-16's row checks an option, not the behaviour it is named after.

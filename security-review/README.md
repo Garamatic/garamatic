@@ -42,10 +42,13 @@ Five passes, matching the five course modules.
    validation, dependency pinning, and LLM prompt handling.
 
 DAST was performed on 2026-12-12 against a local `agentic-service` (OWASP ZAP
-2.17.1 + targeted checks, `dast/README.md`); the rest of the stack was not
-scanned dynamically — see §5 Coverage gaps. Findings in the register are code-
-and config-level; no finding claims runtime exploitability without a reviewable
-code path.
+2.17.1 + 15 targeted checks), then on 2026-12-13 against the containerised stack:
+`portal` and `ticket-masala` unscanned surfaces, the authenticated staff surface
+through a cookie-injecting proxy, and `nuclei` over the live endpoints
+(`dast/README.md`, `dast/active-scan.md`, report §6.2). The MCP transport was not
+scanned (ZAP has no MCP support). Findings in the register are code- and
+config-level; no finding claims runtime exploitability without a reviewable code
+path.
 
 ### Reproduce
 
@@ -100,18 +103,18 @@ team where the existing practice is already right.
 | Gap | Impact on conclusions |
 |---|---|
 | The authenticated *staff* surface was reached with an injected session cookie, but ZAP's own form auth never got past the login wall, and no MCP transport was scanned (`dast/active-scan.md`) | Authenticated scan coverage is real but reached through a test proxy, not through ZAP's auth machinery |
-| No live LLM run — no docker daemon and no LLM credential at review time | The prompt-injection → XSS hop is proven at the sink and unproven at the model; see `ai-agentic-findings.md` §4 |
+| No live LLM run — no LLM credential or local model served at review time | The prompt-injection → XSS hop is proven at the sink and unproven at the model; see `ai-agentic-findings.md` §4 |
 | ~~`trivy` / `syft` / `nuclei` unavailable~~ — closed: all three run from `nixpkgs` | Image-layer CVEs, SBOMs and Dockerfile misconfiguration are now measured (`just sca-images`, `just sca-iac`); `nuclei` was run over the live stack and found T-51 (Odoo). ZAP runs from its container image with the Automation Framework, and the **active** scan has now been run against both targets (0 High; injection rules clean, authenticated surface not reached — see `dast/active-scan.md`) |
 | `trivy config` does not detect docker-compose files (measured: only Dockerfile targets appear in its JSON) | Compose-level properties — published management ports, default credentials, network tiers — are asserted by `proofs/scorecard.sh` (VULN-07, VULN-14) instead |
 | Odoo 17 core not audited | ERP-side exposure assessed via our integration code and published ports only |
 | Publishing `email.send` is authorised by credential, not by content: a service granted that key can mail any recipient it names | Each service holds its own account and publish keys are pinned by topic permission (T-72, Fixed), and the ingestion relay now accepts a declared event-type contract (T-82) — but the *contents* of an allowed event are still trusted |
-| The integration suite's assertions predate the hardening (VULN-76) | 13 of 125 fail against the current contracts — the shared key no longer reads tickets, updates need an antiforgery token, agentic needs a delegated subject. Recorded as open rather than green |
+| ~~The integration suite's assertions predate the hardening (VULN-76)~~ — closed: the suite presents a delegated identity and builds the stack it tests | `make test` exit 0 on 2026-12-14; 10 of 10 suites green, 0 failing assertions (report §6.21) |
 | `TicketGate` is per process: two replicas of `odoo-integration` would still race on one ticket | A unique constraint on the Odoo `ref` field, or a shared lease, is the real boundary (T-74 residual) |
 | `odoo-integration`'s suite now runs, but `just ci` still does not run any .NET test project except by explicit invocation | A CI step per service keeps a fake from drifting from its interface again (T-75) |
 | Real mail-client rendering of the now-escaped values was not observed (Mailhog only) | The encoding is asserted and the delivered MIME body was read; Outlook/Gmail behaviour is out of reach here |
 | 1 semgrep parse error in `ticket-masala` | Some C# files may be partially analysed |
-| ~~No `dotnet build`~~ — closed: the .NET 10 SDK was installed | The solution builds with 0 errors and 449 tests pass; `dotnet list package --vulnerable` reports one transitive advisory (AngleSharp 0.17.1) |
-| `make up` never run end to end | The required-variable behaviour, the Odoo password rotation, the three network tiers and the magic-link round trip are verified structurally and by unit tests, not at runtime |
+| ~~No `dotnet build`~~ — closed: the .NET 10 SDK was installed | The solution builds with 0 errors and 596 tests pass (523 web + 73 domain) at the final snapshot; `dotnet list package --vulnerable` reports one transitive advisory (AngleSharp 0.17.1) |
+| ~~`make up` never run end to end~~ — closed: executed once in §6.5 | 26 containers up, none unhealthy; seeder exit 0 (`Failed: 0`); all five `/metrics` endpoints gated; eight Prometheus targets `up` |
 
 ## 6. Executable proofs
 
@@ -123,7 +126,7 @@ deterministic check.
 |---|---|---|
 | `proofs/test_vuln_02_06_auth.py` | In-process pytest proofs: `/agent/*` auth bypass (VULN-02) and fail-open config (VULN-06). No network, no LLM spend | 7 passed — the bypass reproduces |
 | `proofs/vuln_03_bundle_secret.sh` | Builds the portal with a **canary** and shows it inlined in `dist/assets/*.js` (VULN-03) | canary found in `index-DpKArOUO.js` |
-| `proofs/scorecard.sh` | One OPEN/CLOSED row per register entry, 1:1 with VULN ids | baseline `open=17`; now `open=1 closed=67` across 68 findings (VULN-01 owner-blocked) |
+| `proofs/scorecard.sh` | One OPEN/CLOSED row per register entry, 1:1 with VULN ids | baseline `open=17`; report snapshot (2026-12-14) `open=1 closed=79` across 80 findings (VULN-01 owner-blocked); 2026-12-23 re-scan flagged newer advisories VULN-09/VULN-10, both re-closed after `parse5` 8.1.1 and `YamlDotNet` 18.1.2 bumps |
 | `proofs/odoo-money-path-live.txt` | VULN-65/67 measured on the rebuilt worker: a €0 resolution acknowledges without an invoice, 150.00 posts invoice 25, −75.00 is refused and dead-lettered | three amounts, three outcomes |
 | `proofs/mutation-odoo-money-path.sh` | The money path's mutation run: gate, zero/negative split, boundary validation, ceiling, retry flag and the June breakage each reintroduced; suite and gate must both fail | six mutations, tree restored byte-identical |
 | `bin/check-odoo-money-path.py`, `bin/check-odoo-tests-build.sh` | Gates in `just sec`: the per-ticket gate is taken before the check, the boundary validates before any RPC, retryability reads a flag — and the invoice suite compiles and runs | clean; six mutations flip; the build gate retries once on a file lock but fails at once on `error CS` |
@@ -145,8 +148,17 @@ deterministic check.
 | `bin/image-assembly-check.py` | Reads the PE header of a shipped entry assembly and fails unless it is IL-only — the property VULN-19 fixed | all four .NET images `0x014c`; a DLL patched to `0x8664` fails |
 
 Run: `just sec` (report), `just sec-strict` (exit 1 while anything is open),
-`just sec-proofs` (pytest only). Current state: **1 open, 61 closed** — VULN-01 needs an
-owner-authorised key revocation and history rewrite. The scorecard is deliberately inverted from a
+`just sec-proofs` (pytest only). **Added 2026-12-24:** VULN-81 (any customer
+could act on any ticket), found and closed, so the count is now 1 open, 80 closed
+across 81. Report snapshot (2026-12-14): **1 open, 79 closed**
+across 80 findings — VULN-01 needs an owner-authorised key revocation and history
+rewrite. A live re-run on 2026-12-23 flagged two newly published advisories (VULN-09
+`parse5` in `masala-web`, VULN-10 `YamlDotNet` 16.3.0); both were fixed the same day
+(`parse5` 8.1.1, `YamlDotNet` 18.1.2; `npm audit` 0, OSV 0, 29 masala-web tests and
+596 .NET tests pass). Docker-dependent VULN-58 could not be re-verified on 2026-12-23
+without the Docker daemon (its row reads OPEN on this host; the 2026-12-14 snapshot
+records it CLOSED with promtool output).
+The scorecard is deliberately inverted from a
 test suite — a green run means the vulnerability is present, because that is the
 measured baseline; after remediation the same script must print `open=0`.
 
@@ -155,7 +167,7 @@ measured baseline; after remediation the same script must print `open=0`.
 `ai-agentic-findings.md` is a self-contained pass over everything where untrusted
 text meets a model and where a model's proposal meets the backend. Nine findings
 (AI-01…AI-09), each with a row in its own scorecard. Baseline **9 of 9 open**;
-current state **7 closed, 2 open, 0 skipped** — every closed row is a positive
+current state **9 closed, 0 open, 0 skipped** — every closed row is a positive
 check that was mutation-tested, which is what removed the five `SKIP` rows the
 baseline produced once the vulnerable code had been deleted.
 
@@ -183,7 +195,7 @@ rather than silently patched away.
 
 | Artifact | Purpose |
 |---|---|
-| `threat-model/README.md` | DFD Level 0 / 1a / 1b, trust boundaries, element and flow catalogue, STRIDE per element, 29-threat register with status |
+| `threat-model/README.md` | DFD Level 0 / 1a / 1b, trust boundaries, element and flow catalogue, STRIDE per element, 89-threat register with status |
 | `dast/README.md` | OWASP ZAP + targeted HTTP checks against a local agentic-service; findings DAST-01..06 |
 
 ## 7. Tooling used

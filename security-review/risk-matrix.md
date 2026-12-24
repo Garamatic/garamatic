@@ -19,7 +19,7 @@ Medium / High / Critical. Bands: **1-3 Low**, **4-6 Medium**, **8-9 High**,
 Three ratings per threat: **inherent** (no controls), **current** (the
 controls verified in the code today), **target** (after the recommendations).
 
-Current distribution: Low 65, Medium 20, High 2.
+Current distribution: Low 65, Medium 21, High 2.
 
 | ID | STRIDE | Threat | Finding | Status | Inherent | Current | Target |
 |---|---|---|---|---|---|---|---|
@@ -45,6 +45,7 @@ Current distribution: Low 65, Medium 20, High 2.
 | T-54 | S,E | Anonymous full CRUD on /api/v1/work-containers | VULN-31 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
 | T-72 | S,E | Unauthenticated /send relayed mail; one shared broker credential | VULN-63, VULN-72 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
 | T-74 | T,I | Concurrent redelivery produced duplicate posted invoices | VULN-65 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
+| T-89 | I,E | Any customer could read, bill, review and reassign another customer's ticket | VULN-81 | Fixed | 4x4=16 | 1x4=4 Medium | 1x4=4 |
 | T-01 | S | Citizen identity is any typed email | VULN-04 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
 | T-02 | S | Static gatekeeper key in public nginx image | VULN-05 | Fixed | 4x3=12 | 1x3=3 Low | 1x3=3 |
 | T-06 | S | Approver identity from client-supplied header | DAST D-15, VULN-52 | Fixed | 2x3=6 | 1x3=3 Low | 1x3=3 |
