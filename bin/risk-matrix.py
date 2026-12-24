@@ -122,6 +122,7 @@ THREATS = [
     ("T-89", "I,E", "Any customer could read, bill, review and reassign another customer's ticket", "VULN-81", "Fixed", (4, 4), (1, 4), (1, 4)),
     ("T-90", "T,I", "Customer requests set ticket fields the page hides; formulas in staff exports", "VULN-82", "Fixed", (3, 3), (1, 3), (1, 3)),
     ("T-91", "T,E", "Model-chosen tool arguments sidestep the human-approval gate", "VULN-83", "Fixed", (3, 4), (1, 4), (1, 4)),
+    ("T-92", "E,T", "Ingestion default accepted ticket.resolved, which posts an invoice", "VULN-84", "Fixed", (3, 4), (1, 4), (1, 4)),
 ]
 
 

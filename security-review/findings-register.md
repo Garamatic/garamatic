@@ -15,10 +15,10 @@ three deepest findings (VULN-02, VULN-03, VULN-06) additionally have executable
 proofs. Baseline: **17 of 17 open**, captured verbatim in `proofs/RESULTS.md`.
 Re-measure with `just sec`; gate on it with `just sec-strict`.
 
-Current state (2026-12-24): 83 findings, **1 open, 82 closed**. VULN-01 is the
+Current state (2026-12-24): 84 findings, **1 open, 83 closed**. VULN-01 is the
 last one: it needs the key revoked in the provider console and the git history
 rewritten, both of which are the repository owner's call. `scorecard.sh`
-reports the same `open=1 closed=82`: its counters count ids rather than rows, and
+reports the same `open=1 closed=83`: its counters count ids rather than rows, and
 the one grouped row (`VULN-02\,06`) is expanded before counting.
 `bin/check-findings-register.py` holds the two documents to each other, so a
 missing row, a missing detail section or a drifted total fails `just sec`.
@@ -112,6 +112,7 @@ defects had survived every static pass. Evidence: `proofs/RUNTIME.md`.
 | VULN-81 | High | 8.1 | **Any customer account could act on any ticket**: the ticket API and the workflow controllers carried a bare `[Authorize]`, so a customer could read every ticket, resolve another customer's with a billable amount, approve reviews, reassign and comment; internal staff notes were also shown to customers | 4 | CLOSED |
 | VULN-82 | Medium | 5.4 | **The server trusted ticket fields the customer's page hides**: owner, status, assignee and project were taken from the request, so a customer could complete a ticket, hand it to someone else or file it in another customer's project; an ordinary edit blanked the owner. Also: all project and staff names on the create page, formulas in the CSV export, and a job queue open to any login | 4 | CLOSED |
 | VULN-83 | High | 7.1 | **The agent's human-approval gate could be sidestepped through its arguments**: an invoice id of `55/post?` made a €1 payment call the *post invoice* route, which always needs approval; an email grant covered the recipient but not the text; `nan` amounts skipped the threshold | 3, 4 | CLOSED |
+| VULN-84 | Medium | 6.5 | **The ingestion endpoint accepted `ticket.resolved` by default**: the Odoo bridge posts an invoice for that event, so any holder of the gatekeeper key could mark a ticket resolved with a chosen amount and bypass human approval | 1, 3 | CLOSED |
 | VULN-77 | Medium | 6.5 | The agent's **REST ticket routes were dead for every staff caller**: `/tickets`, `/tickets/{id}`, `/tickets/{id}/resolve` and `/customers/{email}/context` reached ticket-masala as a bare `Service` principal, which is refused with 403 and reported as `502`. AI-03 bound the delegation token on the chat, thread and approval handlers only, and the unit suite stubs the client, so nothing caught it | 3, 4 | CLOSED |
 
 ---
@@ -3502,3 +3503,35 @@ invoice lookup requires a staff identity.
 - **MCP:** its callers present the shared key and no person, so `get_invoice_pdf` returns any
   invoice to a key holder. Write tools there are off by default.
 - Approved email text is now kept in the approvals database, with no expiry.
+
+## VULN-84 — External intake could declare a ticket resolved, and the bridge billed it (T-92)
+
+**CVSS** `CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:H/A:N` → **6.5**
+
+**Found** on 2026-12-24 while auditing the remaining services. Gatekeeper's default event
+contract was `ticket.created, ticket.resolved`. `ValidateEventPayload` requires only
+`ticket_id` for `ticket.resolved`, the payload is republished unchanged, and the Odoo bridge
+consumes it, reads `amount` from the message, and creates **and posts** the invoice
+(`AutoPostInvoices` is true). The approval threshold lives only in agentic-service, so this
+path has none.
+
+**Reproduced** against the real handler with the broker replaced: by default
+`POST /api/ingest` with `ticket.resolved` answered 202 and published `event.ticket.resolved`;
+`invoice.created`, `email.send` and `payment.received` were already refused. The bridge's
+handling of the event is read from source, not run against Odoo.
+
+**Who could:** anyone holding `GATEKEEPER_API_KEY`, the machine key for external ticket
+intake (partner sites, webhooks). Resolution events are published by ticket-masala itself and
+never needed to come through intake.
+
+**Fixed** in `ticket-masala`: the default contract is `ticket.created` only. A deployment that
+wants more says so explicitly. `GatekeeperApi.Tests` drives the handler; the boundary and
+broker-grant checks now expect the narrower default.
+
+**Residual, recorded**
+- The demo and integration stacks explicitly allow a much wider list (`email.send`,
+  `invoice.created`, `payment.received`, …) for seeding and tests. On a publicly reachable
+  demo, a key holder could forge those. Keep those configurations off any host the public
+  can reach, or give the seeder its own credential.
+- With `ticket.resolved` still plausible for an intake partner that resolves tickets, the
+  bridge has no per-event approval or amount cap of its own. An owner decision, not a patch.

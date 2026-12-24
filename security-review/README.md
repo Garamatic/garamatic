@@ -150,8 +150,8 @@ deterministic check.
 Run: `just sec` (report), `just sec-strict` (exit 1 while anything is open),
 `just sec-proofs` (pytest only). **Added 2026-12-24:** VULN-81 (any customer
 could act on any ticket), VULN-82 (hidden ticket fields
-trusted from customers) and VULN-83 (agent approval gate sidestepped), found and closed, so
-the count is now 1 open, 82 closed across 83. Report snapshot (2026-12-14): **1 open, 79 closed**
+trusted from customers), VULN-83 (agent approval gate sidestepped) and VULN-84 (ingestion
+accepted ticket.resolved), found and closed, so the count is now 1 open, 83 closed across 84. Report snapshot (2026-12-14): **1 open, 79 closed**
 across 80 findings — VULN-01 needs an owner-authorised key revocation and history
 rewrite. A live re-run on 2026-12-23 flagged two newly published advisories (VULN-09
 `parse5` in `masala-web`, VULN-10 `YamlDotNet` 16.3.0); both were fixed the same day

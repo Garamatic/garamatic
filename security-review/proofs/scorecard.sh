@@ -1567,6 +1567,15 @@ else
   open VULN-83 High "the agent's approval gate can be sidestepped:$v83_bad"
 fi
 
+# VULN-84: ticket.resolved is not external intake — the bridge posts an invoice for it.
+if python3 "$REPO/bin/check-ingestion-boundary.py" >/dev/null 2>&1 \
+   && grep -qF 'new HashSet<string>(["ticket.created"], StringComparer.OrdinalIgnoreCase)' "$REPO/ticket-masala/src/GatekeeperApi/Program.cs" \
+   && [ -f "$REPO/ticket-masala/src/GatekeeperApi.Tests/IngestionContractTests.cs" ]; then
+  closed VULN-84 Medium "the default ingestion contract is ticket.created only; ticket.resolved needs an explicit opt-in (IngestionContractTests against the real handler)"
+else
+  open VULN-84 Medium "the ingestion endpoint accepts events that bill or mail: $(python3 "$REPO/bin/check-ingestion-boundary.py" 2>&1 | head -1 | cut -c1-160)"
+fi
+
 printf '%s\n' "----------------------------------------------------------------------------"
 printf 'open=%d closed=%d skipped=%d\n' "$OPEN" "$CLOSED" "$SKIP"
 [ "$OPEN" -gt 0 ] && printf 'open ids: %s\n' "${OPEN_IDS[*]}"
