@@ -91,7 +91,7 @@ domains:
                 value: "NUISANCE"
             value: 2.0
       dispatching: ServiceBased
-      estimating: ComplexityScoring
+      estimating: CategoryLookup
 
     ai_prompts:
       summarize: "Résume ce dossier citoyen de manière formelle. Identifie les articles du Code Municipal pertinents."
