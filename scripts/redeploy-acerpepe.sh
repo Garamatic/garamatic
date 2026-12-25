@@ -62,9 +62,13 @@ COMPOSE=(
 log "validating compose configuration"
 "${COMPOSE[@]}" config -q
 
-log "building and starting: ${SERVICES[*]}"
-# Force recreation so pulled bind-mounted config changes are loaded too.
-"${COMPOSE[@]}" up -d --build --force-recreate "${SERVICES[@]}"
+log "building images"
+"${COMPOSE[@]}" build "${SERVICES[@]}"
+
+log "starting: ${SERVICES[*]}"
+# Separate from build so --force-recreate is honored; this also reloads
+# pulled bind-mounted tenant config changes.
+"${COMPOSE[@]}" up -d --force-recreate "${SERVICES[@]}"
 
 wait_running() {
   local name="$1" tries="${2:-60}" status i
